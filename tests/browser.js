@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.6.3";
-import { AvatarDB } from "../src/storage.js?v=2.6.3";
-import { buildColorConfigKey } from "../src/context.js?v=2.6.3";
+import { createExtension } from "../src/extension.js?v=2.6.4";
+import { AvatarDB } from "../src/storage.js?v=2.6.4";
+import { buildColorConfigKey } from "../src/context.js?v=2.6.4";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -171,11 +171,16 @@ try {
   check(longSpeech.offsetHeight > (narrow ? 40 : 48) && longSpeech.textContent === '「' + '天色已经放晴了。'.repeat(18) + '」', 'long quoted dialogue');
   const originalAvatarSize = getComputedStyle(bubbleNode.querySelector('.dc-msg-avatar')).width;
   for (const [mode, paper, speech, narration, border] of [
-    ['light','rgb(250, 249, 245)','rgb(45, 43, 39)','rgb(83, 80, 75)','rgba(83, 80, 75, 0.26)'],
+    ['light','rgba(0, 0, 0, 0)','rgb(45, 43, 39)','rgb(83, 80, 75)','rgba(83, 80, 75, 0.26)'],
     ['dark','rgb(44, 44, 44)','rgb(239, 237, 232)','rgb(207, 203, 196)','rgba(207, 203, 196, 0.26)'],
     ['parchment','rgb(239, 226, 196)','rgb(66, 50, 31)','rgb(99, 80, 58)','rgba(99, 80, 58, 0.3)'],
   ]) {
-    document.querySelector(`input[name="bam-palette"][value="${mode}"]`).click(); await tick();
+    const choice = document.querySelector(`input[name="bam-palette"][value="${mode}"]`);
+    choice.click(); await tick();
+    const previewPaper = mode === 'light' ? 'rgb(255, 255, 255)' : paper;
+    for (const sample of [choice.closest('label'), document.getElementById('bam-reading-sample')]) {
+      check(getComputedStyle(sample).backgroundColor === previewPaper, 'settings preview background: ' + mode);
+    }
     check(getComputedStyle(readingRoot).backgroundColor === hostBackground, 'paper leaked onto the host: ' + mode);
     check(reasoning.querySelector('iframe') === reasoningFrame && reasoning.querySelector('p').textContent.startsWith('@think:'), 'reasoning content changed');
     check(getComputedStyle(reasoning).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(reasoning).color === hostColor, 'reasoning palette: ' + mode);
@@ -194,6 +199,9 @@ try {
     check(portrait?.naturalWidth > 0 && /\/assets\/portraits\/s\d{2}\.png$/.test(new URL(portrait.src).pathname) && getComputedStyle(portrait).width === originalAvatarSize, 'automatic pool portrait: ' + mode);
     const rule = getComputedStyle(divider);
     check(rule.paddingBottom === '0px' && rule.backgroundSize.includes('1px') && rule.backgroundColor === paper, 'scene break: ' + mode);
+    const diamond = getComputedStyle(divider, '::after');
+    check(rule.backgroundImage.includes('linear-gradient') && diamond.borderTopWidth === '1px'
+      && diamond.backgroundColor === 'rgba(0, 0, 0, 0)' && diamond.boxShadow === 'none', 'hollow scene break: ' + mode);
     const nameColor = mode === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)';
     check(getComputedStyle(name).color === nameColor, 'name color: ' + mode);
     check(text.textContent === '这里显示的是显示正则已生效', 'speech punctuation');
@@ -208,6 +216,7 @@ try {
   check(getComputedStyle(paragraph).fontSize === '20px' && getComputedStyle(text).fontSize === '18px', 'font size preview');
   manager.close(); await tick();
   check(getComputedStyle(text).fontSize === '15px', 'closing did not roll back unsaved size');
+  check(getComputedStyle(opening).backgroundColor === 'rgba(0, 0, 0, 0)', 'closing did not restore the transparent day preset');
   passes.push('PASS 三套配色使用透明轻气泡和淡描边；长短台词左侧署名与头像底部对齐，思考栏沿用原色');
   await app.openManager(); await manager._switchTab('mood');
   const promptEditor = document.getElementById('bam-prompt-template');

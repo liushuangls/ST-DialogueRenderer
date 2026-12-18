@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.6.3";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.6.3";
-import { DialogueController } from "../src/controller.js?v=2.6.3";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.6.3";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.6.4";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.6.4";
+import { DialogueController } from "../src/controller.js?v=2.6.4";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.6.4";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -124,6 +124,7 @@ test('legacy text colors select a light or dark fixed palette, including charact
   assert.equal(content.style.getPropertyValue('--bd-speech-color'), '#EFEDE8');
   view.updateStyles({ ...STYLE_DEFAULTS, style_textColorMode: 'global', style_globalTextColor: '#113311' });
   assert.equal(content.dataset.bdColorMode, 'light');
+  assert.equal(content.style.getPropertyValue('--bd-paper'), 'transparent');
   assert.equal(content.style.getPropertyValue('--bd-speech-color'), '#2D2B27');
   assert.equal(content.querySelector('.dc-msg-name').style.color, '');
   view.dispose(); f.dom.window.close();

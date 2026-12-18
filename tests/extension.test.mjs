@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.6.3";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.6.3";
-import { createExtension } from "../src/extension.js?v=2.6.3";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.6.3";
+import { AvatarDB } from "../src/storage.js?v=2.6.4";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.6.4";
+import { createExtension } from "../src/extension.js?v=2.6.4";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.6.4";
 
-import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.6.3";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.6.3";
+import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.6.4";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.6.4";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -248,8 +248,11 @@ test('palette and font choices preserve saved geometry, preview in place and rou
     assert.equal(root.style.getPropertyValue('--bd-paper'), '#2C2C2C');
     await f.app.openManager(); await manager._switchTab('style');
     doc.querySelector('input[name="bam-palette"][value="light"]').click();
+    assert.equal(root.style.getPropertyValue('--bd-paper'), 'transparent');
+    assert.equal(doc.getElementById('bam-reading-sample').style.backgroundColor, 'rgb(255, 255, 255)');
     doc.querySelector('input[name="bam-reading-font"][value="BD Noto Serif SC"]').click();
     await manager._saveCurrentStyleSettings();
+    assert.equal(root.style.getPropertyValue('--bd-paper'), 'transparent');
     const backup = await f.db.exportStyleSettings();
     assert.equal(backup.settings.style_textColorMode, 'light');
     assert.equal(backup.settings.style_nameFontFamily, 'BD Noto Serif SC');

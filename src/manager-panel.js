@@ -1,16 +1,21 @@
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.6.3";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.6.3";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.6.3";
-import { STORE_AVATARS } from "./storage.js?v=2.6.3";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.6.3";
-import { buildDefaultPrompt, loadPromptSettings } from "./protocol.js?v=2.6.3";
+import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.6.4";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.6.4";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.6.4";
+import { STORE_AVATARS } from "./storage.js?v=2.6.4";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.6.4";
+import { buildDefaultPrompt, loadPromptSettings } from "./protocol.js?v=2.6.4";
 
-import { bindPoolPicker, bindPoolManager } from "./pool-picker.js?v=2.6.3";
+import { bindPoolPicker, bindPoolManager } from "./pool-picker.js?v=2.6.4";
 
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.6.3";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.6.4";
 
 const SCRIPT_DISPLAY_NAME = '对话渲染系统';
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
+
+// Simulate a white chat surface inside the dark settings panel.
+function previewPaper(palette) {
+  return palette.paper === 'transparent' ? '#fff' : palette.paper;
+}
 
 function selectedFont(settings) {
   const family = settings.style_dialogueFontFamily;
@@ -639,6 +644,7 @@ class AvatarManagerPanel {
         }).catch(this.onError);
       }
       applyStyles(sample, settings);
+      sample.style.backgroundColor = previewPaper(READING_PALETTES[readingPaletteId(settings)]);
     }
     const changes = Object.fromEntries(Object.entries(settings).filter(([key, value]) => value !== this._styleSavedBaseline[key]));
     await this.onPreview(changes);
@@ -937,11 +943,12 @@ class AvatarManagerPanel {
 
     <div id="bam-tab-style" style="display:none; flex-direction:column; flex:1; overflow-y:auto; padding:16px 20px;">
       <fieldset class="bam-reading-field">
-        <legend>阅读背景</legend>
+        <legend>阅读配色</legend>
         <div class="bam-reading-choices">
           ${Object.entries(READING_PALETTES).map(([value, palette]) =>
-            `<label class="bam-reading-choice" style="background:${palette.paper};color:${palette.speech}"><input type="radio" name="bam-palette" value="${value}">${palette.label}</label>`).join('')}
+            `<label class="bam-reading-choice" style="background:${previewPaper(palette)};color:${palette.speech}"><input type="radio" name="bam-palette" value="${value}">${palette.label}</label>`).join('')}
         </div>
+        <small>白天模式沿用酒馆背景，预览以白底示意。</small>
       </fieldset>
       <fieldset class="bam-reading-field">
         <legend>字体</legend>
