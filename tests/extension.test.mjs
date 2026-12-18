@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.6.4";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.6.4";
-import { createExtension } from "../src/extension.js?v=2.6.4";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.6.4";
+import { AvatarDB } from "../src/storage.js?v=2.7.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.7.0";
+import { createExtension } from "../src/extension.js?v=2.7.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.7.0";
 
-import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.6.4";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.6.4";
+import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.7.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.7.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -322,4 +322,75 @@ test('closing discards unsaved prompt edits and restoring defaults takes effect 
     globalThis.confirm = previousConfirm;
     await f.close();
   }
+});
+
+test('settings navigation, unsaved prompt protection and inline word editing stay local until save', async () => {
+  const f = await fixture();
+  try {
+    const manager = await f.app.openManager();
+    const { document: doc, KeyboardEvent, Event } = f.dom.window;
+    const avatar = doc.getElementById('bam-nav-avatar');
+    avatar.dispatchEvent(new KeyboardEvent('keydown', { key:'ArrowLeft' }));
+    await tick();
+    assert.equal(manager.currentTab, 'mood');
+    assert.equal(doc.querySelector('#bam-tab-bar [aria-selected=true]').id, 'bam-nav-mood');
+    assert.equal(doc.querySelector('#bam-btn-export').textContent, '导出情绪与提示词');
+    const editor = doc.querySelector('#bam-prompt-template');
+    const original = editor.value;
+    editor.value += '\n只写一段。';
+    editor.dispatchEvent(new Event('input',{bubbles:true}));
+    doc.querySelector('#bam-expand-prompt').click();
+    assert.equal(doc.querySelector('#bam-expand-prompt').getAttribute('aria-expanded'), 'true');
+    doc.querySelector('#bam-expand-prompt').click();
+    const form = doc.querySelector('.bam-mood-group form');
+    form.querySelector('input[type=text]').value = '喜出望外';
+    form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
+    assert.ok(doc.querySelector('.bam-mood-group[open] [aria-label="移除喜出望外"]'));
+    assert.equal(doc.querySelector('#bam-prompt-template'), editor);
+    assert.equal(f.prompts.get(PROMPT_ID).text, original);
+    const dialog = doc.getElementById('bam-container');
+    f.dom.window.confirm = () => false;
+    dialog.dispatchEvent(new Event('cancel', {cancelable:true}));
+    assert.ok(dialog.isConnected);
+    assert.equal(doc.querySelector('#bam-prompt-template').value, original + '\n只写一段。');
+    await manager._saveMoodConfig();
+    assert.equal(doc.getElementById('bam-btn-save-mood').disabled, true);
+    assert.equal(f.prompts.get(PROMPT_ID).text, editor.value);
+    doc.querySelector('#bam-btn-close').click();
+    assert.equal(dialog.isConnected, false);
+  } finally { await f.close(); }
+});
+
+test('avatar rows support inline rename, search and switching between distinct scopes', async () => {
+  const f = await fixture();
+  try {
+    const card = getCurrentCharId();
+    for (const name of ['林遥','五条新菜','海梦','角色"甲','小青']) {
+      await f.db.add(card, name, null, {builtinFile:'anime01.webp'});
+    }
+    await f.db.add('_global_', '全局头像', null, {builtinFile:'anime03.webp'});
+    const manager = await f.app.openManager();
+    const { document: doc, Event } = f.dom.window;
+    const filter = doc.querySelector('#bam-filter-avatars input');
+    filter.value = '角色';
+    filter.dispatchEvent(new Event('input', {bubbles:true}));
+    const row = doc.querySelector('.bam-avatar-item:not([hidden])');
+    assert.equal(row.dataset.name, '角色"甲');
+    row.querySelector('.bam-btn-actions').click();
+    row.querySelector('.bam-btn-mood-toggle').click(); await tick();
+    assert.ok(row.querySelector('.bam-mood-upload'));
+    row.querySelector('.bam-btn-rename').click();
+    const rename = row.querySelector('form');
+    rename.querySelector('input').value = '角色乙';
+    rename.dispatchEvent(new Event('submit', {bubbles:true,cancelable:true})); await tick();
+    assert.equal(await f.db.get(card, '角色"甲'), null);
+    assert.ok(await f.db.get(card, '角色乙'));
+    doc.querySelector('input[name=bam-target-scope][value=global]').click();
+    assert.equal(doc.querySelector('.bam-avatar-item'), null);
+    await tick();
+    assert.equal(manager._getActiveCharId(), '_global_');
+    assert.equal(doc.querySelector('.bam-avatar-item').dataset.name, '全局头像');
+    assert.ok(doc.getElementById('bam-fallback').hidden);
+    assert.equal(filter.value, '');
+  } finally { await f.close(); }
 });

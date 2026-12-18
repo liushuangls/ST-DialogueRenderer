@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.6.4";
-import { AvatarDB } from "../src/storage.js?v=2.6.4";
-import { buildColorConfigKey } from "../src/context.js?v=2.6.4";
+import { createExtension } from "../src/extension.js?v=2.7.0";
+import { AvatarDB } from "../src/storage.js?v=2.7.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.7.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -136,6 +136,15 @@ try {
   check(!app.panel, 'manager loaded before opening');
   const manager = await app.openManager();
   check(document.getElementById('bam-panel'), 'avatar settings panel did not open');
+  const panel = document.getElementById('bam-panel');
+  const fits = el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1;
+  check(panel.closest('dialog').open && fits(panel) && fits(document.getElementById('bam-tab-avatar')), 'settings viewport');
+  check(document.getElementById('bam-upload-area').offsetHeight >= 44, 'small upload target');
+  const searchFor = (root, query) => {
+    const input = root.querySelector('input[type=search]');
+    input.value = query;
+    input.dispatchEvent(new Event('input', { bubbles:true }));
+  };
   await manager._switchTab('style');
   const text = story.querySelector('.dc-msg-text');
   const bubbleNode = story.querySelector('.dc-msg');
@@ -181,6 +190,7 @@ try {
     for (const sample of [choice.closest('label'), document.getElementById('bam-reading-sample')]) {
       check(getComputedStyle(sample).backgroundColor === previewPaper, 'settings preview background: ' + mode);
     }
+    check(getComputedStyle(choice.closest('label')).color === speech, 'palette label contrast: ' + mode);
     check(getComputedStyle(readingRoot).backgroundColor === hostBackground, 'paper leaked onto the host: ' + mode);
     check(reasoning.querySelector('iframe') === reasoningFrame && reasoning.querySelector('p').textContent.startsWith('@think:'), 'reasoning content changed');
     check(getComputedStyle(reasoning).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(reasoning).color === hostColor, 'reasoning palette: ' + mode);
@@ -212,6 +222,12 @@ try {
   document.querySelector('input[name="bam-reading-font"][value="system-ui"]').click(); await tick();
   check(getComputedStyle(text).fontFamily.includes('system-ui'), 'reading font preview');
   const size = document.getElementById('bam-range-dialogue-font');
+  document.querySelector('[data-step="1"]').click();
+  check(size.value === '17.5' && panel.querySelector('#bam-nav-style.bam-dirty'), 'font nudge did not mark draft');
+  const styleScroll = document.querySelector('#bam-tab-style .bam-scroll');
+  styleScroll.scrollTop = styleScroll.scrollHeight;
+  const saveRect = document.getElementById('bam-btn-save-style').getBoundingClientRect();
+  check(saveRect.bottom <= innerHeight && saveRect.top >= styleScroll.getBoundingClientRect().bottom - 1, 'style save must stay visible');
   size.value = '20'; size.dispatchEvent(new Event('input', { bubbles:true })); await tick();
   check(getComputedStyle(paragraph).fontSize === '20px' && getComputedStyle(text).fontSize === '18px', 'font size preview');
   manager.close(); await tick();
@@ -220,6 +236,12 @@ try {
   passes.push('PASS 三套配色使用透明轻气泡和淡描边；长短台词左侧署名与头像底部对齐，思考栏沿用原色');
   await app.openManager(); await manager._switchTab('mood');
   const promptEditor = document.getElementById('bam-prompt-template');
+  const expandPrompt = document.getElementById('bam-expand-prompt');
+  const before = promptEditor.offsetHeight;
+  expandPrompt.click();
+  check(promptEditor.offsetHeight > before && !document.querySelector('.bam-groups').offsetHeight, 'expand prompt');
+  expandPrompt.click();
+  check(document.querySelector('.bam-groups').offsetHeight > 0, 'collapse prompt');
   check(!promptEditor.readOnly && promptEditor.value.includes('@say:'), 'editable prompt unavailable');
   check(promptEditor.value.length < 600, 'default prompt is too long');
   check(document.getElementById('bam-btn-export').style.display !== 'none', 'template export inaccessible');
@@ -238,6 +260,14 @@ try {
   };
   const pickerSection = id => poolPicker.querySelector('[data-group="' + id + '"]');
   await until(() => poolPicker.querySelectorAll('button[data-id]').length === 90);
+  check(fits(poolPicker) && fits(document.getElementById('bam-tab-avatar')), 'avatar picker overflow');
+  searchFor(poolPicker, '更衣人偶');
+  check(pickerSection('anime').open && pickerSection('simple').hidden &&
+    poolPicker.querySelectorAll('[data-id]:not([hidden])').length === 10, 'picker series filter');
+  searchFor(poolPicker, '不存在的头像');
+  check(!poolPicker.querySelector('.bam-no-results').hidden, 'empty search feedback');
+  searchFor(poolPicker, '');
+  check(pickerSection('simple').open && !pickerSection('anime').open, 'clearing search did not restore groups');
   check([...poolPicker.querySelectorAll('[data-group]')].map(el=>el.dataset.group).join() === 'simple,anime,ghibli,jrpg,real', 'group order');
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 160;
@@ -254,6 +284,7 @@ try {
   const firstPortrait = pickerSection('anime').querySelector('[data-id="anime01.webp"]');
   const originalPortrait = await (await fetch(firstPortrait.querySelector('img').src)).blob();
   firstPortrait.click(); await until(() => manager.pendingFile && !poolPicker.open);
+  check(document.activeElement.id === 'bam-alias-input' && document.querySelector('[name=bam-target-scope]').disabled, 'avatar save scope and focus');
   document.getElementById('bam-alias-input').value = '茶馆老板娘';
   document.getElementById('bam-btn-confirm-upload').click();
   await until(() => document.querySelector('.bam-avatar-item[data-name="茶馆老板娘"]'));
@@ -266,6 +297,10 @@ try {
   const section = id => library.querySelector('[data-group="' + id + '"]');
   document.querySelector('.bam-tab-btn[data-tab="pool"]').click();
   await until(() => section('anime') && !poolPicker.open);
+  check(document.getElementById('bam-backup').hidden && fits(library), 'library must not expose the avatar export menu');
+  searchFor(library, '五条新菜');
+  check(section('anime').open && section('anime').querySelectorAll('[data-id]:not([hidden])').length === 1, 'pool name filter');
+  searchFor(library, '');
   section('anime').open = true;
   section('anime').querySelector('[data-id="anime01.webp"]').click();
   const preview = document.getElementById('bam-image-preview');

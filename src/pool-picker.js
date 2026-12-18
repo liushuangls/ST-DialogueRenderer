@@ -1,7 +1,7 @@
-import { AVATAR_POOL_SCOPE } from "./context.js?v=2.6.4";
-import { groupedAvatarPool, poolPortraitUrl, portraitNameFromFile } from "./avatar-pool.js?v=2.6.4";
-import { groupEdits, poolGroups, UNGROUPED } from "./pool-groups.js?v=2.6.4";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.6.4";
+import { AVATAR_POOL_SCOPE } from "./context.js?v=2.7.0";
+import { groupedAvatarPool, poolPortraitUrl, portraitNameFromFile } from "./avatar-pool.js?v=2.7.0";
+import { groupEdits, poolGroups, UNGROUPED } from "./pool-groups.js?v=2.7.0";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.7.0";
 
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
@@ -25,10 +25,36 @@ function elements(doc) {
 // Both views share the grouped gallery, but each supplies its own actions.
 function bindCatalog(root, db, { activate, decorateTile, groupButton }) {
   const sections = root.querySelector('.bam-pool-sections');
+  const search = root.querySelector('input[type=search]');
+  const empty = root.querySelector('.bam-no-results');
   const {node, button} = elements(root.ownerDocument);
   const expanded = new Set();
   let revision = 0;
   let firstView = true;
+  function filter() {
+    const query = search.value.trim().toLowerCase();
+    let matches = 0;
+    for (const section of sections.children) {
+      let count = 0;
+      // Walk backwards so series headings are visible only with matching portraits.
+      let showHeading = false;
+      for (const el of [...section.querySelector('.bam-pool-grid').children].reverse()) {
+        if (el.tagName === 'H4') {
+          el.hidden = !showHeading;
+          showHeading = false;
+        } else if (el.dataset.search !== undefined) {
+          el.hidden = !el.dataset.search.includes(query);
+          if (!el.hidden) { count++; showHeading = true; }
+        }
+      }
+      section.querySelector('summary small').textContent = String(count);
+      section.hidden = Boolean(query && !count);
+      section.open = query ? count > 0 : expanded.has(section.dataset.group);
+      matches += count;
+    }
+    empty.hidden = !query || Boolean(matches);
+  }
+  search.addEventListener('input', filter);
   async function render() {
     const version = ++revision;
     const catalog = await groupedAvatarPool(db);
@@ -52,7 +78,9 @@ function bindCatalog(root, db, { activate, decorateTile, groupButton }) {
         image.src = await poolPortraitUrl(db, item);
         tile.append(image, node('span', item.label));
         tile.addEventListener('click', () => activate(item, tile));
-        return decorateTile ? decorateTile(item, tile) : tile;
+        const entry = decorateTile ? decorateTile(item, tile) : tile;
+        entry.dataset.search = [g.name, item.series, item.label].join(' ').toLowerCase();
+        return entry;
       }));
       const buckets = new Map();
       for (const [index, item] of g.items.entries()) {
@@ -66,13 +94,14 @@ function bindCatalog(root, db, { activate, decorateTile, groupButton }) {
       }
       section.append(grid);
       section.addEventListener('toggle', () => {
-        if (!sections.contains(section)) return;
+        if (!sections.contains(section) || search.value.trim()) return;
         if (section.open) expanded.add(g.id); else expanded.delete(g.id);
       });
       return section;
     }));
     if (version !== revision || !root.isConnected) return;
     sections.replaceChildren(...rows);
+    filter();
     return catalog;
   }
   return {render, expanded};
@@ -94,8 +123,8 @@ export function bindPoolPicker(details, db, { selectFile, imageMeta }) {
       const meta = await imageMeta(file);
       if (!meta.width) throw new Error('头像文件无法解码，请重新选择');
       if (version !== selection || !details.open || !details.isConnected) return;
-      selectFile(file, targetName, item);
       details.open = false;
+      selectFile(file, targetName, item);
     } catch (error) { if (version === selection) status.textContent = error.message || String(error); }
   } });
   function refresh() {
@@ -103,7 +132,13 @@ export function bindPoolPicker(details, db, { selectFile, imageMeta }) {
   }
   details.addEventListener('toggle', event => {
     if (event.target !== details) return;
-    if (details.open) { status.textContent = ''; refresh(); }
+    if (details.open) {
+      details.querySelector('.bam-back span').textContent = targetName ? '为' + targetName + '选头像' : '选择头像';
+      details.querySelector('input[type=search]').value = '';
+      details.closest('[role=tabpanel]').scrollTop = 0;
+      status.textContent = '';
+      refresh();
+    }
     else { selection++; targetName = undefined; }
   });
   return {
@@ -112,7 +147,7 @@ export function bindPoolPicker(details, db, { selectFile, imageMeta }) {
       selection++;
       targetName = speakerName;
       if (details.open) refresh(); else details.open = true;
-      details.scrollIntoView({ block:'nearest' });
+      details.closest('[role=tabpanel]').scrollTop = 0;
     },
   };
 }
@@ -156,7 +191,7 @@ export function bindPoolManager(details, db, { preview, imageMeta, changed }) {
     input.required = true;
     label.append(input);
     const actions = node('div', undefined, 'bam-group-actions');
-    const save = button('保存名字');
+    const save = button('保存名字', 'bam-primary');
     save.type = 'submit';
     const remove = button('删除头像', 'bam-upload-delete');
     const cancel = button('取消');
@@ -235,6 +270,7 @@ export function bindPoolManager(details, db, { preview, imageMeta, changed }) {
 
   manage.addEventListener('click', () => {
     editor.hidden = !editor.hidden;
+    details.scrollTop = 0;
     selected.clear();
     manage.setAttribute('aria-expanded', String(!editor.hidden));
     manage.textContent = editor.hidden ? '管理分组' : '完成管理';
