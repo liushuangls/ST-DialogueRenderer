@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { QQ_FACES, qqFace } from "../src/qq-faces.js?v=2.10.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.9.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.9.0";
-import { DialogueController } from "../src/controller.js?v=2.9.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.9.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.10.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.10.0";
+import { DialogueController } from "../src/controller.js?v=2.10.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.10.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -411,7 +413,7 @@ test('mixed story cards attach interactions only to the preceding post and retai
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import('../src/modules.js?v=2.9.0');
+  const {MODULES}=await import("../src/modules.js?v=2.10.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');
@@ -424,7 +426,8 @@ test('chat variants, sticker fallback and retract notices remain part of the sam
   assert.equal(content.querySelector('.bd-chat-row[data-kind=reply]').dataset.own,'true');
   assert.ok(content.querySelector('.bd-citation'));
   assert.ok(content.querySelector('[data-kind=call]'));
-  assert.match(content.querySelector('.bd-sticker-glyph').src,/^data:image\/svg/);
+  assert.equal(content.querySelector('.bd-qq-inline').alt,'[调皮]');
+  assert.equal(content.querySelector('.bd-qq-large').alt,'[偷笑]');
   assert.ok(content.querySelector('img[src="/cat.gif"]'));
   assert.match(content.textContent,/\[表情\] 未找到/);
   const voice=content.querySelector('details.bd-voice');
@@ -433,5 +436,72 @@ test('chat variants, sticker fallback and retract notices remain part of the sam
   view.updateAssets(); await tick();
   assert.ok(voice.open);
   view.dispose();assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
+test('the QQ gallery contains exactly 48 distinct local PNGs with unambiguous names', () => {
+  const dir = new URL('../assets/qq/',import.meta.url);
+  assert.equal(QQ_FACES.length,48);
+  assert.deepEqual(readdirSync(dir).sort(),QQ_FACES.map(f=>f.id+'.png').sort());
+  for (const face of QQ_FACES) {
+    assert.equal(qqFace(face.name),face);
+    const png = readFileSync(new URL(face.id+'.png',dir));
+    assert.equal(png.toString('ascii',1,4),'PNG');
+    assert.equal(png.readUInt32BE(16),128);
+    assert.equal(png.readUInt32BE(20),128);
+  }
+  assert.equal(qqFace('贴吧1'),undefined);
+  assert.equal(qqFace('收到').name,'敬礼');
+});
+
+test('QQ faces respect formatted chat text, quoted replies, standalone posts and restoration', () => {
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '旁白[微笑]','@say:林雪|惊讶|你好[微笑]',
+    '@chat:摄影社|林雪|到了**[微笑]**[捂脸][笑哭][未知] <a href="/docs">[微笑]</a>',
+    '@chat:摄影社|林雪|[龇牙]',
+    '@reply:摄影社|我|到了[捂脸]|好[惊讶]！',
+    '@chat:摄影社|我|[微笑][微笑]',
+    '@chat:摄影社|我|[贴吧1][https://example.com/test.png]',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets);
+  const bubbles=content.querySelectorAll('.bd-chat-text');
+  assert.equal(bubbles.length,5);
+  assert.equal(content.querySelectorAll('img.bd-qq-inline').length,7);
+  assert.equal(bubbles[0].querySelector('strong img').alt,'[微笑]');
+  assert.equal(bubbles[0].querySelector('a').textContent,'[微笑]');
+  assert.ok(bubbles[0].textContent.includes('[未知]'));
+  assert.equal(bubbles[1].querySelector('.bd-qq-large').title,'呲牙');
+  assert.equal(bubbles[1].closest('.bd-chat-row').dataset.kind,'sticker');
+  assert.equal(content.querySelector('.bd-citation img').alt,'[捂脸]');
+  assert.match(bubbles[2].querySelector('img').src,/\/assets\/qq\/0\.png\?v=/);
+  assert.equal(bubbles[3].querySelectorAll('.bd-qq-inline').length,2);
+  assert.equal(bubbles[4].querySelector('img'),null);
+  assert.ok(content.textContent.includes('你好[微笑]'));
+  bubbles[2].querySelector('img').dispatchEvent(new f.dom.window.Event('error'));
+  assert.equal(bubbles[2].textContent,'好[惊讶]！');
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
+test('bare sticker names prefer existing uploads and revert to the QQ face on deletion', async () => {
+  const f=fixture();
+  let url='/mine.webp';
+  f.assets.db={getBlobUrl:async()=>url};
+  const content=addMessage(f.document,0,'@sticker:摄影社|我|偷笑\n@sticker:摄影社|我|[偷笑]');
+  const view=decorateMessage(content,f.assets);
+  await tick();
+  const [bare,explicit]=content.querySelectorAll('.bd-chat-text');
+  assert.equal(bare.querySelector('img').getAttribute('src'),'/mine.webp');
+  assert.ok(explicit.querySelector('.bd-qq-large'));
+  url=null;
+  view.updateAssets(); await tick();
+  const face=bare.querySelector('.bd-qq-large');
+  assert.equal(face.alt,'[偷笑]');
+  view.updateAssets(); await tick();
+  assert.equal(bare.querySelector('img'),face);
+  view.dispose();
   f.dom.window.close();
 });

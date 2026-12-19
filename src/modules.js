@@ -5,10 +5,10 @@ export const MODULES = [
     sample:'@think:林雪|担忧|他好像有心事。', prompt:'[心理活动]\n仅将人物未说出口的想法独占一行写成 @think:姓名|情绪|正文。姓名用人物实际称呼，不编造用户想法。' },
   { id:'chat', key:'onlineEnabled', name:'在线聊天', icon:'phone', hint:'私聊、群聊、语音条、红包与表情包',
     sample:`@time:摄影社|昨天 22:30
-@chat:摄影社|林雪|明天还去拍日出吗？
+@chat:摄影社|林雪|明天还去拍日出吗？[调皮]
 @reply:摄影社|我|林雪：明天还去拍日出吗？|去！六点见。
 @voice:摄影社|陈砚|6|我开车去，你们在楼下等我就行。
-@sticker:摄影社|我|收到
+@sticker:摄影社|我|偷笑
 @pay:摄影社|我|32.00|早餐钱
 @gift:摄影社|林雪|出发顺利！
 @recall:摄影社|林雪
@@ -26,7 +26,8 @@ export const MODULES = [
 @pay:会话|发送者|金额|转账备注
 @gift:会话|发送者|红包祝福
 @call:会话|发送者|通话状态或时长
-@sticker:会话|发送者|表情名` },
+@sticker:会话|发送者|表情名
+按语气偶尔使用表情。聊天或回复正文中用 [微笑] 这样的 QQ 小表情，单独发大图用 @sticker。` },
   { id:'moment', key:'momentsEnabled', name:'朋友圈', icon:'friends', hint:'动态、点赞、评论与回复',
     sample:`@moment:林雪|12 分钟前|赶上了第一班船，也赶上了日出。☀️
 @like:陈砚、夏树、我
@@ -53,36 +54,6 @@ export const MODULES = [
 @stats:回复数|转发数|点赞数|浏览量
 @xreply:回复人|账号|回复内容` },
 ];
-
-// Small vector stickers share one silhouette. Only these built-in shapes enter the SVG.
-function cat(face, extra, color) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 86">
-    <g stroke="#533833" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.2">
-      <path d="M16 34Q12 3 22 10L38 20Q51 16 65 20L82 10Q92 5 88 36Q106 77 52 77Q-1 77 16 34Z" fill="${color}"/>
-      <path d="m21 27-1-11 10 8m45 0 9-7-1 11" fill="#f5a8a2" stroke="none"/>
-      <path d="m5 46 11 3M6 57l10-2m72-6 11-3m-11 9 10 2" fill="none" stroke-width="2"/>
-      <path d="M24 55h9m38 0h9" stroke="#f4a29b" stroke-width="6"/>
-      <g fill="#533833" stroke-width="3.5">${face}</g>
-      ${extra}
-    </g></svg>`;
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-}
-
-const smile = '<path fill="none" d="M44 51q4 7 8 0 4 7 8 0"/>';
-const eyes = '<path d="M35 41v4m34-4v4"/>';
-const joy = '<path fill="none" d="M29 45q6-10 12 0m22 0q6-10 12 0"/>';
-const mouth = '<path fill="#e68380" d="M43 51h18q-9 23-18 0Z"/>';
-const spark = '<path fill="#ffc353" stroke="#cb8225" stroke-width="1.2" d="M51 1l3 7 7 2-7 2-3 7-2-7-7-2 7-2Z"/>';
-export const STICKERS = new Map([
-  ['收到',cat(eyes+smile,'<path fill="#fff9ec" d="M83 69q-8 0-8-8L78 43q1-7 6-3l3 9q13-3 10 7l-4 10q-2 4-10 3Z"/>','#fff9ec')],
-  ['好耶',cat(joy+mouth,spark,'#ffdc96')],
-  ['喜欢',cat('<path fill="#ff647b" stroke="none" d="M34 50q-16-12-6-15 4-1 6 3 2-4 6-3 10 3-6 15m36 0q-16-12-6-15 4-1 6 3 2-4 6-3 10 3-6 15"/>'+smile,'','#ffede4')],
-  ['大笑',cat('<path fill="none" d="m30 37 10 6-10 4m44-10-10 6 10 4"/>'+mouth,'','#fffaf4')],
-  ['委屈',cat(eyes+'<path d="M28 37l11-5m26 0 11 5M46 59q6-7 12 0" fill="none"/>','<path d="M35 48v12m34-12v12" stroke="#81ceee" stroke-width="6"/>','#eee6fa')],
-  ['震惊',cat('<circle cx="35" cy="41" r="6" fill="white"/><circle cx="69" cy="41" r="6" fill="white"/><ellipse cx="52" cy="56" rx="5" ry="6"/>','<path d="m49 5 1 6m10-5-2 6" stroke-width="4"/>','#ffddbd')],
-  ['加油',cat(eyes+'<path d="m27 34 13 5m24 0 13-5m-30 21h10"/>',spark+'<path d="M19 67q0-17 13-11t3 23H20Zm66 0q0-17-13-11t-3 23h15Z" fill="#ffe699"/>','#ffe699')],
-  ['晚安',cat('<path fill="none" d="M29 44q6 6 12 0m22 0q6 6 12 0"/>'+smile,'<path d="M44 14h7l-7 7h7M57 3h11L57 14h11" stroke="#646599" fill="none"/>','#ddeafa')],
-]);
 
 // Each field list ends in a free-text field. Only the earlier separators are consumed.
 export const FORMATS = {

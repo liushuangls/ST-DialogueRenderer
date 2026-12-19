@@ -33,8 +33,13 @@
 .bd-content .bd-chat-row[data-kind=sticker] .bd-chat-text { background:none; padding:2px; text-align:center; color:var(--chat-ink) }
 .bd-content .bd-chat-row[data-kind=sticker] .bd-chat-text::before { display:none }
 .bd-content .bd-sticker-image { display:block; width:100px; max-height:132px; object-fit:contain }
-.bd-content .bd-sticker-glyph { display:block; width:78px; margin:0 auto }
-.bd-content .bd-chat .bd-sticker-glyph + strong { font-size:17px; font-weight:800; letter-spacing:1px }
+.bd-content .bd-chat img.bd-qq-inline, .bd-content .bd-chat img.bd-qq-large {
+  object-fit:contain; border:0; border-radius:0; padding:0; box-shadow:none; background:none;
+}
+.bd-content .bd-chat img.bd-qq-inline {
+  display:inline-block; width:1.4em; height:1.4em; margin:0 .06em; vertical-align:-.32em;
+}
+.bd-content .bd-chat img.bd-qq-large { display:block; width:76px; height:auto; margin:0 auto }
 
 .bd-content .bd-scene {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 18px;

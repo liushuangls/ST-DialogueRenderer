@@ -1,5 +1,5 @@
-import { STICKERS } from "./modules.js?v=2.9.0";
-import { STICKER_SCOPE } from "./context.js?v=2.9.0";
+import { faceImage, inlineFaces, qqFace } from "./qq-faces.js?v=2.10.0";
+import { STICKER_SCOPE } from "./context.js?v=2.10.0";
 
 const drawings = {
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
@@ -55,9 +55,18 @@ export function chatContent(doc, entry, content, row, assets, alive) {
   const bubble = row.node.querySelector('.bd-chat-text');
   const type = entry.type;
   row.node.dataset.kind = type;
-  if (type === 'reply') {
+  if (type === 'chat' || type === 'reply') {
     bubble.append(content);
-    bubble.after(node(doc, 'div', 'bd-citation', entry.quote));
+    inlineFaces(bubble);
+    if (bubble.childNodes.length === 1 && bubble.firstElementChild?.matches('img.bd-qq-inline')) {
+      row.node.dataset.kind = 'sticker';
+      bubble.firstElementChild.className = 'bd-qq-large';
+    }
+    if (type === 'reply') {
+      const quote = node(doc,'div','bd-citation',entry.quote);
+      inlineFaces(quote);
+      bubble.after(quote);
+    }
   } else if (type === 'voice') {
     const details = node(doc,'details','bd-voice');
     const button = node(doc,'summary','');
@@ -77,29 +86,31 @@ export function chatContent(doc, entry, content, row, assets, alive) {
     bubble.append(icon(doc,'call'), content);
   } else if (type === 'sticker') {
     const label = entry.text;
-    const glyph = STICKERS.get(label);
-    if (glyph) {
-      const image = node(doc,'img','bd-sticker-glyph');
-      image.src = glyph; image.alt = '';
-      bubble.append(image,node(doc,'strong','',label));
-    } else {
-      bubble.textContent = '[表情] ' + label;
-      let revision = 0;
-      const update = () => {
-        const current = ++revision;
-        assets.db.getBlobUrl(STICKER_SCOPE, label).then(url => {
-          if (!alive() || current !== revision) return;
-          if (!url) { bubble.textContent = '[表情] ' + label; return; }
-          if (bubble.querySelector('img')?.getAttribute('src') === url) return;
-          const img = node(doc,'img','bd-sticker-image');
-          img.alt = label;
-          img.src = url;
-          bubble.replaceChildren(img);
-        }).catch(error => { if (alive() && current === revision) assets.onError(error); });
-      };
-      update();
-      return update;
-    }
+    const explicit = label.startsWith('[') && label.endsWith(']');
+    const face = qqFace(explicit ? label.slice(1,-1) : label);
+    const fallback = () => face ? faceImage(doc,face,'large') : '[表情] ' + label;
+    bubble.append(fallback());
+    // A bare name may already belong to an upload from an older version.
+    if (explicit) return;
+    let revision = 0;
+    const update = () => {
+      const current = ++revision;
+      assets.db.getBlobUrl(STICKER_SCOPE, label).then(url => {
+        if (!alive() || current !== revision) return;
+        const previous = bubble.querySelector('.bd-sticker-image');
+        if (!url) {
+          if (previous) bubble.replaceChildren(fallback());
+          return;
+        }
+        if (previous?.getAttribute('src') === url) return;
+        const img = node(doc,'img','bd-sticker-image');
+        img.alt = label;
+        img.src = url;
+        bubble.replaceChildren(img);
+      }).catch(error => { if (alive() && current === revision) assets.onError(error); });
+    };
+    update();
+    return update;
   } else bubble.append(content);
 }
 
