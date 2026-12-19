@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.13.1";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.13.1";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.13.1";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.13.1";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.14.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.14.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.14.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.14.0";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -18,6 +18,22 @@ test('all module previews use valid records from their own module, voice and sce
   assert.equal(parseDialogueLine('@scene:下午|操场|多云').location,'操场');
   assert.equal(parseDialogueLine('@voice:群|小雪|0|你好').kind,'invalid');
   assert.equal(parseDialogueLine('@reply:群|阿言|小夏：早上好|A | B').text,'A | B');
+});
+
+test('phone states and notification fields validate without treating apps as contacts',()=>{
+  const phone = state => parseDialogueLine('@phone:'+state+'|林雪|18:30|-');
+  for (const state of ['来电','未接来电','拨出','通话中','已拒接','已取消','通话结束']) {
+    assert.equal(phone(state).state,state);
+  }
+  assert.equal(phone('未接').state,'未接来电');
+  assert.equal(phone('已挂断').state,'通话结束');
+  assert.match(phone('不明').reason,/通话状态/);
+  assert.match(parseDialogueLine('@phone:来电||此刻|-').reason,/联系人/);
+  assert.match(parseDialogueLine('@notify:微信|-||你好').reason,/标题/);
+  assert.match(parseDialogueLine('@notify:天气|-|提醒').reason,/应用\|时间\|标题\|正文/);
+  assert.equal(parseDialogueLine('@phone:来电|小雪|',{incomplete:true}).kind,'incomplete');
+  const mes='@notify:微信|21:00|摄影社|出发\n@phone:来电|林雪|21:02|-';
+  assert.deepEqual(conversationNames({chat:[{mes}]}),['林雪']);
 });
 
 test('discovery ignores unrelated markup and aliases reject overlapping assignments', () => {

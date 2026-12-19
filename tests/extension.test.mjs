@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.13.1";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.13.1";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.13.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.13.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.13.1";
-import { createExtension } from "../src/extension.js?v=2.13.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.13.1";
+import { AvatarDB } from "../src/storage.js?v=2.14.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.14.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.14.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.14.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.14.0";
+import { createExtension } from "../src/extension.js?v=2.14.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.14.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.13.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.13.1";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.14.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.14.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -515,6 +515,38 @@ test('avatar rows support inline rename, search and switching between distinct s
   } finally { await f.close(); }
 });
 
+test('phone notifications default on for existing installs and toggle separately from chat',async()=>{
+  const f=await fixture({settings:{onlineEnabled:false}});
+  try {
+    const doc=f.dom.window.document;
+    const prompt=()=>f.prompts.get(PROMPT_IDS.notify).text;
+    assert.match(prompt(),/@notify:/);
+    assert.match(prompt(),/@phone:/);
+    assert.equal(f.prompts.get(PROMPT_IDS.chat).text,'');
+    const mes='@phone:未接来电|林雪|昨晚|-';
+    f.context.chat[0].mes=mes;
+    const content=doc.querySelector('.mes_text');
+    content.textContent=mes;
+    await tick();
+    assert.ok(content.querySelector('.bd-lock-card'));
+    await f.app.openManager({tab:'modules'});
+    const toggle=doc.querySelector('#bd-notify');
+    assert.equal(toggle.checked,true);
+    toggle.click(); await tick();
+    assert.equal(f.context.extensionSettings.dialogue_renderer.notificationsEnabled,false);
+    assert.equal(prompt(),'');
+    assert.equal(content.textContent,mes);
+    assert.equal(content.querySelector('.bd-lock-card'),null);
+    await f.app.setSettings({onlineEnabled:true});
+    assert.equal(prompt(),'');
+    assert.match(f.prompts.get(PROMPT_IDS.chat).text,/@notice:/);
+    assert.match(f.prompts.get(PROMPT_IDS.chat).text,/@call:/);
+    await f.app.setSettings({notificationsEnabled:true,modulePrompts:{notify:'我的手机通知规则'}});
+    assert.equal(prompt(),'我的手机通知规则');
+    assert.ok(content.querySelector('.bd-lock-card'));
+  } finally { await f.close(); }
+});
+
 test('module manager, master pause, standalone prompts, and previews do not overwrite the joint template', async () => {
   const f = await fixture({settings:{sceneEnabled:false}});
   try {
@@ -530,9 +562,9 @@ test('module manager, master pause, standalone prompts, and previews do not over
     await tick();
     assert.equal(chat.querySelector('.bd-scene'),null);
     const panel = await f.app.openManager({tab:'modules'});
-    assert.equal(doc.querySelectorAll('.bam-module').length,6);
+    assert.equal(doc.querySelectorAll('.bam-module').length,7);
     for (const button of doc.querySelectorAll('.bam-module-open')) button.click();
-    assert.equal(doc.querySelectorAll('.bam-module-preview.bd-content').length,6);
+    assert.equal(doc.querySelectorAll('.bam-module-preview.bd-content').length,7);
     assert.equal(doc.querySelectorAll('.bam-module-preview .bd-post-stats').length,1);
     assert.equal(doc.querySelectorAll('.bam-module-preview .bd-scene').length,1);
     assert.equal(f.prompts.get('dialogue-renderer/scene').text,'');
@@ -591,7 +623,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.13.1");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.14.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

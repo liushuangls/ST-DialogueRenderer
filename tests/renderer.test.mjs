@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.13.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.14.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.13.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.13.1";
-import { DialogueController } from "../src/controller.js?v=2.13.1";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.13.1";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.14.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.14.0";
+import { DialogueController } from "../src/controller.js?v=2.14.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.14.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -31,9 +31,9 @@ test('counting is by AI replies even with consecutive replies and tool/system/us
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
   assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
-    puppyDailyEnabled:true, puppySocialEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
+    puppyDailyEnabled:true, puppySocialEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
   assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
-  for (const key of ['masterEnabled','enabled','thoughtEnabled','onlineEnabled','momentsEnabled','sceneEnabled','socialEnabled']) {
+  for (const key of ['masterEnabled','enabled','thoughtEnabled','onlineEnabled','notificationsEnabled','momentsEnabled','sceneEnabled','socialEnabled']) {
     assert.equal(readSettings({[key]:false})[key],false, key);
   }
   assert.equal(readSettings({puppyDailyEnabled:false}).puppyDailyEnabled,false);
@@ -388,6 +388,67 @@ test('managed asynchronous decoration failures notify the ChatSurface owner', as
   abort.abort(); cleanup(); controller.dispose(); f.dom.window.close();
 });
 
+test('lock screen notifications stand apart from chats, keep rich text and reuse caller avatars',async()=>{
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@chat:工作室|我|我在路上','@notice:工作室|群通知',
+    '@notify:微信|21:33|小雪|到了 **南门** | B 区',
+    '@phone:来电|小雪|21:35|-','@phone:未接来电|小雪|21:37|2 次',
+    '@phone:通话结束|我|-|03:24','@notify:自定义应用|-|提醒|带伞',
+    '@call:工作室|我|语音通话 03:24',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const lookups=[], opened=[];
+  f.assets.resolve=async name=>{lookups.push(name);return {avatar:'/avatar.png'};};
+  const view=decorateMessage(content,f.assets,{userName:'阿林',onAvatar:name=>opened.push(name)});
+  await tick();
+  const cards=content.querySelectorAll('.bd-lock-card');
+  assert.equal(cards.length,5);
+  assert.equal(content.querySelectorAll('.bd-chat').length,2);
+  assert.equal(content.querySelector('.bd-notice').textContent,'群通知');
+  assert.equal(content.querySelector('.bd-chat .bd-lock-card'),null);
+  assert.equal(content.querySelector('[data-kind=call] .bd-chat-text').textContent,'语音通话 03:24');
+  assert.equal(cards[0].querySelector('.bd-lock-source').textContent,'微信');
+  assert.equal(cards[0].querySelector('.bd-lock-time').textContent,'21:33');
+  assert.equal(cards[0].querySelector('.bd-lock-title').textContent,'小雪');
+  assert.equal(cards[0].querySelector('strong').textContent,'南门');
+  assert.equal(cards[0].querySelector('.bd-lock-body').textContent,'到了 南门 | B 区');
+  assert.equal(cards[1].querySelector('.bd-lock-body'),null);
+  assert.equal(cards[1].querySelectorAll('.bd-lock-signals svg').length,2);
+  assert.ok(cards[1].querySelector('.dc-msg-avatar img'));
+  cards[1].querySelector('.dc-msg-avatar').click();
+  assert.deepEqual(opened,['小雪']);
+  assert.equal(cards[2].dataset.state,'未接来电');
+  assert.equal(cards[2].querySelector('.bd-lock-signals'),null);
+  assert.equal(cards[3].querySelector('.bd-lock-title').textContent,'阿林');
+  assert.equal(cards[3].querySelector('.bd-lock-body').textContent,'03:24');
+  assert.equal(cards[3].querySelector('.bd-lock-time'),null);
+  assert.equal(cards[4].querySelector('.bd-lock-badge').dataset.symbol,'bell');
+  assert.equal(content.querySelector('.bd-lock-card a[href^="tel:"]'),null);
+  assert.deepEqual(lookups,['阿林','小雪','小雪','阿林','阿林']);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
+test('notification-only mode respects streaming, orphan comments and original markup',()=>{
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@moment:小雪|刚刚|下雨啦','@notify:天气|今晚|暴雨预警|出行注意安全',
+    '@comment:小雪|-|留言','@notice:群|通知','@phone:来电|小雪|',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{onlineEnabled:false,streaming:true});
+  assert.equal(content.querySelectorAll('.bd-lock-card').length,1);
+  assert.equal(view.diagnostics.length,1);
+  assert.match(view.diagnostics[0].reason,/紧跟/);
+  assert.equal(content.querySelector('.bd-chat'),null);
+  assert.match(content.textContent,/@notice:群/);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
 test('mixed story cards attach interactions only to the preceding post and retain rich content and source', async () => {
   const f = fixture();
   const source = [
@@ -416,7 +477,7 @@ test('mixed story cards attach interactions only to the preceding post and retai
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.13.1");
+  const {MODULES}=await import("../src/modules.js?v=2.14.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

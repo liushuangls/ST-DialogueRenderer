@@ -42,6 +42,61 @@
 .bd-content .bd-sticker-image { display:block; width:100px; max-height:132px; object-fit:contain }
 .bd-content .bd-chat-text img.bd-puppy { width:120px; height:auto; aspect-ratio:1; margin:0 }
 
+.bd-content .bd-lock-card {
+  --lock-bg:rgba(245,246,249,.95); --lock-ink:#1e2026; --lock-meta:#616571;
+  --lock-edge:#1b27400f; --lock-green:#137041; --lock-red:#c33935;
+  display:flex; align-items:center; gap:12px; width:100%; max-width:440px; box-sizing:border-box;
+  margin:16px auto; padding:13px 16px; border-radius:20px; border:1px solid var(--lock-edge);
+  color:var(--lock-ink); background:var(--lock-bg); box-shadow:0 3px 12px #101c3310;
+  font:400 var(--bd-dialogue-size)/1.4 system-ui,sans-serif;
+  letter-spacing:normal; text-indent:0; text-align:left; overflow-wrap:anywhere; text-shadow:none;
+}
+.bd-content[data-bd-color-mode=dark] .bd-lock-card {
+  --lock-bg:rgba(45,46,51,.96); --lock-ink:#fafafa; --lock-meta:#bfc2cb;
+  --lock-edge:#ffffff14; --lock-green:#71dc9c; --lock-red:#ff9089;
+}
+.bd-content[data-bd-color-mode=parchment] .bd-lock-card {
+  --lock-bg:#f4ead7; --lock-ink:#35291e; --lock-meta:#70604f; --lock-edge:#5e3f211a;
+}
+.bd-content .bd-lock-card:has(+ .bd-lock-card) { margin-bottom:7px }
+.bd-content .bd-lock-card + .bd-lock-card { margin-top:7px }
+.bd-content .bd-lock-copy { flex:1; min-width:0 }
+.bd-content .bd-lock-head { display:flex; justify-content:space-between; align-items:center; gap:6px; color:var(--lock-meta); font-size:13px }
+.bd-content .bd-lock-source { display:flex; align-items:center; gap:4px; font-weight:500 }
+.bd-content .bd-lock-source .bd-symbol { width:13px; height:13px }
+.bd-content .bd-lock-time { max-width:46%; text-align:right; font-size:12px; font-variant-numeric:tabular-nums }
+.bd-content .bd-lock-title { font-size:1.05em; font-weight:650; margin-top:1px }
+.bd-content .bd-lock-body :is(em,strong,span,code,q) { color:inherit; white-space:normal }
+.bd-content .bd-lock-body img { max-width:100%; height:auto }
+.bd-content .bd-lock-badge, .bd-content .bd-lock-card .dc-msg-avatar {
+  width:44px; height:44px; display:grid; place-items:center; flex:none; border-radius:50%; background:var(--lock-edge);
+}
+.bd-content .bd-lock-card .dc-msg-avatar img { min-width:0; min-height:0 }
+.bd-content .bd-lock-badge {
+  border-radius:11px; color:white; --badge:#7062dc;
+  background:linear-gradient(155deg,#ffffff36,transparent 70%),var(--badge);
+}
+.bd-content .bd-lock-badge .bd-symbol { width:26px; height:26px; stroke-width:1.8 }
+.bd-content .bd-lock-badge[data-symbol=messages] { --badge:#10b665 }
+.bd-content .bd-lock-badge[data-symbol=messages] .bd-symbol { fill:currentColor }
+.bd-content .bd-lock-badge[data-symbol=mail] { --badge:#2778e9 }
+.bd-content .bd-lock-badge[data-symbol=calendar] { --badge:#ed524d }
+.bd-content .bd-lock-badge[data-symbol=cloud] { --badge:#218bd9 }
+.bd-content .bd-lock-badge[data-symbol=clock] { --badge:#292933 }
+.bd-content .bd-lock-card:is([data-state=来电],[data-state=通话中]) .bd-lock-source { color:var(--lock-green) }
+.bd-content .bd-lock-card:is([data-state=未接来电],[data-state=已拒接]) .bd-lock-source { color:var(--lock-red); font-weight:600 }
+.bd-content .bd-lock-signals { display:flex; gap:10px }
+.bd-content .bd-lock-signals .bd-symbol {
+  box-sizing:border-box; padding:10px; border-radius:50%; width:39px; height:39px;
+  background:#24ba62; color:white; fill:currentColor; stroke-width:1;
+}
+.bd-content .bd-lock-signals .bd-symbol:first-child { transform:rotate(135deg); background:#f34946 }
+@media(max-width:480px) {
+  .bd-content .bd-lock-card { gap:9px; padding:11px 12px }
+  .bd-content .bd-lock-signals { gap:6px }
+  .bd-content .bd-lock-signals .bd-symbol { padding:8px; width:33px; height:33px }
+  .bd-content .bd-lock-badge, .bd-content .bd-lock-card .dc-msg-avatar { width:38px; height:38px }
+}
 .bd-content .bd-scene {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 18px;
   font:500 13px/1.6 system-ui,sans-serif; color:var(--bd-narration-color); text-align:left;

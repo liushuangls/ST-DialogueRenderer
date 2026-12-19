@@ -1,7 +1,11 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.13.1";
-import { STICKER_SCOPE } from "./context.js?v=2.13.1";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.14.0";
+import { STICKER_SCOPE } from "./context.js?v=2.14.0";
 
 const drawings = {
+  bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0',
+  mail:'M3 5h18v14H3zM3 6l9 7 9-7',
+  calendar:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 15h2m4 0h2',
+  messages:'M5 16a7 7 0 0 1-2-5c0-4 4-7 9-7s9 3 9 7-4 7-9 7q-2 0-3-.5L4 20z',
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
   pin:'M12 22Q4 14 4 10a8 8 0 0 1 16 0q0 4-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
   cloud:'M7 19a5 5 0 1 1 .1-10 6.5 6.5 0 0 1 12.5 2A4 4 0 0 1 19 19Z',
@@ -31,6 +35,46 @@ function icon(doc, id) {
   path.setAttribute('d',drawings[id]);
   svg.append(path);
   return svg;
+}
+
+const appIcons = new Map([
+  ['微信','messages'], ['wechat','messages'], ['信息','messages'], ['短信','messages'],
+  ['邮件','mail'], ['邮箱','mail'], ['mail','mail'], ['gmail','mail'],
+  ['日历','calendar'], ['日程','calendar'], ['天气','cloud'], ['闹钟','clock'],
+]);
+
+// These are in-story cards. Phone symbols are decorative, not device actions.
+export function lockCard(doc, entry, content, name, avatar) {
+  const phone = entry.type === 'phone';
+  const card = node(doc,'div','bd-lock-card');
+  card.setAttribute('role','group');
+  card.setAttribute('aria-label',phone ? '电话' : '手机通知');
+  const head = node(doc,'div','bd-lock-head');
+  const source = node(doc,'span','bd-lock-source');
+  if (phone) {
+    card.dataset.state = entry.state;
+    card.append(avatar);
+    source.append(icon(doc,'call'), entry.state);
+  } else {
+    const symbol = appIcons.get(entry.app.toLowerCase()) || 'bell';
+    const badge = node(doc,'div','bd-lock-badge',icon(doc,symbol));
+    badge.dataset.symbol = symbol;
+    card.append(badge);
+    source.append(entry.app);
+  }
+  head.append(source);
+  if (entry.time !== '-') head.append(node(doc,'span','bd-lock-time',entry.time));
+  const copy = node(doc,'div','bd-lock-copy');
+  copy.append(head,node(doc,'div','bd-lock-title',phone ? name : entry.title));
+  if (!phone || entry.text !== '-') copy.append(node(doc,'div','bd-lock-body',content));
+  card.append(copy);
+  if (phone && entry.state === '来电') {
+    const signals = node(doc,'div','bd-lock-signals');
+    signals.setAttribute('aria-hidden','true');
+    signals.append(icon(doc,'call'),icon(doc,'call'));
+    card.append(signals);
+  }
+  return card;
 }
 
 export function sceneCard(doc, entry) {

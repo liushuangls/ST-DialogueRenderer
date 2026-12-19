@@ -21,6 +21,9 @@
 }
 #bam-panel .bam-module[data-module=think] .bam-badge { background:#eee9fc; color:#7051ba }
 #bam-panel .bam-module[data-module=chat] .bam-badge { background:#def4db; color:#27743f }
+#bam-panel .bam-module[data-module=notify] .bam-badge { background:#e4eaff; color:#485fb4 }
+#bam-panel .bam-module-preview .bd-lock-card:first-child { margin-top:0 }
+#bam-panel .bam-module-preview .bd-lock-card:last-child { margin-bottom:0 }
 #bam-panel .bam-module[data-module=moment] .bam-badge { background:#fce6ed; color:#aa4866 }
 #bam-panel .bam-module[data-module=scene] .bam-badge { background:#fff0d6; color:#a56522 }
 #bam-panel .bam-module[data-module=post] .bam-badge { background:#deecff; color:#356ca3 }

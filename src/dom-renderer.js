@@ -1,10 +1,10 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.13.1";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.13.1";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.13.1";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.14.0";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.14.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.14.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.13.1";
-import { speakerName, nameKey } from "./role-rules.js?v=2.13.1";
-import { chatContent, chatNotice, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.13.1";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.14.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.14.0";
+import { chatContent, chatNotice, lockCard, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.14.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -161,6 +161,7 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   const name = entry.name && speakerName(entry.name, options.userName);
   const type = entry.type;
   if (type === 'scene') return sceneCard(doc, entry);
+  if (type === 'notify') return lockCard(doc, entry, content);
   if (['time','notice','recall'].includes(type)) return chatNotice(doc, entry, name);
   if (['comment','like','stats'].includes(type)) return socialDetail(doc, entry, name, content);
   let row;
@@ -169,6 +170,9 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
     row = createChatRow(doc, name, own);
     const update = chatContent(doc, entry, content, row, assets, isAlive, options);
     if (update) updates.push(update);
+  } else if (type === 'phone') {
+    row = createAvatar(doc, name);
+    row.node = lockCard(doc, entry, content, name, row.avatar);
   } else if (entry.mood) {
     row = createDialogueRow(doc, name, type, content);
   } else {

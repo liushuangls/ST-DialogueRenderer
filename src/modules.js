@@ -22,10 +22,19 @@ export const MODULES = [
 @voice:会话|姓名|6|语音转写
 @time:会话|时间
 @recall:会话|撤回者
-@notice:会话|通知或拍一拍
+@notice:会话|群通知或拍一拍
 @pay:会话|姓名|金额|转账备注
 @gift:会话|姓名|红包祝福
 @call:会话|姓名|通话状态或时长` },
+  { id:'notify', key:'notificationsEnabled', name:'手机通知', icon:'bell', hint:'锁屏通知、来电显示与未接来电',
+    sample:`@notify:微信|21:36|林雪|我到楼下了，带了你爱喝的热可可。
+@phone:来电|林雪|21:37|-
+@phone:未接来电|陈砚|21:39|2 次`,
+    prompt:`[手机通知]
+仅在剧情出现手机推送或电话时使用，每条一行，不与聊天记录重复。未知时间或备注填 -。
+@notify:应用|时间|标题|内容
+@phone:来电|联系人|时间|备注
+来电可换成未接来电、拨出、通话中、已拒接、已取消、通话结束。备注可填时长。` },
   { id:'moment', key:'momentsEnabled', name:'朋友圈', icon:'friends', hint:'动态、点赞、评论与回复',
     sample:`@moment:林雪|12 分钟前|赶上了第一班船，也赶上了日出。☀️
 @like:陈砚、夏树、我
@@ -60,6 +69,7 @@ export const FORMATS = {
   chat:['room','name','text'], time:['room','text'], notice:['room','text'], recall:['room','name'],
   reply:['room','name','quote','text'], voice:['room','name','seconds','text'],
   pay:['room','name','amount','text'], gift:['room','name','text'], call:['room','name','text'], sticker:['room','name','text'],
+  notify:['app','time','title','text'], phone:['state','name','time','text'],
   moment:['name','time','text'], like:['text'], comment:['name','target','text'],
   scene:['date','time','location','weather'],
   post:['name','handle','time','text'], quote:['name','handle','text'], stats:['replies','reposts','likes','views'], xreply:['name','handle','text'],
@@ -68,7 +78,7 @@ export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'po
 
 export function moduleFor(type) {
   if (!Object.hasOwn(FORMATS,type)) return null;
-  const id = FORMATS[type][0] === 'room' ? 'chat' : PARENT[type] || type;
+  const id = FORMATS[type][0] === 'room' ? 'chat' : type === 'phone' ? 'notify' : PARENT[type] || type;
   return MODULES.find(module => module.id === id);
 }
 
@@ -80,7 +90,7 @@ export function moduleEnabled(settings, module) {
 
 export const PROMPT_IDS = {
   say:'dialogue-renderer/protocol', think:'dialogue-renderer/thought', chat:'dialogue-renderer/online-chat',
-  moment:'dialogue-renderer/moments', scene:'dialogue-renderer/scene', post:'dialogue-renderer/social',
+  notify:'dialogue-renderer/phone-notifications', moment:'dialogue-renderer/moments', scene:'dialogue-renderer/scene', post:'dialogue-renderer/social',
 };
 
 export function combinedPrompt(settings) {

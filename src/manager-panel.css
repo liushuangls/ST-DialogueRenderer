@@ -32,7 +32,7 @@
   color:var(--ink); background:var(--surface); border:1px solid var(--line);
   font-size:13px; font-weight:550; text-align:center; user-select:none; -webkit-tap-highlight-color:transparent;
 }
-#bam-panel svg { display:block; flex:none; width:19px; height:19px }
+#bam-panel svg:where(:not(.bd-symbol)) { display:block; flex:none; width:19px; height:19px }
 #bam-panel summary { list-style:none; width:100%; border:0; background:none; justify-content:flex-start; padding:0 }
 #bam-panel summary::-webkit-details-marker { display:none }
 #bam-panel :is(button,summary):hover { color:var(--accent); background-color:var(--soft) }

@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.13.1";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.13.1";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.14.0";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.14.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -8,6 +8,7 @@ export function escapeText(value) {
 
 const paths = {
   thought:'M5 16a6 6 0 1 1 3-11 7 7 0 1 1 9 10H9M7 18h.5M4 21h.3',
+  bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0',
   phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 5h4m-3 14h2',
   friends:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20a8 6 0 0 1 16 0m0-15a4 4 0 0 1 0 7m1 3q3 1 3 5',
   scene:'M3 5h18v14H3zM3 16l5-5 4 4 4-5 5 6M13 9h.3',

@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.13.1";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.14.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.13.1";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.14.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -17,9 +17,15 @@ export function isDialogueCandidate(text, settings) {
 
 const labels = {
   name:'发送者', room:'会话名', text:'正文', mood:'情绪', date:'日期', time:'时间', location:'地点',
-  weather:'天气', seconds:'秒数', amount:'金额', quote:'引用', target:'回复对象', handle:'账号',
+  app:'应用', title:'标题', state:'通话状态', weather:'天气', seconds:'秒数', amount:'金额', quote:'引用', target:'回复对象', handle:'账号',
   replies:'回复数', reposts:'转发数', likes:'点赞数', views:'浏览量',
 };
+
+const callStates = new Map([
+  ['来电','来电'], ['未接来电','未接来电'], ['未接','未接来电'], ['拨出','拨出'],
+  ['通话中','通话中'], ['已拒接','已拒接'], ['拒接','已拒接'], ['已取消','已取消'],
+  ['通话结束','通话结束'], ['已挂断','通话结束'],
+]);
 
 // Offsets refer to the line already formatted by the host.
 export function parseDialogueLine(line, { incomplete = false } = {}) {
@@ -30,16 +36,17 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
   if (line[header[0].length] !== ':') return invalid('类型后需要英文冒号，例如 @' + type + ':');
   if (/[\r\n]/.test(line)) return invalid('每条消息、台词或想法必须独占一行');
   let fields = FORMATS[type];
+  const fieldNames = type === 'phone' ? { ...labels, name:'联系人', text:'备注' } : labels;
   let cursor = header[0].length + 1;
   if (type === 'scene' && line.slice(cursor).split('|').length === 3) fields = ['time','location','weather'];
   const entry = { kind:'dialogue', type };
   for (const [i, field] of fields.entries()) {
     const last = i === fields.length - 1;
     const end = last ? line.length : line.indexOf('|', cursor);
-    if (end < 0) return invalid('需要 ' + fields.map(k => labels[k]).join('|') + (fields.length === 3 ? ' 三个字段' : ''));
+    if (end < 0) return invalid('需要 ' + fields.map(k => fieldNames[k]).join('|') + (fields.length === 3 ? ' 三个字段' : ''));
     const raw = line.slice(cursor, end);
     const value = raw.trim();
-    if (!value) return invalid((field === 'name' && ['say','think'].includes(type) ? '角色姓名' : labels[field]) + '不能为空');
+    if (!value) return invalid((field === 'name' && ['say','think'].includes(type) ? '角色姓名' : fieldNames[field]) + '不能为空');
     if (field === 'name' && /^(旁白|narrator)$/i.test(value)) return invalid('叙述应写成普通段落，不使用角色行');
     if (field === 'seconds' && !/^[1-9]\d{0,3}$/.test(value)) return invalid('语音秒数应为正整数');
     if (field === 'text') {
@@ -48,6 +55,10 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     }
     entry[field] = value;
     cursor = end + 1;
+  }
+  if (type === 'phone') {
+    if (!callStates.has(entry.state)) return invalid('未知通话状态：' + entry.state);
+    entry.state = callStates.get(entry.state);
   }
   if (type === 'scene' && fields.every(field => entry[field] === '-')) return invalid('场景信息全部为空');
   return entry;

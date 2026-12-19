@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.13.1";
-import { AvatarDB } from "../src/storage.js?v=2.13.1";
-import { buildColorConfigKey } from "../src/context.js?v=2.13.1";
+import { createExtension } from "../src/extension.js?v=2.14.0";
+import { AvatarDB } from "../src/storage.js?v=2.14.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.14.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -382,7 +382,7 @@ try {
   await app.openManager({tab:'modules'});
   const onlineSwitch = document.getElementById('bd-online');
   const enabledModules = document.querySelectorAll('#bam-tab-modules .bam-module > .bam-line > [role=switch]:checked');
-  check(enabledModules.length === 6, 'all six rendering modules should start enabled');
+  check(enabledModules.length === 7, 'all seven rendering modules should start enabled');
   check(onlineSwitch.checked && prompts.get('dialogue-renderer/online-chat')?.includes('@chat:'), 'online chat should start enabled');
   await until(() => online.querySelectorAll('.bd-chat-row .dc-msg-avatar img').length === 3);
   check(online.querySelectorAll('.bd-chat').length === 1, 'consecutive messages share a single chat');
@@ -416,11 +416,17 @@ try {
   await until(() => document.querySelector('#bam-tab-modules:not([hidden])'));
   await tick();
   const modules = document.getElementById('bam-tab-modules');
-  check(fits(modules) && modules.querySelectorAll('.bam-module > .bam-line > [role=switch]').length === 6, 'module selection and width');
+  check(fits(modules) && modules.querySelectorAll('.bam-module > .bam-line > [role=switch]').length === 7, 'module selection and width');
   for (const trigger of modules.querySelectorAll('.bam-module-open')) trigger.click();
   await tick();
   const samples = modules.querySelectorAll('.bam-module-preview');
-  check(samples.length === 6 && [...samples].every(el=>fits(el) && el.querySelector('[data-bd-owned]')), 'module preview overflow');
+  check(samples.length === 7 && [...samples].every(el=>fits(el) && el.querySelector('[data-bd-owned]')), 'module preview overflow');
+  const alerts = modules.querySelectorAll('[data-module=notify] .bd-lock-card');
+  check(alerts.length === 3 && [...alerts].every(fits), 'lock screen card layout');
+  check(alerts[1].querySelector('.bd-lock-signals') && !alerts[2].querySelector('.bd-lock-signals'), 'call states');
+  check(alerts[1].querySelector('.bd-lock-signals svg').getBoundingClientRect().width >= 32, 'incoming call icons too small');
+  check(getComputedStyle(alerts[1].querySelector('.bd-lock-source')).color !== getComputedStyle(alerts[2].querySelector('.bd-lock-source')).color, 'missed call color');
+  passes.push('PASS 手机通知、来电和未接来电预览');
   modules.querySelector('.bd-voice summary').click();
   check(modules.querySelector('.bd-voice').open, 'transcript did not expand');
   const stickers = document.getElementById('bam-stickers');
