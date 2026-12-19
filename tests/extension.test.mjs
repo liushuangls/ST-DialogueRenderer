@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.14.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.14.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.14.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.14.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.14.0";
-import { createExtension } from "../src/extension.js?v=2.14.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.14.0";
+import { AvatarDB } from "../src/storage.js?v=2.14.1";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.14.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.14.1";
+import { parseDialogueLine } from "../src/protocol.js?v=2.14.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.14.1";
+import { createExtension } from "../src/extension.js?v=2.14.1";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.14.1";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.14.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.14.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.14.1";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.14.1";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -357,9 +357,11 @@ test('palette and font choices preserve saved geometry, preview in place and rou
     const doc = f.dom.window.document;
     const root = doc.querySelector('.mes_text');
     const bubble = root.querySelector('.dc-msg');
-    doc.querySelector('input[name="bam-palette"][value="parchment"]').click();
+    const choices = [...doc.querySelectorAll('input[name="bam-palette"]')];
+    assert.deepEqual(choices.map(input=>input.closest('label').textContent), ['白天','黑夜']);
+    choices.find(input=>input.value==='light').click();
     doc.querySelector('input[name="bam-reading-font"][value="BD LXGW WenKai"]').click();
-    assert.equal(root.style.getPropertyValue('--bd-paper'), '#EFE2C4');
+    assert.equal(root.style.getPropertyValue('--bd-paper'), 'transparent');
     assert.match(root.style.getPropertyValue('--bd-dialogue-font'), /BD LXGW WenKai/);
     assert.equal(root.style.getPropertyValue('--bd-narration-size'), '17px');
     assert.equal(root.style.getPropertyValue('--bd-avatar-size'), '100px');
@@ -623,7 +625,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.14.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.14.1");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

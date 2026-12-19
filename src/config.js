@@ -20,7 +20,6 @@ const DEFAULT_MOOD_GROUPS = Object.freeze([
 export const READING_PALETTES = {
   light: { label: '白天', paper: 'transparent', ink: '#3B3935', narration: '#53504B', speech: '#2D2B27', name: '#000000', bubbleBorder: 'rgba(83,80,75,.26)' },
   dark: { label: '黑夜', paper: '#2C2C2C', ink: '#E0DDD8', narration: '#CFCBC4', speech: '#EFEDE8', name: '#FFFFFF', bubbleBorder: 'rgba(207,203,196,.26)' },
-  parchment: { label: '羊皮卷', paper: '#EFE2C4', ink: '#4E3C27', narration: '#63503A', speech: '#42321F', name: '#000000', bubbleBorder: 'rgba(99,80,58,.30)' },
 };
 // Older profiles stored a shared or per-character ink color. Use its
 // brightness to choose the corresponding paper without rewriting their backup.

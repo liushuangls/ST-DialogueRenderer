@@ -1,5 +1,5 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.14.0";
-import { STICKER_SCOPE } from "./context.js?v=2.14.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.14.1";
+import { STICKER_SCOPE } from "./context.js?v=2.14.1";
 
 const drawings = {
   bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0',

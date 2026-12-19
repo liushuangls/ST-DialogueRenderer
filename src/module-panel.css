@@ -29,7 +29,7 @@
 #bam-panel .bam-module[data-module=post] .bam-badge { background:#deecff; color:#356ca3 }
 #bam-panel .bam-module-content { padding:0 14px 4px }
 #bam-panel .bam-module-preview { background:#fbfaf7; padding:10px; border-radius:10px; color:var(--bd-speech-color); overflow-wrap:anywhere }
-#bam-panel .bam-module-preview[data-bd-color-mode=dark], #bam-panel .bam-module-preview[data-bd-color-mode=parchment] { background:var(--bd-paper) }
+#bam-panel .bam-module-preview[data-bd-color-mode=dark] { background:var(--bd-paper) }
 #bam-panel .bam-module-preview :is(.bd-feed,.bd-scene,.bd-chat) { margin-block:0 }
 #bam-panel .bam-module-preview .bd-chat { max-height:min(390px,45vh); overflow:auto; scrollbar-width:thin }
 #bam-panel .bam-module-preview .bd-voice summary { color:inherit; cursor:pointer; padding:0; background:none; font:inherit; min-height:27px }

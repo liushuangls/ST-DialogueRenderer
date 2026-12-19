@@ -15,9 +15,6 @@
   --chat-page:#191919; --chat-ink:#ededed; --chat-name:#b3b3b3; --chat-bubble:#343434;
   --chat-own:#81d85b; --chat-border:rgba(255,255,255,.09);
 }
-.bd-content[data-bd-color-mode="parchment"] .bd-chat {
-  --chat-page:#e9dec9; --chat-ink:#382f25; --chat-name:#705f4c; --chat-bubble:#fffcf4; --chat-own:#b6e19b;
-}
 .bd-content .bd-chat-title {
   margin-inline:-14px; padding:11px 16px; text-align:center; text-indent:0;
   font:600 15px/1.45 system-ui,sans-serif; border-bottom:1px solid var(--chat-border);

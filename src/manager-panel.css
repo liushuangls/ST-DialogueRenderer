@@ -239,6 +239,9 @@
   position:absolute; content:"✓"; font:700 10px/16px system-ui; width:16px; height:16px; border-radius:50%;
   top:-6px; right:-4px; background:var(--solid); color:var(--on-solid);
 }
+#bam-panel .bam-reading-choice:has(input[name="bam-palette"]:checked)::after {
+  top:50%; right:10px; transform:translateY(-50%);
+}
 #bam-panel .bam-reading-field small { margin-top:8px }
 #bam-panel output { margin-left:auto; color:var(--accent); font-weight:600; font-variant-numeric:tabular-nums }
 #bam-panel .bam-size { margin-top:6px }

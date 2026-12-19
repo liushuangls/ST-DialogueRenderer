@@ -55,9 +55,6 @@
   --lock-bg:rgba(45,46,51,.96); --lock-ink:#fafafa; --lock-meta:#bfc2cb;
   --lock-edge:#ffffff14; --lock-green:#71dc9c; --lock-red:#ff9089;
 }
-.bd-content[data-bd-color-mode=parchment] .bd-lock-card {
-  --lock-bg:#f4ead7; --lock-ink:#35291e; --lock-meta:#70604f; --lock-edge:#5e3f211a;
-}
 .bd-content .bd-lock-card:has(+ .bd-lock-card) { margin-bottom:7px }
 .bd-content .bd-lock-card + .bd-lock-card { margin-top:7px }
 .bd-content .bd-lock-copy { flex:1; min-width:0 }
@@ -114,9 +111,6 @@
 }
 .bd-content[data-bd-color-mode=dark] .bd-feed {
   --feed-bg:#1a1e22; --feed-ink:#f1f4f5; --feed-muted:#a5b2be; --feed-line:#383e45; --feed-soft:#282e35; --feed-link:#a6bce5;
-}
-.bd-content[data-bd-color-mode=parchment] .bd-feed {
-  --feed-bg:#fcf2dc; --feed-ink:#3f3328; --feed-muted:#74604a; --feed-line:#d4bf9f; --feed-soft:#f2e4ca; --feed-link:#74532d;
 }
 .bd-content .bd-feed .dc-msg-avatar { width:40px; height:40px; border-radius:6px; background:var(--feed-soft) }
 .bd-content .bd-post .dc-msg-avatar { border-radius:50% }

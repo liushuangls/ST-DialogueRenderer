@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.14.0";
-import { AvatarDB } from "../src/storage.js?v=2.14.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.14.0";
+import { createExtension } from "../src/extension.js?v=2.14.1";
+import { AvatarDB } from "../src/storage.js?v=2.14.1";
+import { buildColorConfigKey } from "../src/context.js?v=2.14.1";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -179,10 +179,12 @@ try {
   const longSpeech = story.querySelector('[data-name="茶馆老板娘"] .dc-msg-text');
   check(longSpeech.offsetHeight > (narrow ? 40 : 48) && longSpeech.textContent === '「' + '天色已经放晴了。'.repeat(18) + '」', 'long quoted dialogue');
   const originalAvatarSize = getComputedStyle(bubbleNode.querySelector('.dc-msg-avatar')).width;
+  const palettes = [...document.querySelectorAll('input[name="bam-palette"]')];
+  check(palettes.map(input=>input.value).join(',') === 'light,dark', 'day and night palettes only');
+  check(palettes.every(input=>fits(input.closest('label'))), 'palette controls overflow');
   for (const [mode, paper, speech, narration, border] of [
     ['light','rgba(0, 0, 0, 0)','rgb(45, 43, 39)','rgb(83, 80, 75)','rgba(83, 80, 75, 0.26)'],
     ['dark','rgb(44, 44, 44)','rgb(239, 237, 232)','rgb(207, 203, 196)','rgba(207, 203, 196, 0.26)'],
-    ['parchment','rgb(239, 226, 196)','rgb(66, 50, 31)','rgb(99, 80, 58)','rgba(99, 80, 58, 0.3)'],
   ]) {
     const choice = document.querySelector(`input[name="bam-palette"][value="${mode}"]`);
     choice.click(); await tick();
@@ -233,7 +235,7 @@ try {
   manager.close(); await tick();
   check(getComputedStyle(text).fontSize === '15px', 'closing did not roll back unsaved size');
   check(getComputedStyle(opening).backgroundColor === 'rgba(0, 0, 0, 0)', 'closing did not restore the transparent day preset');
-  passes.push('PASS 三套配色使用透明轻气泡和淡描边；长短台词左侧署名与头像底部对齐，思考栏沿用原色');
+  passes.push('PASS 白天与黑夜使用透明轻气泡和淡描边，左侧署名与头像底部对齐，思考栏沿用原色');
   await app.openManager(); await manager._switchTab('mood');
   const promptEditor = document.getElementById('bam-prompt-template');
   const expandPrompt = document.getElementById('bam-expand-prompt');
