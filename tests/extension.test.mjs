@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.14.1";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.14.1";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.14.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.14.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.14.1";
-import { createExtension } from "../src/extension.js?v=2.14.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.14.1";
+import { AvatarDB } from "../src/storage.js?v=2.15.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.15.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.15.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.15.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.15.0";
+import { createExtension } from "../src/extension.js?v=2.15.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.15.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.14.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.14.1";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.15.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.15.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -604,9 +604,13 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
     await f.db.add(card,'A',null,{builtinFile:'anime03.webp'});
     await f.db.addMoodAvatar(card,'A','mood-calm',new Blob(['smile'],{type:'image/png'}));
     await f.app.refresh();
-    doc.querySelector('.dc-msg-avatar').click(); await tick();
+    doc.querySelector('.dc-msg-avatar').click();
+    // The editor opens after the panel import and async portrait lookups.
+    const editor = () => doc.querySelector('#bam-role-editor form');
+    for (let i=0; i<25 && !editor(); i++) await tick();
+    const form = editor();
+    assert.ok(form, 'avatar click did not open the role editor');
     assert.equal(f.app.panel.currentTab,'avatar');
-    const form = doc.querySelector('#bam-role-editor form');
     assert.match(form.parentElement.textContent, /A/);
     form.querySelector('input').value='海梦、 小海梦、海梦';
     form.dispatchEvent(new f.dom.window.Event('submit',{bubbles:true,cancelable:true}));await tick();
@@ -625,7 +629,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.14.1");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.15.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

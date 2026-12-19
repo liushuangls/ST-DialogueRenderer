@@ -1,10 +1,10 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.14.1";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.14.1";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.14.1";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.15.0";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.15.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.15.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.14.1";
-import { speakerName, nameKey } from "./role-rules.js?v=2.14.1";
-import { chatContent, chatNotice, lockCard, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.14.1";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.15.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.15.0";
+import { chatContent, chatNotice, lockCard, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.15.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';

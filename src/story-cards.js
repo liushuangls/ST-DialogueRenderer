@@ -1,5 +1,5 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.14.1";
-import { STICKER_SCOPE } from "./context.js?v=2.14.1";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.15.0";
+import { STICKER_SCOPE } from "./context.js?v=2.15.0";
 
 const drawings = {
   bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0',
@@ -162,15 +162,18 @@ export function chatContent(doc, entry, content, row, assets, alive, settings) {
 function postByline(doc, name, entry) {
   const line = node(doc,'div','bd-byline');
   line.append(node(doc,'strong','bd-author',name));
-  if (entry.handle) line.append(node(doc,'span','bd-handle','@' + entry.handle.replace(/^@/,'')));
-  if (entry.time && entry.handle && entry.time !== '-') line.append(node(doc,'span','bd-post-time','· ' + entry.time));
+  if (entry.handle && entry.handle !== '-') line.append(node(doc,'span','bd-handle','@' + entry.handle.replace(/^@/,'')));
+  if (entry.type === 'post') {
+    if (entry.time !== '-') line.append(node(doc,'span','bd-post-time','· ' + entry.time));
+    if (entry.platform !== '-') line.append(node(doc,'span','bd-platform','· ' + entry.platform));
+  }
   return line;
 }
 
 export function socialCard(doc, entry, name, content, avatar) {
   const moment = entry.type === 'moment';
   const article = node(doc,'article','bd-feed bd-' + entry.type);
-  article.setAttribute('aria-label',moment ? '朋友圈动态' : '社交动态');
+  article.setAttribute('aria-label',moment ? '朋友圈动态' : '社交媒体帖子');
   const main = node(doc,'div','bd-feed-main');
   main.append(postByline(doc,name,entry),node(doc,'div','bd-feed-text',content));
   if (moment && entry.time !== '-') main.append(node(doc,'div','bd-post-time',entry.time));
@@ -195,12 +198,13 @@ export function socialDetail(doc, entry, name, content, avatar) {
   if (entry.type === 'stats') {
     const stats = node(doc,'div','bd-post-stats');
     for (const [id,value,label] of [['comment',entry.replies,'回复'],['repost',entry.reposts,'转发'],['heart',entry.likes,'点赞'],['views',entry.views,'浏览']]) {
+      if (value === '-') continue;
       const count = node(doc,'span','');
       count.setAttribute('aria-label',label + ' ' + value);
       count.append(icon(doc,id),value);
       stats.append(count);
     }
-    return stats;
+    return stats.childElementCount ? stats : doc.createDocumentFragment();
   }
   const item = node(doc,'div','bd-' + entry.type);
   const copy = node(doc,'div','bd-feed-main');

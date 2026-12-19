@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.14.1";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.14.1";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.14.1";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.14.1";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.15.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.15.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.15.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.15.0";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -18,6 +18,19 @@ test('all module previews use valid records from their own module, voice and sce
   assert.equal(parseDialogueLine('@scene:下午|操场|多云').location,'操场');
   assert.equal(parseDialogueLine('@voice:群|小雪|0|你好').kind,'invalid');
   assert.equal(parseDialogueLine('@reply:群|阿言|小夏：早上好|A | B').text,'A | B');
+});
+
+test('social media uses a platform field and a dedicated post reply format',()=>{
+  const social=moduleFor('post');
+  assert.equal(social.name,'社交媒体');
+  assert.doesNotMatch([social.hint,social.prompt,social.sample].join('\n'),/\bX\b|Twitter|推特|@xreply/i);
+  assert.equal(moduleFor('postreply'),social);
+  assert.equal(moduleFor('reply').id,'chat');
+  assert.equal(moduleFor('comment').id,'moment');
+  assert.equal(parseDialogueLine('@xreply:小雪|snow|你好').kind,'text');
+  assert.equal(parseDialogueLine('@post:小雪|snow|刚刚|旧格式').kind,'invalid');
+  const mes='@post:读书社区|小雪|snow|刚刚|读完了\n@postreply:小林|-|借我看看';
+  assert.deepEqual(conversationNames({chat:[{mes}]}),['小雪','小林']);
 });
 
 test('phone states and notification fields validate without treating apps as contacts',()=>{

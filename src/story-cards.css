@@ -121,7 +121,7 @@
 .bd-content .bd-feed .bd-feed-text :is(em,strong,a,code,span,q) { color:inherit; white-space:normal; overflow-wrap:anywhere }
 .bd-content .bd-feed img { max-width:100% }
 .bd-content .bd-byline { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px }
-.bd-content .bd-feed :is(.bd-handle,.bd-post-time) { color:var(--feed-muted); font:400 13px/1.5 system-ui,sans-serif }
+.bd-content .bd-feed :is(.bd-handle,.bd-post-time,.bd-platform) { color:var(--feed-muted); font:400 13px/1.5 system-ui,sans-serif }
 .bd-content .bd-moment .bd-post-time { margin-top:9px }
 .bd-content .bd-moment .bd-reactions:not(:empty) { background:var(--feed-soft); margin-top:10px; border-radius:6px; font-size:.92em; padding:5px 10px }
 .bd-content .bd-comment { padding:3px 0 }
@@ -130,9 +130,9 @@
 .bd-content .bd-likes:has(+ .bd-comment) { border-bottom:1px solid var(--feed-line); margin-bottom:3px; padding-bottom:7px }
 .bd-content .bd-post-stats { color:var(--feed-muted); font:400 12px/1.5 system-ui,sans-serif; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-top:14px }
 .bd-content .bd-post-stats span { display:flex; align-items:center; gap:5px; min-width:0 }
-.bd-content :is(.bd-quote,.bd-xreply) { display:flex; gap:9px; margin-top:12px; padding-top:13px; border-top:1px solid var(--feed-line); font-size:.94em }
+.bd-content :is(.bd-quote,.bd-postreply) { display:flex; gap:9px; margin-top:12px; padding-top:13px; border-top:1px solid var(--feed-line); font-size:.94em }
 .bd-content .bd-quote { border:1px solid var(--feed-line); border-radius:12px; padding:10px }
-.bd-content :is(.bd-quote,.bd-xreply) .dc-msg-avatar { width:27px; height:27px }
+.bd-content :is(.bd-quote,.bd-postreply) .dc-msg-avatar { width:27px; height:27px }
 @media(max-width:480px) {
   .bd-content .bd-feed { padding:13px 11px; gap:8px }
   .bd-content .bd-feed > .dc-msg-avatar { width:34px; height:34px }

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.14.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.15.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.14.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.14.1";
-import { DialogueController } from "../src/controller.js?v=2.14.1";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.14.1";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.15.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.15.0";
+import { DialogueController } from "../src/controller.js?v=2.15.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.15.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -453,7 +453,7 @@ test('mixed story cards attach interactions only to the preceding post and retai
   const f = fixture();
   const source = [
     '@scene:周五|下午|公园|小雨','@moment:林雪|刚刚|买了 **咖啡** | B','','@like:甲、乙','@comment:甲|乙|等我',
-    '@post:林雪|@lin|昨天|**日出**','@quote:陈锋|chen|赶上了','@stats:1|2|3|4','@xreply:我|self|好',
+    '@post:校园论坛|林雪|@lin|昨天|**日出**','@quote:陈锋|chen|赶上了','@stats:1|2|3|4','@postreply:我|self|好',
     '普通正文','@comment:甲|-|孤立评论','@say:甲|平静|出发。',
   ].join('\n');
   const content = addMessage(f.document,0,source);
@@ -466,7 +466,8 @@ test('mixed story cards attach interactions only to the preceding post and retai
   assert.ok(content.querySelector('.bd-moment .bd-likes'));
   assert.equal(content.querySelector('.bd-moment .bd-feed-text strong').textContent,'咖啡');
   assert.equal(content.querySelector('.bd-post .bd-handle').textContent,'@lin');
-  assert.equal(content.querySelector('.bd-post .bd-xreply strong').textContent,'小许');
+  assert.equal(content.querySelector('.bd-post .bd-platform').textContent,'· 校园论坛');
+  assert.equal(content.querySelector('.bd-post .bd-postreply strong').textContent,'小许');
   assert.equal(content.querySelectorAll('.bd-post-stats span').length,4);
   assert.equal(content.querySelectorAll('.bd-feed img').length,4);
   assert.equal(content.querySelectorAll('.dc-msg').length,1);
@@ -475,9 +476,35 @@ test('mixed story cards attach interactions only to the preceding post and retai
   f.dom.window.close();
 });
 
+test('public posts keep platform and author separate, hide unknown fields and preserve zero counts',()=>{
+  const f=fixture();
+  const source=[
+    '@post:校园论坛|阿晴|-|昨天|集合时间 **六点** | 西门',
+    '@quote:小林|-|我先去','@stats:0|-|12|-','@postreply:晓月|-|收到',
+    '@post:-|书店|-|-|新书到了','@stats:-|-|-|-','@postreply:我|me|我去看看',
+  ].join('\n');
+  const content=addMessage(f.document,0,source);
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{userName:'小雨'});
+  assert.deepEqual(view.diagnostics,[]);
+  const [first,second]=content.querySelectorAll('.bd-post');
+  assert.equal(first.querySelector('.bd-author').textContent,'阿晴');
+  assert.equal(first.querySelector('.bd-post-time').textContent,'· 昨天');
+  assert.equal(first.querySelector('.bd-feed-text').textContent,'集合时间 六点 | 西门');
+  assert.equal(first.querySelector('.bd-handle'),null);
+  assert.deepEqual([...first.querySelectorAll('.bd-post-stats span')].map(n=>n.getAttribute('aria-label')),['回复 0','点赞 12']);
+  assert.equal(first.querySelector('.bd-postreply .bd-author').textContent,'晓月');
+  assert.equal(second.querySelector('.bd-platform,.bd-post-time,.bd-post-stats'),null);
+  assert.equal(second.querySelector('.bd-postreply .bd-author').textContent,'小雨');
+  assert.equal(second.querySelector('.bd-handle').textContent,'@me');
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.14.1");
+  const {MODULES}=await import("../src/modules.js?v=2.15.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

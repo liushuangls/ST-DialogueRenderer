@@ -50,17 +50,17 @@ export const MODULES = [
     prompt:`[场景信息]
 仅开场或时间、地点变化时写一行，不重复。未知填 -，全未知则省略。
 @scene:日期|时间|地点|天气` },
-  { id:'post', key:'socialEnabled', name:'社交动态', icon:'globe', hint:'X 风格帖子、引用、回复与互动数据',
-    sample:`@post:夏树|natsu|刚刚|海上第一缕光。明天还想再去一次。 #周末摄影
+  { id:'post', key:'socialEnabled', name:'社交媒体', icon:'globe', hint:'公开帖子、引用、回复与统计',
+    sample:`@post:光影社区|夏树|natsu|刚刚|海上第一缕光。明天还想再去一次。 #周末摄影
 @quote:林雪|linxue|凌晨五点的闹钟真的没白设。
 @stats:8|12|246|3,120
-@xreply:陈砚|chenyan|下次带上三脚架！`,
-    prompt:`[公开帖子（X）]
-有帖子才逐行写，引用、统计、回复按需紧跟原帖。勿代用户发帖或互动。
-@post:作者|账号|时间|正文
+@postreply:陈砚|chenyan|下次带上三脚架！`,
+    prompt:`[社交媒体]
+仅用于剧情中的公开帖子，每条一行。平台沿用剧情设定，平台、账号、时间或数据未知填 -。引用、统计、回复按需紧跟原帖，勿代用户发帖或互动。
+@post:平台|作者|账号|时间|正文
 @quote:原作者|账号|引用内容
 @stats:回复数|转发数|点赞数|浏览量
-@xreply:姓名|账号|回复` },
+@postreply:姓名|账号|回复` },
 ];
 
 // Each field list ends in a free-text field. Only the earlier separators are consumed.
@@ -72,9 +72,9 @@ export const FORMATS = {
   notify:['app','time','title','text'], phone:['state','name','time','text'],
   moment:['name','time','text'], like:['text'], comment:['name','target','text'],
   scene:['date','time','location','weather'],
-  post:['name','handle','time','text'], quote:['name','handle','text'], stats:['replies','reposts','likes','views'], xreply:['name','handle','text'],
+  post:['platform','name','handle','time','text'], quote:['name','handle','text'], stats:['replies','reposts','likes','views'], postreply:['name','handle','text'],
 };
-export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', xreply:'post' };
+export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post' };
 
 export function moduleFor(type) {
   if (!Object.hasOwn(FORMATS,type)) return null;

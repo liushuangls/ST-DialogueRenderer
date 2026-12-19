@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.14.1";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.15.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.14.1";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.15.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -17,7 +17,7 @@ export function isDialogueCandidate(text, settings) {
 
 const labels = {
   name:'发送者', room:'会话名', text:'正文', mood:'情绪', date:'日期', time:'时间', location:'地点',
-  app:'应用', title:'标题', state:'通话状态', weather:'天气', seconds:'秒数', amount:'金额', quote:'引用', target:'回复对象', handle:'账号',
+  platform:'平台', app:'应用', title:'标题', state:'通话状态', weather:'天气', seconds:'秒数', amount:'金额', quote:'引用', target:'回复对象', handle:'账号',
   replies:'回复数', reposts:'转发数', likes:'点赞数', views:'浏览量',
 };
 
@@ -36,7 +36,8 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
   if (line[header[0].length] !== ':') return invalid('类型后需要英文冒号，例如 @' + type + ':');
   if (/[\r\n]/.test(line)) return invalid('每条消息、台词或想法必须独占一行');
   let fields = FORMATS[type];
-  const fieldNames = type === 'phone' ? { ...labels, name:'联系人', text:'备注' } : labels;
+  const fieldNames = type === 'phone' ? { ...labels, name:'联系人', text:'备注' }
+    : type === 'post' ? { ...labels, name:'作者' } : labels;
   let cursor = header[0].length + 1;
   if (type === 'scene' && line.slice(cursor).split('|').length === 3) fields = ['time','location','weather'];
   const entry = { kind:'dialogue', type };
