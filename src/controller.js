@@ -1,11 +1,13 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.8.1";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.8.1";
-import { isDialogueCandidate } from "./protocol.js?v=2.8.1";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.9.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.9.0";
+import { MODULES } from "./modules.js?v=2.9.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.9.0";
 
 export class DialogueController {
-  constructor({ getContext, assets, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
+  constructor({ getContext, assets, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
     this.getContext = getContext;
     this.assets = assets;
+    this.onAvatar = onAvatar;
     this.document = document;
     this.ready = ready;
     this.onError = onError;
@@ -116,8 +118,7 @@ export class DialogueController {
   reconcile() {
     if (this.disposed) return;
     const context = this.getContext();
-    const { enabled, onlineEnabled } = this.settings;
-    const userName = onlineEnabled ? context.name1?.trim() || '' : '';
+    const userName = context.name1?.trim() || '';
     const key = JSON.stringify([context.characterId, context.groupId, context.getCurrentChatId?.() ?? context.chatId, userName]);
     if (key !== this.chatKey) {
       for (const id of [...this.active.keys()]) this.release(id);
@@ -144,7 +145,7 @@ export class DialogueController {
       if (content.querySelector('[data-bd-owned]')) continue;
       const streaming = id === streamingId;
       const view = this.mutate(() => decorateMessage(content, this.assets, {
-        signal: lease?.signal, streaming, enabled, onlineEnabled, userName,
+        ...this.settings, signal: lease?.signal, streaming, userName, onAvatar:this.onAvatar,
       }));
       this.active.set(id, { content, view, streaming });
     }
@@ -158,7 +159,7 @@ export class DialogueController {
 
   setSettings(settings) {
     const next = readSettings(settings);
-    if (next.enabled !== this.settings.enabled || next.onlineEnabled !== this.settings.onlineEnabled) {
+    if (next.masterEnabled !== this.settings.masterEnabled || MODULES.some(({key}) => next[key] !== this.settings[key])) {
       for (const id of this.active.keys()) this.dirty.add(id);
     }
     this.settings = next;

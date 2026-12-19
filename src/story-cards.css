@@ -1,0 +1,86 @@
+.bd-content .dc-msg-avatar[role=button] { cursor:pointer; -webkit-tap-highlight-color:transparent }
+.bd-content .dc-msg-avatar[role=button]:focus-visible { outline:2px solid currentColor; outline-offset:3px }
+.bd-content .bd-symbol {
+  width:17px; height:17px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7;
+  stroke-linecap:round; stroke-linejoin:round; vertical-align:middle;
+}
+.bd-content .bd-chat-notice {
+  text-align:center; color:var(--chat-name); font:400 12px/1.6 system-ui,sans-serif;
+  margin:15px 6px 0; text-indent:0;
+}
+.bd-content .bd-citation {
+  max-width:100%; font-size:.87em; color:var(--chat-name); background:var(--chat-border);
+  padding:5px 9px; margin-top:2px; border-radius:5px; text-align:left;
+}
+.bd-content .bd-voice, .bd-content .bd-voice summary {
+  padding:0; margin:0; background:none; border:0; color:inherit; font:inherit; box-shadow:none;
+}
+.bd-content .bd-voice summary {
+  cursor:pointer; min-height:26px; display:flex; gap:10px; align-items:center; list-style:none;
+}
+.bd-content .bd-voice summary::-webkit-details-marker { display:none }
+.bd-content .bd-voice-hint { font-size:12px; margin-left:8px; opacity:.75 }
+.bd-content .bd-voice[open] .bd-voice-hint { display:none }
+.bd-content .bd-transcript { padding-top:8px; margin-top:6px; border-top:1px solid var(--chat-border) }
+.bd-content .bd-chat-row[data-kind=call] .bd-symbol { margin-right:7px }
+.bd-content .bd-chat-row:is([data-kind=pay],[data-kind=gift]) .bd-chat-text {
+  --chat-fill:#f3983f; color:#382008; padding:0; width:228px;
+}
+.bd-content .bd-envelope { display:flex; align-items:center; gap:12px; padding:13px 12px }
+.bd-content .bd-envelope .bd-symbol { width:27px; height:27px; stroke-width:1.55; color:#fff5dc }
+.bd-content .bd-envelope strong { display:block; font:600 19px/1.5 system-ui,sans-serif }
+.bd-content .bd-envelope-label { font:400 11px/1.5 system-ui,sans-serif; padding:5px 12px; border-top:1px solid #fff5 }
+.bd-content .bd-chat-row[data-kind=sticker] .bd-chat-text { background:none; padding:2px; text-align:center; color:var(--chat-ink) }
+.bd-content .bd-chat-row[data-kind=sticker] .bd-chat-text::before { display:none }
+.bd-content .bd-sticker-image { display:block; width:100px; max-height:132px; object-fit:contain }
+.bd-content .bd-sticker-glyph { display:block; width:78px; margin:0 auto }
+.bd-content .bd-chat .bd-sticker-glyph + strong { font-size:17px; font-weight:800; letter-spacing:1px }
+
+.bd-content .bd-scene {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 18px;
+  font:500 13px/1.6 system-ui,sans-serif; color:var(--bd-narration-color); text-align:left;
+  border-block:1px solid var(--bd-bubble-border); padding:11px 0; margin:16px auto;
+  text-indent:0; letter-spacing:normal; overflow-wrap:anywhere; text-shadow:none;
+}
+.bd-content .bd-scene-item { min-width:0; display:flex; align-items:center; gap:6px }
+.bd-content .bd-scene-item svg { opacity:.8 }
+.bd-content .bd-feed {
+  --feed-bg:#fff; --feed-ink:#182129; --feed-muted:#606e79; --feed-line:#e2e7eb; --feed-soft:#f4f5f7; --feed-link:#49628c;
+  margin:16px auto; padding:17px; width:100%; max-width:530px; box-sizing:border-box;
+  border-radius:14px; border:1px solid var(--feed-line); background:var(--feed-bg); color:var(--feed-ink);
+  display:flex; align-items:flex-start; gap:11px; text-indent:0; text-align:left; letter-spacing:normal;
+  font:400 var(--bd-dialogue-size)/1.55 var(--bd-dialogue-font); overflow-wrap:anywhere; text-shadow:none;
+}
+.bd-content[data-bd-color-mode=dark] .bd-feed {
+  --feed-bg:#1a1e22; --feed-ink:#f1f4f5; --feed-muted:#a5b2be; --feed-line:#383e45; --feed-soft:#282e35; --feed-link:#a6bce5;
+}
+.bd-content[data-bd-color-mode=parchment] .bd-feed {
+  --feed-bg:#fcf2dc; --feed-ink:#3f3328; --feed-muted:#74604a; --feed-line:#d4bf9f; --feed-soft:#f2e4ca; --feed-link:#74532d;
+}
+.bd-content .bd-feed .dc-msg-avatar { width:40px; height:40px; border-radius:6px; background:var(--feed-soft) }
+.bd-content .bd-post .dc-msg-avatar { border-radius:50% }
+.bd-content .bd-feed-main { flex:1; min-width:0 }
+.bd-content .bd-feed .bd-author { color:var(--feed-ink); font-family:system-ui,sans-serif; font-weight:650 }
+.bd-content .bd-moment .bd-author, .bd-content .bd-moment .bd-likes { color:var(--feed-link) }
+.bd-content .bd-feed .bd-feed-text { margin:3px 0 0; color:inherit }
+.bd-content .bd-feed .bd-feed-text :is(em,strong,a,code,span,q) { color:inherit; white-space:normal; overflow-wrap:anywhere }
+.bd-content .bd-feed img { max-width:100% }
+.bd-content .bd-byline { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px }
+.bd-content .bd-feed :is(.bd-handle,.bd-post-time) { color:var(--feed-muted); font:400 13px/1.5 system-ui,sans-serif }
+.bd-content .bd-moment .bd-post-time { margin-top:9px }
+.bd-content .bd-moment .bd-reactions:not(:empty) { background:var(--feed-soft); margin-top:10px; border-radius:6px; font-size:.92em; padding:5px 10px }
+.bd-content .bd-comment { padding:3px 0 }
+.bd-content .bd-likes { padding:4px 0; display:flex; gap:6px; align-items:baseline }
+.bd-content .bd-likes .bd-symbol { align-self:flex-start; margin-top:2px }
+.bd-content .bd-likes:has(+ .bd-comment) { border-bottom:1px solid var(--feed-line); margin-bottom:3px; padding-bottom:7px }
+.bd-content .bd-post-stats { color:var(--feed-muted); font:400 12px/1.5 system-ui,sans-serif; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-top:14px }
+.bd-content .bd-post-stats span { display:flex; align-items:center; gap:5px; min-width:0 }
+.bd-content :is(.bd-quote,.bd-xreply) { display:flex; gap:9px; margin-top:12px; padding-top:13px; border-top:1px solid var(--feed-line); font-size:.94em }
+.bd-content .bd-quote { border:1px solid var(--feed-line); border-radius:12px; padding:10px }
+.bd-content :is(.bd-quote,.bd-xreply) .dc-msg-avatar { width:27px; height:27px }
+@media(max-width:480px) {
+  .bd-content .bd-feed { padding:13px 11px; gap:8px }
+  .bd-content .bd-feed > .dc-msg-avatar { width:34px; height:34px }
+  .bd-content .bd-post-stats span { gap:3px }
+  .bd-content .bd-post-stats .bd-symbol { width:15px; height:15px }
+}

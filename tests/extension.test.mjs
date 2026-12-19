@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.8.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.8.1";
-import { createExtension } from "../src/extension.js?v=2.8.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.8.1";
+import { AvatarDB } from "../src/storage.js?v=2.9.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.9.0";
+import { createExtension } from "../src/extension.js?v=2.9.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.9.0";
 
-import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.8.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.8.1";
+import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.9.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.9.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -42,7 +42,9 @@ test('online chat has an independent persisted switch, injection and rendering l
   const online = 'dialogue-renderer/online-chat';
   try {
     const doc = f.dom.window.document;
-    const toggle = doc.querySelector('#bd-online');
+    assert.equal(doc.querySelector('.bd-settings #bd-online'),null);
+    await f.app.openManager({tab:'modules'});
+    const toggle = doc.querySelector('#bam-tab-modules #bd-online');
     const message = doc.querySelector('.mes_text');
     const original = '@say:A|平静|好的\n@chat:读书群|测试用户|你好';
     f.context.chat[0].mes = original;
@@ -378,7 +380,7 @@ test('settings navigation, unsaved prompt protection and inline word editing sta
     const manager = await f.app.openManager();
     const { document: doc, KeyboardEvent, Event } = f.dom.window;
     const avatar = doc.getElementById('bam-nav-avatar');
-    avatar.dispatchEvent(new KeyboardEvent('keydown', { key:'ArrowLeft' }));
+    avatar.dispatchEvent(new KeyboardEvent('keydown', { key:'End' }));
     await tick();
     assert.equal(manager.currentTab, 'mood');
     assert.equal(doc.querySelector('#bam-tab-bar [aria-selected=true]').id, 'bam-nav-mood');
@@ -440,5 +442,98 @@ test('avatar rows support inline rename, search and switching between distinct s
     assert.equal(doc.querySelector('.bam-avatar-item').dataset.name, '全局头像');
     assert.ok(doc.getElementById('bam-fallback').hidden);
     assert.equal(filter.value, '');
+  } finally { await f.close(); }
+});
+
+test('module manager, master pause, standalone prompts, and previews do not overwrite the joint template', async () => {
+  const f = await fixture();
+  try {
+    const doc = f.dom.window.document;
+    const custom = '自定义台词与心声 {{user}}';
+    await f.db.setConfig('prompt_template',custom);
+    await f.app.refresh();
+    assert.equal(f.prompts.get(PROMPT_ID).text,custom);
+    assert.equal(f.prompts.get('dialogue-renderer/scene').text,'');
+    const chat = doc.querySelector('.mes_text');
+    f.context.chat[0].mes = '@scene:周一|13:00|教室|小雨';
+    chat.innerHTML = '<p>' + f.context.chat[0].mes + '</p>';
+    await tick();
+    assert.equal(chat.querySelector('.bd-scene'),null);
+    const panel = await f.app.openManager({tab:'modules'});
+    assert.equal(doc.querySelectorAll('.bam-module').length,6);
+    for (const button of doc.querySelectorAll('.bam-module-open')) button.click();
+    assert.equal(doc.querySelectorAll('.bam-module-preview.bd-content').length,6);
+    assert.equal(doc.querySelectorAll('.bam-module-preview .bd-post-stats').length,1);
+    assert.equal(doc.querySelectorAll('.bam-module-preview .bd-scene').length,1);
+    assert.equal(f.prompts.get('dialogue-renderer/scene').text,'');
+    doc.querySelector('#bd-scene').click(); await tick();
+    assert.match(f.prompts.get('dialogue-renderer/scene').text, /@scene/);
+    assert.ok(chat.querySelector('.bd-scene'));
+    const edit = doc.querySelector('[data-module=scene] textarea');
+    edit.value = '仅周末使用 @scene';
+    edit.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+    doc.querySelector('[data-module=scene] .bam-save-module').click(); await tick();
+    assert.equal(f.prompts.get('dialogue-renderer/scene').text,edit.value);
+    doc.querySelector('#bd-say').click(); await tick();
+    assert.equal(f.prompts.get(PROMPT_ID).text,'');
+    assert.match(f.prompts.get('dialogue-renderer/thought').text, /@think:/);
+    assert.doesNotMatch(f.prompts.get('dialogue-renderer/thought').text, /@say:/);
+    doc.querySelector('#bd-say').click(); await tick();
+    assert.equal(f.prompts.get(PROMPT_ID).text,custom);
+    assert.equal(f.prompts.get('dialogue-renderer/thought').text,'');
+    panel.close();
+    doc.querySelector('#bd-enabled').click(); await tick();
+    assert.ok([...f.prompts.values()].every(p=>!p.text));
+    assert.equal(chat.innerHTML,'<p>'+f.context.chat[0].mes+'</p>');
+    doc.querySelector('#bd-enabled').click(); await tick();
+    assert.equal(f.prompts.get('dialogue-renderer/scene').text,edit.value);
+    assert.equal(f.prompts.get(PROMPT_ID).text,custom);
+    assert.ok(chat.querySelector('.bd-scene'));
+  } finally { await f.close(); }
+});
+
+test('clicking an avatar targets its character, aliases share assigned and mood images, and the pool is scoped', async () => {
+  const f = await fixture();
+  try {
+    const doc = f.dom.window.document;
+    const card = getCurrentCharId();
+    await f.db.add(card,'A',null,{builtinFile:'anime03.webp'});
+    await f.db.addMoodAvatar(card,'A','mood-calm',new Blob(['smile'],{type:'image/png'}));
+    await f.app.refresh();
+    doc.querySelector('.dc-msg-avatar').click(); await tick();
+    assert.equal(f.app.panel.currentTab,'avatar');
+    const form = doc.querySelector('#bam-role-editor form');
+    assert.match(form.parentElement.textContent, /A/);
+    form.querySelector('input').value='海梦、 小海梦、海梦';
+    form.dispatchEvent(new f.dom.window.Event('submit',{bubbles:true,cancelable:true}));await tick();
+    const assets=f.app.assets;
+    assert.match((await assets.resolve('海梦','')).avatar,/anime03\.webp/);
+    assert.equal((await assets.resolve('小海梦','平静')).avatar, (await assets.resolve('A','平静')).avatar);
+    assert.equal((await f.db.list(card)).length,1);
+    const select=doc.querySelector('.bam-default-group select');
+    select.value='ghibli';select.dispatchEvent(new f.dom.window.Event('change'));await tick();
+    assert.match((await assets.resolve('新同学','')).poolId,/^gh/);
+    f.context.characters[0].avatar='other.png';
+    assert.match((await assets.resolve('海梦','')).poolId,/^s\d+\.png/);
+  } finally { await f.close(); }
+});
+
+test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
+  const f=await fixture();
+  try {
+    const {assignFromGroup}=await import('../src/role-panel.js?v=2.9.0');
+    const card=getCurrentCharId();
+    await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
+    await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
+    await f.db.add(AVATAR_POOL_SCOPE,'pic',new Blob(['photo'],{type:'image/jpeg'}),{poolGroup:'real'});
+    const groups=await groupedAvatarPool(f.db);
+    const done=[];
+    await assignFromGroup(f.db,card,groups.find(g=>g.id==='real'),['甲','乙','丙'],true,n=>done.push(n));
+    assert.deepEqual(done,['丙']);
+    assert.equal((await f.db.get(card,'甲')).builtinFile,'anime01.webp');
+    assert.equal(await f.db.get(card,'乙'),null);
+    assert.equal((await f.db.get(card,'丙')).sourceId,(await f.db.get(AVATAR_POOL_SCOPE,'pic')).sourceId);
+    await assignFromGroup(f.db,card,groups.find(g=>g.id==='anime'),['丁','戊'],true,n=>done.push(n));
+    assert.notEqual((await f.db.get(card,'丁')).builtinFile,(await f.db.get(card,'戊')).builtinFile);
   } finally { await f.close(); }
 });

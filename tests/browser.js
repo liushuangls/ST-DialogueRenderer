@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.8.1";
-import { AvatarDB } from "../src/storage.js?v=2.8.1";
-import { buildColorConfigKey } from "../src/context.js?v=2.8.1";
+import { createExtension } from "../src/extension.js?v=2.9.0";
+import { AvatarDB } from "../src/storage.js?v=2.9.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.9.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -379,6 +379,7 @@ try {
   passes.push('PASS 八批共 80 张透明头像；分组新建、改名、排序、移动头像、定向上传、选用、头像改名及删除生效');
   const online = addMessage('手机响了。\n\n@chat:摄影社|小林|到了吗？\n\n@chat:摄影社|我|在门口了。\n@chat:摄影社|小雪|**等我** ' + 'A'.repeat(120));
   const original = online.innerHTML;
+  await app.openManager({tab:'modules'});
   const onlineSwitch = document.getElementById('bd-online');
   check(onlineSwitch.checked && prompts.get('dialogue-renderer/online-chat')?.includes('@chat:'), 'online chat should start enabled');
   await until(() => online.querySelectorAll('.bd-chat-row img').length === 3);
@@ -402,6 +403,51 @@ try {
   onlineSwitch.click(); await tick();
   check(online.innerHTML === original && !prompts.get('dialogue-renderer/online-chat'), 'disabling chat restores markup and injection');
   passes.push('PASS 私聊与群聊独立开关、左右气泡、头像、长消息换行与原文恢复');
+  manager.close();
+  check(!document.querySelector('.bd-settings #bd-online'), 'chat switch leaked into drawer');
+  const settingsButton = document.querySelector('.bd-manager');
+  check(settingsButton.textContent === '渲染设置', 'rendering settings label');
+  settingsButton.click();
+  await until(() => document.querySelector('#bam-tab-modules:not([hidden])'));
+  await tick();
+  const modules = document.getElementById('bam-tab-modules');
+  check(fits(modules) && modules.querySelectorAll('[role=switch]').length === 6, 'module selection and width');
+  for (const trigger of modules.querySelectorAll('.bam-module-open')) trigger.click();
+  await tick();
+  const samples = modules.querySelectorAll('.bam-module-preview');
+  check(samples.length === 6 && [...samples].every(el=>fits(el) && el.querySelector('[data-bd-owned]')), 'module preview overflow');
+  modules.querySelector('.bd-voice summary').click();
+  check(modules.querySelector('.bd-voice').open, 'transcript did not expand');
+  const stickers = document.getElementById('bam-stickers');
+  stickers.open = true;
+  await until(() => stickers.querySelectorAll('img').length === 8);
+  await Promise.all([...stickers.querySelectorAll('img')].map(img=>img.decode()));
+  const uploadSticker = stickers.querySelector('input[type=file]');
+  const selectedSticker = new DataTransfer();
+  selectedSticker.items.add(new File([originalPortrait], '春天.webp', {type:'image/webp'}));
+  uploadSticker.files = selectedSticker.files;
+  uploadSticker.dispatchEvent(new Event('change'));
+  await until(()=>stickers.querySelector('img[alt="春天"]'));
+  document.getElementById('bd-online').click();
+  await until(()=>prompts.get('dialogue-renderer/online-chat')?.includes('春天'));
+  manager.close();
+  const sampleChat = addMessage('@sticker:小雪|小雪|春天\n@chat:小雪|我|收到');
+  await until(()=>sampleChat.querySelector('.bd-sticker-image'));
+  sampleChat.querySelector('.dc-msg-avatar').click();
+  await until(()=>document.querySelector('#bam-role-editor strong')?.textContent.includes('小雪'));
+  const people = document.querySelector('#bam-role-list details');
+  people.open = true;
+  const selectPerson = people.querySelector('input[aria-label="选择小雪"]');
+  check(selectPerson && fits(people), 'detected people list');
+  selectPerson.click();
+  const confirmBatch = window.confirm;
+  try {
+    window.confirm = () => true;
+    people.querySelector('.bam-assign').click();
+    await until(()=>document.querySelector('.bam-avatar-item[data-name="小雪"]'));
+  } finally { window.confirm = confirmBatch; }
+  manager.close();
+  passes.push('PASS 模块预览、语音文字、上传表情、点击正文头像和聊天人物批量分配');
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
   output.textContent = passes.join('\n') + '\nFAIL ' + (error.stack || error.message);

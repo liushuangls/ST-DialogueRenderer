@@ -1,46 +1,56 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.8.1";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.9.0";
+
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.9.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
 export const PROMPT_TEMPLATE_KEY = 'prompt_template';
 
-export const ONLINE_CHAT_PROMPT = `[在线聊天格式]
-仅当剧情中实际出现私聊、群聊或短信时，每条已发送的消息独占一行，格式为 @chat:会话名|发送者|消息正文
-私聊用对方姓名作会话名，群聊用群名。同一会话连续书写，会话名保持一致。发送者用人物实际姓名，当前用户发出的消息可写“我”。不要代替用户发言。
-聊天消息不加情绪，不重复写成台词。叙述、当面说话和心声不用此格式，不要为了展示格式新增聊天。
-示例：
-@chat:摄影社|林雪|周六在哪里集合？
-@chat:摄影社|陈砚|老地方，图书馆门口。`;
+export const ONLINE_CHAT_PROMPT = MODULES.find(module => module.id === 'chat').prompt;
+const markerPattern = /^\s*@([a-z]+)(?=[:：\s|]|$)/;
 
-export function isDialogueCandidate(text, { enabled = true, onlineEnabled = true } = {}) {
-  const marker = /^\s*@(say|think|chat)(?=[:：\s|]|$)/.exec(text);
-  return !!marker && (marker[1] === 'chat' ? onlineEnabled : enabled);
+export function isDialogueCandidate(text, settings) {
+  const marker = markerPattern.exec(text);
+  const module = marker && moduleFor(marker[1]);
+  return !!module && (!settings || moduleEnabled(settings, module));
 }
 
-/** Offsets refer to the host-formatted line; Markdown affects presentation only. */
+const labels = {
+  name:'发送者', room:'会话名', text:'正文', mood:'情绪', date:'日期', time:'时间', location:'地点',
+  weather:'天气', seconds:'秒数', amount:'金额', quote:'引用', target:'回复对象', handle:'账号',
+  replies:'回复数', reposts:'转发数', likes:'点赞数', views:'浏览量',
+};
+
+// Offsets refer to the line already formatted by the host.
 export function parseDialogueLine(line, { incomplete = false } = {}) {
-  if (!isDialogueCandidate(line)) return { kind: 'text' };
+  const header = markerPattern.exec(line);
+  const type = header?.[1];
+  if (!moduleFor(type)) return {kind:'text'};
   const invalid = reason => ({ kind: incomplete ? 'incomplete' : 'invalid', reason });
-  const header = /^\s*@(say|think|chat):/.exec(line);
-  if (!header) return invalid('类型后需要英文冒号，例如 ' + (line.trimStart().startsWith('@chat') ? '@chat:' : '@say:'));
+  if (line[header[0].length] !== ':') return invalid('类型后需要英文冒号，例如 @' + type + ':');
   if (/[\r\n]/.test(line)) return invalid('每条消息、台词或想法必须独占一行');
-  const online = header[1] === 'chat';
-  const first = line.indexOf('|', header[0].length);
-  const second = line.indexOf('|', first + 1);
-  if (first < 0 || second < 0) return invalid(online ? '需要 会话名|发送者|正文 三个字段' : '需要 姓名|情绪|正文 三个字段');
-  const left = line.slice(header[0].length, first).trim();
-  const middle = line.slice(first + 1, second).trim();
-  const name = online ? middle : left;
-  const payload = line.slice(second + 1);
-  const text = payload.trim();
-  if (online && !left) return invalid('会话名不能为空');
-  if (!name) return invalid(online ? '发送者不能为空' : '角色姓名不能为空');
-  if (/^(旁白|narrator)$/i.test(name)) return invalid('叙述应写成普通段落，不使用角色行');
-  if (!online && !middle) return invalid('情绪不能为空');
-  if (!text) return invalid('正文不能为空');
-  const start = second + 1 + payload.indexOf(text);
-  const fields = online ? { room: left } : { mood: middle };
-  return { kind: 'dialogue', type: header[1], name, ...fields, text, start, end: start + text.length };
+  let fields = FORMATS[type];
+  let cursor = header[0].length + 1;
+  if (type === 'scene' && line.slice(cursor).split('|').length === 3) fields = ['time','location','weather'];
+  const entry = { kind:'dialogue', type };
+  for (const [i, field] of fields.entries()) {
+    const last = i === fields.length - 1;
+    const end = last ? line.length : line.indexOf('|', cursor);
+    if (end < 0) return invalid('需要 ' + fields.map(k => labels[k]).join('|') + (fields.length === 3 ? ' 三个字段' : ''));
+    const raw = line.slice(cursor, end);
+    const value = raw.trim();
+    if (!value) return invalid((field === 'name' && ['say','think'].includes(type) ? '角色姓名' : labels[field]) + '不能为空');
+    if (field === 'name' && /^(旁白|narrator)$/i.test(value)) return invalid('叙述应写成普通段落，不使用角色行');
+    if (field === 'seconds' && !/^[1-9]\d{0,3}$/.test(value)) return invalid('语音秒数应为正整数');
+    if (field === 'text') {
+      entry.start = cursor + raw.indexOf(value);
+      entry.end = entry.start + value.length;
+    }
+    entry[field] = value;
+    cursor = end + 1;
+  }
+  if (type === 'scene' && fields.every(field => entry[field] === '-')) return invalid('场景信息全部为空');
+  return entry;
 }
 
 export function validatePromptTemplate(value) {

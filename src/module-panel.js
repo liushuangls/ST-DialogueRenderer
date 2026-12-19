@@ -1,0 +1,178 @@
+import { MODULES, STICKERS, combinedPrompt } from "./modules.js?v=2.9.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.9.0";
+import { escapeText, icon } from "./panel-view.js?v=2.9.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.9.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.9.0";
+
+function moduleHTML(module) {
+  const {id, name, hint} = module;
+  return `<div class="bam-module" data-module="${id}">
+    <div class="bam-line">
+      <button class="bam-module-open" type="button" aria-expanded="false" aria-controls="bam-module-${id}">
+        <span class="bam-badge">${icon(module.icon)}</span>
+        <span class="bam-grow"><strong>${name}</strong><small>${hint}</small></span>${icon('expand')}
+      </button>
+      <input role="switch" type="checkbox" id="bd-${id === 'chat' ? 'online' : id}" aria-label="启用${name}">
+    </div>
+    <div class="bam-module-content" id="bam-module-${id}" hidden>
+      <div class="bam-module-preview" aria-label="${name}预览"></div>
+      ${id === 'chat' ? `<details id="bam-stickers" class="bam-options"><summary>表情包管理</summary>
+        <div class="bam-stickers"></div><input type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden multiple>
+        <button type="button" class="bam-add-sticker">${icon('plus')}上传表情包</button>
+        <small>用文件名作为表情名，支持中文、字母、数字、短横线和下划线，最多 20 字，每张不超过 2 MB。</small>
+        <div role="status"></div></details>` : ''}
+      <details class="bam-options bam-template"><summary>编辑提示词</summary>
+        ${['say','think'].includes(id) ? '<small class="bam-prompt-mode"></small>' : ''}
+        <textarea aria-label="${name}提示词" rows="6" spellcheck="false"></textarea>
+        <div class="bam-line"><button type="button" class="bam-reset-module">恢复默认</button>
+          <small role="status" class="bam-grow"></small>
+          <button type="button" class="bam-save-module bam-primary" disabled>保存</button>
+        </div>
+      </details>
+    </div>
+  </div>`;
+}
+
+function bindStickers(root, panel) {
+  const grid = root.querySelector('.bam-stickers');
+  const files = root.querySelector('input[type=file]');
+  const status = root.querySelector('[role=status]');
+  const report = error => { status.textContent = error.message; };
+  const upload = root.querySelector('.bam-add-sticker');
+  async function render() {
+    const rows = await panel.db.list(STICKER_SCOPE);
+    const entries = await Promise.all(rows.map(async row => {
+      const name = escapeText(row.displayName);
+      const url = await panel.db.getBlobUrl(STICKER_SCOPE,row.displayName);
+      return `<div><img src="${escapeText(url)}" alt="${name}"><small>${name}</small>
+        <button class="bam-danger" type="button" data-remove="${name}" aria-label="删除表情${name}">删除</button></div>`;
+    }));
+    grid.innerHTML = [...STICKERS].map(([name,glyph])=>`<div><img alt="" src="${escapeText(glyph)}"><small>${name}</small></div>`).join('') + entries.join('');
+  }
+  root.addEventListener('toggle', () => { if (root.open) render().catch(report); });
+  upload.addEventListener('click', () => files.click());
+  files.addEventListener('change', async () => {
+    const batch = [...files.files];
+    files.value = '';
+    upload.disabled = true;
+    let added = 0;
+    try {
+      for (const file of batch) {
+        const name = portraitNameFromFile(file.name).normalize('NFKC').toLowerCase();
+        if (!/^[\p{L}\p{N}_-]{1,20}$/u.test(name)) throw new Error('表情名无效：' + name);
+        if (STICKERS.has(name) || await panel.db.get(STICKER_SCOPE,name)) throw new Error('表情名已存在：' + name);
+        if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || file.size > 2097152) throw new Error('请使用 2 MB 以内的 JPG、PNG、GIF 或 WebP 图片');
+        const meta = await panel._getImageMeta(file);
+        if (!meta.width) throw new Error('图片无法解码');
+        await panel.db.add(STICKER_SCOPE,name,file,meta);
+        added++;
+      }
+      status.textContent = '已添加 ' + added + ' 个表情';
+    } catch (error) { status.textContent = (added ? '已添加 ' + added + ' 个。' : '') + error.message; }
+    finally {
+      upload.disabled = false;
+      if (added) await Promise.all([render(),panel.onRefresh()]).catch(report);
+    }
+  });
+  grid.addEventListener('click', async e => {
+    const name = e.target.closest('button')?.dataset.remove;
+    if (!name || !panel.document.defaultView.confirm('删除自定义表情「' + name + '」？')) return;
+    try {
+      await panel.db.delete(STICKER_SCOPE,name);
+      status.textContent = '已删除表情';
+      await Promise.all([render(),panel.onRefresh()]);
+    } catch (error) { report(error); }
+  });
+}
+
+export function bindModules(panel) {
+  const root = panel.document.getElementById('bam-tab-modules');
+  root.innerHTML = `<div class="bam-list-head"><strong>渲染模块</strong><span id="bam-module-count"></span></div>
+    <small class="bam-master-info"></small>${MODULES.map(moduleHTML).join('')}
+    <div class="bam-module-error" role="alert"></div>`;
+  const previews = new Map();
+  const status = root.querySelector('.bam-module-error');
+  function update() {
+    const settings = panel.getSettings();
+    for (const view of previews.values()) view.updateStyles(panel.getReadingSettings());
+    const count = MODULES.filter(module=>settings[module.key]).length;
+    root.querySelector('#bam-module-count').textContent = '已选 ' + count + ' / ' + MODULES.length;
+    root.querySelector('.bam-master-info').textContent = settings.masterEnabled
+      ? '点模块查看效果和提示词。关闭后停止渲染，也不注入对应规则。'
+      : '总开关已关闭。这里可以预览和设置，开启总开关后生效。';
+    for (const module of MODULES) {
+      const card = root.querySelector('[data-module="' + module.id + '"]');
+      card.querySelector('[role=switch]').checked = settings[module.key];
+      const note = card.querySelector('.bam-prompt-mode');
+      if (note) note.textContent = combinedPrompt(settings)
+        ? '当前使用「提示词」页的合并模板。单独保存本模块或关闭其中一项后，台词和心声将分别使用各自的提示词。'
+        : '当前使用独立提示词。两项都开启且都恢复默认后，重新使用「提示词」页的合并模板。';
+    }
+  }
+  const dirty = () => !!root.querySelector('.bam-template.bam-dirty');
+  for (const module of MODULES) {
+    const card = root.querySelector('[data-module="' + module.id + '"]');
+    const toggle = card.querySelector('[role=switch]');
+    const button = card.querySelector('.bam-module-open');
+    const content = card.querySelector('.bam-module-content');
+    const template = card.querySelector('.bam-template');
+    const note = template.querySelector('[role=status]');
+    const editor = card.querySelector('textarea');
+    const save = card.querySelector('.bam-save-module');
+    const value = () => panel.getSettings().modulePrompts[module.id] ?? module.prompt;
+    editor.value = value();
+    button.addEventListener('click', () => {
+      content.hidden = !content.hidden;
+      button.setAttribute('aria-expanded', String(!content.hidden));
+      if (!content.hidden && !previews.has(module.id)) {
+        const sample = content.querySelector('.bam-module-preview');
+        const p = panel.document.createElement('p');
+        p.textContent = module.sample;
+        sample.replaceChildren(p);
+        const assets = {
+          settings:panel.getReadingSettings(),
+          db:panel.db, getMood:()=>null, resolve:panel.resolvePreviewAvatar, onError:panel.onError,
+        };
+        const view = decorateMessage(sample,assets,{[module.key]:true, userName:getCurrentContext().name1 || '我'});
+        previews.set(module.id,view);
+      }
+    });
+    toggle.addEventListener('change', async () => {
+      toggle.disabled = true;
+      status.textContent = '';
+      try {
+        const changes = { [module.key]:toggle.checked };
+        if (module.id === 'say') changes.thoughtEnabled = panel.getSettings().thoughtEnabled;
+        await panel.updateSettings(changes);
+      } catch (error) { status.textContent = error.message; }
+      finally { update(); toggle.disabled = false; }
+    });
+    const edited = () => {
+      const changed = editor.value !== value();
+      save.disabled = !changed;
+      template.classList.toggle('bam-dirty', changed);
+      panel.document.getElementById('bam-nav-modules')?.classList.toggle('bam-dirty',dirty());
+      note.textContent = changed ? '未保存' : '';
+    };
+    editor.addEventListener('input', edited);
+    card.querySelector('.bam-reset-module').addEventListener('click', () => {
+      editor.value = module.prompt;
+      edited();
+    });
+    save.addEventListener('click', async () => {
+      if (!editor.value.trim()) { note.textContent = '提示词不能为空'; return; }
+      const modulePrompts = { ...panel.getSettings().modulePrompts };
+      if (editor.value === module.prompt) delete modulePrompts[module.id];
+      else modulePrompts[module.id] = editor.value;
+      save.disabled = true;
+      try {
+        await panel.updateSettings({modulePrompts});
+        edited(); update();
+        if (save.disabled) note.textContent = '已保存';
+      } catch (error) { save.disabled = false; note.textContent = error.message; }
+    });
+  }
+  bindStickers(root.querySelector('#bam-stickers'),panel);
+  update();
+  return { dirty, update, dispose() { for (const view of previews.values()) view.dispose(); } };
+}

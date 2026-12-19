@@ -1,0 +1,72 @@
+import { GLOBAL_CHAR_ID } from "./context.js?v=2.9.0";
+import { parseDialogueLine } from "./protocol.js?v=2.9.0";
+
+export const nameKey = value => value.trim().normalize('NFKC').toLowerCase();
+
+export function canonicalName(rule, name) {
+  const key = nameKey(name);
+  return rule?.aliases?.find(row => row.aliases.some(value => nameKey(value) === key))?.name || name;
+}
+
+export function updateAliases(rule, name, input, assigned = []) {
+  const key = nameKey(name);
+  const rows = (rule?.aliases || []).filter(row => nameKey(row.name) !== key);
+  const taken = new Set([...assigned, ...rows.flatMap(row => [row.name,...row.aliases])].map(nameKey));
+  if (rows.some(row => row.aliases.some(item => nameKey(item) === key))) throw new Error('请先解除已有别名');
+  const aliases = [];
+  const seen = new Set([key]);
+  for (const item of input.split(/[,，、\n]/).map(s => s.trim()).filter(Boolean)) {
+    if (/[|\r]/.test(item)) throw new Error('别名不能包含竖线');
+    const alias = nameKey(item);
+    if (seen.has(alias)) continue;
+    if (taken.has(alias)) throw new Error('「' + item + '」已属于其他角色');
+    seen.add(alias);
+    aliases.push(item);
+  }
+  if (aliases.length) rows.push({name, aliases});
+  return { ...rule, aliases:rows };
+}
+
+export function speakerName(name, userName = '') {
+  return /^(我|\{\{user\}\})$/i.test(name) ? userName || '我' : name;
+}
+
+// Only use structured names from the current conversation, never guess names in prose.
+export function conversationNames(context) {
+  const names = new Map();
+  const add = name => {
+    if (!name || name === '-' || !name.trim() || (/[<>|{}]/.test(name) && !/^\{\{user\}\}$/i.test(name))) return;
+    const value = speakerName(name.trim(), context.name1);
+    if (value && !names.has(nameKey(value))) names.set(nameKey(value), value);
+  };
+  for (const message of [...(context.chat || [])].reverse()) {
+    if (!message || message.is_system || message.role === 'tool' || message.extra?.type === 'narrator') continue;
+    if (message.is_user) { add(context.name1); continue; }
+    const body = String(message.mes || '').replace(/<(think(?:_nya)?|thinking|reasoning|details|pre|code|script|style|iframe)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
+    let fence = '';
+    let named = false;
+    for (const line of body.split(/\r?\n/)) {
+      const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+      if (marker) { if (!fence) fence = marker; else if (marker.startsWith(fence)) fence = ''; continue; }
+      if (fence || !line.includes('@')) continue;
+      const item = parseDialogueLine(line);
+      if (item.kind !== 'dialogue') continue;
+      if (item.name) named = true;
+      add(item.name);
+      add(item.target);
+      if (item.type === 'like') item.text.split(/[，、,]/).forEach(add);
+    }
+    if (!named && body.trim()) add(message.name);
+  }
+  return [...names.values()];
+}
+
+export function namesForScope(names, rules, scope, fallback) {
+  const unique = new Map();
+  for (const name of names) {
+    const canonical = canonicalName(rules[scope], name);
+    const role = fallback && scope !== GLOBAL_CHAR_ID ? canonicalName(rules[GLOBAL_CHAR_ID], canonical) : canonical;
+    unique.set(nameKey(role), role);
+  }
+  return [...unique.values()];
+}

@@ -1,8 +1,10 @@
-import { DEFAULT_MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, normalizeMoodConfig } from "./config.js?v=2.8.1";
-import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.8.1";
-import { FontCatalog } from "./fonts.js?v=2.8.1";
+import { DEFAULT_MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, normalizeMoodConfig } from "./config.js?v=2.9.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.9.0";
+import { FontCatalog } from "./fonts.js?v=2.9.0";
 
-import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.8.1";
+import { canonicalName } from "./role-rules.js?v=2.9.0";
+import { SETTINGS_KEY } from "./settings.js?v=2.9.0";
+import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.9.0";
 
 export class RenderAssets {
   constructor(db, { onError = console.error, fonts = new FontCatalog() } = {}) {
@@ -51,29 +53,34 @@ export class RenderAssets {
     const groupId = getCurrentContext().groupId;
     const scope = charId || (groupId != null && groupId !== '' ? 'group:' + groupId : 'no-card');
     const globalFallback = this.settings.style_globalAvatarFallback === true;
-    const key = JSON.stringify([scope, name.toLowerCase(), group?.id, globalFallback]);
+    const rules = getCurrentContext().extensionSettings?.[SETTINGS_KEY]?.portraitRules || {};
+    const groupKey = rules[charId]?.pool || 'simple';
+    const primary = canonicalName(rules[charId], name);
+    const shared = globalFallback ? canonicalName(rules[GLOBAL_CHAR_ID], primary) : primary;
+    const key = JSON.stringify([scope, primary.toLowerCase(), shared.toLowerCase(), group?.id, globalFallback, groupKey]);
     if (!this.cache.has(key)) {
-      const pending = this.resolveUncached(charId, name, group?.id, globalFallback, scope);
+      const pending = this.resolveUncached(charId, primary, group?.id, globalFallback, scope, groupKey, shared);
       this.cache.set(key, pending);
       pending.catch(() => { if (this.cache.get(key) === pending) this.cache.delete(key); });
     }
     return this.cache.get(key);
   }
 
-  async resolveUncached(charId, name, moodId, globalFallback, scope) {
+  async resolveUncached(charId, name, moodId, globalFallback, scope, groupKey, shared) {
     let avatar = charId && moodId ? await this.db.getMoodAvatarBlobUrl(charId, name, moodId) : null;
     if (!avatar && charId) avatar = await this.db.getBlobUrl(charId, name);
-    if (!avatar && globalFallback && moodId) avatar = await this.db.getMoodAvatarBlobUrl(GLOBAL_CHAR_ID, name, moodId);
-    if (!avatar && globalFallback) avatar = await this.db.getBlobUrl(GLOBAL_CHAR_ID, name);
+    if (!avatar && globalFallback && moodId) avatar = await this.db.getMoodAvatarBlobUrl(GLOBAL_CHAR_ID, shared, moodId);
+    if (!avatar && globalFallback) avatar = await this.db.getBlobUrl(GLOBAL_CHAR_ID, shared);
     if (avatar) return { avatar };
     if (!this.pool) {
-      const loading = groupedAvatarPool(this.db).then(groups => groups.find(group => group.id === 'simple')?.items ?? []);
+      const loading = groupedAvatarPool(this.db);
       this.pool = loading;
       loading.catch(() => { if (this.pool === loading) this.pool = null; });
     }
-    const candidates = await this.pool;
+    const pools = await this.pool;
+    const candidates = (pools.find(group => group.id === groupKey) || pools.find(group => group.id === 'simple'))?.items || [];
     if (!candidates.length) return { avatar: null };
-    const pick = pickPoolAvatar(candidates, scope, name);
+    const pick = pickPoolAvatar(candidates, scope, shared);
     return { avatar: await poolPortraitUrl(this.db, pick), poolId: pick.id };
   }
 

@@ -1,20 +1,35 @@
+import { MODULES, moduleEnabled } from "./modules.js?v=2.9.0";
+
 export const SETTINGS_KEY = 'dialogue_renderer';
-export const DEFAULT_SETTINGS = Object.freeze({ enabled: true, onlineEnabled: true, recentAiCount: 3 });
+export const DEFAULT_SETTINGS = Object.freeze({
+  masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
+  momentsEnabled:false, sceneEnabled:false, socialEnabled:false, recentAiCount:3,
+});
 
 export function renderingEnabled(settings) {
-  return settings.enabled || settings.onlineEnabled;
+  return MODULES.some(module => moduleEnabled(settings, module));
 }
 
 export function readSettings(value) {
-  const enabled = value?.enabled ?? DEFAULT_SETTINGS.enabled;
-  const onlineEnabled = value?.onlineEnabled ?? DEFAULT_SETTINGS.onlineEnabled;
-  const recentAiCount = value?.recentAiCount ?? DEFAULT_SETTINGS.recentAiCount;
-  if (typeof enabled !== 'boolean') throw new Error('对话渲染开关必须是布尔值');
-  if (typeof onlineEnabled !== 'boolean') throw new Error('在线聊天开关必须是布尔值');
-  if (!Number.isInteger(recentAiCount) || recentAiCount < 1 || recentAiCount > 100) {
-    throw new Error('最近 AI 回复数量必须是 1–100 的整数');
+  const settings = { ...DEFAULT_SETTINGS };
+  for (const {key,name} of [...MODULES, {key:'masterEnabled', name:'渲染总'}]) {
+    const fallback = key === 'thoughtEnabled' ? settings.enabled : DEFAULT_SETTINGS[key];
+    settings[key] = value?.[key] ?? fallback;
+    if (typeof settings[key] !== 'boolean') throw new Error(name + '开关必须是布尔值');
   }
-  return { enabled, onlineEnabled, recentAiCount };
+  const count = value?.recentAiCount ?? DEFAULT_SETTINGS.recentAiCount;
+  if (!Number.isInteger(count) || count < 1 || count > 100) throw new Error('最近 AI 回复数量必须是 1–100 的整数');
+  settings.recentAiCount = count;
+  settings.modulePrompts = {};
+  for (const { id } of MODULES) {
+    const prompt = value?.modulePrompts?.[id];
+    if (prompt !== undefined) {
+      if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('模块提示词不能为空');
+      settings.modulePrompts[id] = prompt;
+    }
+  }
+  settings.portraitRules = value?.portraitRules ?? {};
+  return settings;
 }
 
 export function recentAiMessageIds(chat, count) {

@@ -793,3 +793,18 @@ test('standalone CG imports fail before writing data', async () => {
     assert.deepEqual([...d.db.db.objectStoreNames], ['avatars', 'config', 'local_fonts', 'mood_avatars', 'portrait_sources']);
   } finally { d.stop(); }
 });
+
+test('uploaded stickers synchronize in their own scope and leave portraits untouched',async()=>{
+  const a=await device('sticker-A');
+  const b=await device('sticker-B',a.files);
+  try {
+    const scope=a.api.STICKER_SCOPE;
+    await a.db.add(scope,'鼓掌',new Blob(['sticker'],{type:'image/gif'}));
+    await a.transport.flushNow(); await b.transport.refreshCurrentScope();
+    assert.match(await b.db.getBlobUrl(scope,'鼓掌'),/^\/user\/files\/bdv8_/);
+    assert.equal((await b.db.list('_global_')).length,0);
+    assert.equal((await b.db.list(a.api.AVATAR_POOL_SCOPE)).length,0);
+    await a.db.delete(scope,'鼓掌');await a.transport.flushNow();await b.transport.refreshCurrentScope();
+    assert.equal(await b.db.get(scope,'鼓掌'),null);
+  } finally { a.stop(); b.stop(); }
+});

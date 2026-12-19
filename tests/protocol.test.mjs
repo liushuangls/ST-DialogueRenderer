@@ -1,7 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.8.1";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.8.1";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.9.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.9.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.9.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.9.0";
+
+test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
+  for (const module of MODULES) {
+    for (const line of module.sample.split('\n')) {
+      const record = parseDialogueLine(line);
+      assert.equal(record.kind,'dialogue',line);
+      assert.equal(moduleFor(record.type),module);
+      if (record.text) assert.equal(line.slice(record.start,record.end),record.text);
+    }
+  }
+  assert.equal(parseDialogueLine('@scene:-|-|-|-').kind,'invalid');
+  assert.equal(parseDialogueLine('@scene:下午|操场|多云').location,'操场');
+  assert.equal(parseDialogueLine('@voice:群|小雪|0|你好').kind,'invalid');
+  assert.equal(parseDialogueLine('@reply:群|阿言|小夏：早上好|A | B').text,'A | B');
+});
+
+test('discovery ignores unrelated markup and aliases reject overlapping assignments', () => {
+  const names = conversationNames({name1:'小夏',chat:[
+    {mes:'@say:系统|高兴|不计',is_system:true},
+    {mes:'<think_nya>\n@say:占位符|开心|不计\n</think_nya>\n```\n@chat:群|代码|不计\n```\n@chat:群|林雪|你好\n@comment:我|阿言|好的'},
+    {mes:'@say:林雪|平静|再见'},
+  ]});
+  assert.deepEqual(names,['林雪','小夏','阿言']);
+  const rule=updateAliases({},'林雪','小雪、阿雪，阿雪');
+  assert.deepEqual(rule.aliases[0].aliases,['小雪','阿雪']);
+  assert.throws(()=>updateAliases(rule,'阿言','小雪'),/已属于/);
+  assert.throws(()=>updateAliases(rule,'林雪','小夏',['小夏']),/已属于/);
+  assert.deepEqual(updateAliases(rule,'林雪','').aliases,[]);
+});
 
 test('explicit types use only two separators and preserve body offsets, punctuation and Markdown', () => {
   const line = '  @say: Alice | 平静 |  _请按 [Enter]_ 或选择 A | B。  ';
@@ -44,7 +75,7 @@ test('online chat distinguishes conversation and sender, leaving message text in
   }
   assert.doesNotMatch(buildDefaultPrompt(), /@chat/);
   for (const line of ONLINE_CHAT_PROMPT.split('\n').filter(line => line.startsWith('@'))) {
-    assert.equal(parseDialogueLine(line).type, 'chat');
+    assert.ok(parseDialogueLine(line).room);
   }
 });
 

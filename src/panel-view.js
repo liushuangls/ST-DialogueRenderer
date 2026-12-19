@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.8.1";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.8.1";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.9.0";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.9.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -7,6 +7,12 @@ export function escapeText(value) {
 }
 
 const paths = {
+  thought:'M5 16a6 6 0 1 1 3-11 7 7 0 1 1 9 10H9M7 18h.5M4 21h.3',
+  phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M10 5h4m-3 14h2',
+  friends:'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20a8 6 0 0 1 16 0m0-15a4 4 0 0 1 0 7m1 3q3 1 3 5',
+  scene:'M3 5h18v14H3zM3 16l5-5 4 4 4-5 5 6M13 9h.3',
+  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20Z',
+  modules:'M3 6h6m4 0h8M3 18h10m4 0h4M13 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm4 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
   chat: 'M6 17 3 20V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6ZM8 9h8m-8 4h5',
   more: 'M5 12h.2m6.7 0h.2m6.7 0h.2',
   x: 'm6 6 12 12M6 18 18 6',
@@ -53,6 +59,7 @@ function avatarView() {
       </button>
     </div>
     <div id="bam-sync-error" role="alert" hidden></div>
+    <div id="bam-role-editor" hidden></div>
     <div class="bam-add-actions">
       <details id="bam-pool" class="bam-pool">
         <summary><span class="bam-primary">${icon('image')}从头像池选择</span><span class="bam-back">${icon('back')}<span>选择头像</span></span></summary>
@@ -73,6 +80,7 @@ function avatarView() {
       </details>
       <div class="bam-end"><button id="bam-btn-cancel-upload">取消</button><button class="bam-primary" id="bam-btn-confirm-upload">保存头像</button></div>
     </div>
+    <div id="bam-role-list"></div>
     <div class="bam-assigned">
       <div class="bam-list-head"><strong>已指定头像</strong><span id="bam-stats"></span></div>
       <div id="bam-filter-avatars" hidden>${search('搜索角色名')}</div>
@@ -161,6 +169,7 @@ function readingView() {
 
 export function panelHTML() {
   const views = [
+    ['modules', 'modules', '渲染模块', '渲染模块', ''],
     ['avatar', 'user', '角色头像', '头像管理', avatarView()],
     ['pool', 'grid', '头像池', '头像池管理', poolView()],
     ['style', 'book', '正文美化', '正文美化', readingView()],
@@ -168,7 +177,7 @@ export function panelHTML() {
   ];
   return `<div id="bam-panel">
     <div id="bam-drag-handle">
-      <span class="bam-logo">${icon('chat')}</span><strong id="bam-heading" tabindex="-1" autofocus>对话渲染系统</strong>
+      <span class="bam-logo">${icon('chat')}</span><strong id="bam-heading" tabindex="-1" autofocus>渲染设置</strong>
       <details id="bam-backup">
         <summary title="导入与导出" aria-label="导入与导出">${icon('more')}</summary>
         <div><button id="bam-btn-import">导入角色头像</button><button id="bam-btn-export">导出角色头像</button></div>
@@ -188,7 +197,7 @@ export function avatarItemHTML(avatar, blobUrl, color, source) {
   const name = escapeText(avatar.displayName || avatar.alias);
   const url = escapeText(blobUrl);
   const dot = /^#[\da-f]{6}$/i.test(color) ? `<i style="--dot:${color}"></i>` : '';
-  const info = [(avatar.fileSize / 1024).toFixed(1) + ' KB', avatar.mimeType?.split('/')[1]?.toUpperCase()].filter(Boolean);
+  const info = [avatar.fileSize && (avatar.fileSize / 1024).toFixed(1) + ' KB', avatar.mimeType?.split('/')[1]?.toUpperCase()].filter(Boolean);
   return `<div class="bam-avatar-item" data-name="${name}">
     <div class="bam-line">
       <button class="bam-avatar-thumb" aria-label="查看${name}的大图" data-preview-src="${url}" data-preview-title="${name}"><img src="${url}" alt=""></button>
@@ -197,7 +206,7 @@ export function avatarItemHTML(avatar, blobUrl, color, source) {
       <button class="bam-action-btn bam-btn-actions" data-name="${name}" title="管理头像" aria-label="管理${name}的头像" aria-expanded="false">${icon('expand')}</button>
     </div>
     <div class="bam-row-edit" hidden>
-      <div class="bam-row-actions">${[['replace','上传替换'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除']].map(([key,title]) =>
+      <div class="bam-row-actions">${[['replace','上传替换'],['aliases','别名'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除']].map(([key,title]) =>
         `<button class="bam-action-btn bam-btn-${key}" data-name="${name}">${title}</button>`).join('')}</div>
       <form class="bam-rename" hidden><input type="text" aria-label="新角色名" required><button type="submit" class="bam-primary">保存</button><button type="button">取消</button></form>
       <div class="bam-mood-panel" data-name="${name}" hidden></div>

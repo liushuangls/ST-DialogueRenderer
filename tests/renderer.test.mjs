@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.8.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.8.1";
-import { DialogueController } from "../src/controller.js?v=2.8.1";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.8.1";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.9.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.9.0";
+import { DialogueController } from "../src/controller.js?v=2.9.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.9.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -29,7 +29,8 @@ const contextFor = chat => ({ chat, characterId: 0, chatId: 'one', extensionSett
 test('counting is by AI replies even with consecutive replies and tool/system/user messages', () => {
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
-  assert.deepEqual(readSettings(), { enabled: true, onlineEnabled: true, recentAiCount: 3 });
+  assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
+    momentsEnabled:false, sceneEnabled:false, socialEnabled:false, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
   assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
   assert.equal(readSettings({ onlineEnabled: false }).onlineEnabled, false);
   assert.throws(() => readSettings({ onlineEnabled:'true' }), /在线聊天/);
@@ -380,4 +381,57 @@ test('managed asynchronous decoration failures notify the ChatSurface owner', as
   await tick();
   assert.match(reported.message, /资源状态错误/); assert.equal(fault, reported); assert.equal(content.outerHTML, before);
   abort.abort(); cleanup(); controller.dispose(); f.dom.window.close();
+});
+
+test('mixed story cards attach interactions only to the preceding post and retain rich content and source', async () => {
+  const f = fixture();
+  const source = [
+    '@scene:周五|下午|公园|小雨','@moment:林雪|刚刚|买了 **咖啡** | B','','@like:甲、乙','@comment:甲|乙|等我',
+    '@post:林雪|@lin|昨天|**日出**','@quote:陈锋|chen|赶上了','@stats:1|2|3|4','@xreply:我|self|好',
+    '普通正文','@comment:甲|-|孤立评论','@say:甲|平静|出发。',
+  ].join('\n');
+  const content = addMessage(f.document,0,source);
+  const original = content.innerHTML;
+  const view = decorateMessage(content,f.assets,{sceneEnabled:true,momentsEnabled:true,socialEnabled:true,userName:'小许'});
+  await tick();
+  assert.equal(view.diagnostics.length,1);
+  assert.equal(content.querySelectorAll('.bd-scene-item').length,3);
+  assert.match(content.querySelector('.bd-moment .bd-comment').textContent,/甲 回复 乙/);
+  assert.ok(content.querySelector('.bd-moment .bd-likes'));
+  assert.equal(content.querySelector('.bd-moment .bd-feed-text strong').textContent,'咖啡');
+  assert.equal(content.querySelector('.bd-post .bd-handle').textContent,'@lin');
+  assert.equal(content.querySelector('.bd-post .bd-xreply strong').textContent,'小许');
+  assert.equal(content.querySelectorAll('.bd-post-stats span').length,4);
+  assert.equal(content.querySelectorAll('.bd-feed img').length,4);
+  assert.equal(content.querySelectorAll('.dc-msg').length,1);
+  assert.match(content.textContent,/@comment:甲/);
+  view.dispose();assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
+test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
+  const f=fixture();
+  const {MODULES}=await import('../src/modules.js?v=2.9.0');
+  const sample=MODULES.find(m=>m.id==='chat').sample;
+  f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
+  const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{userName:'林遥'});
+  await tick();
+  assert.equal(content.querySelectorAll('.bd-chat').length,1);
+  assert.equal(content.querySelectorAll('.bd-chat-notice').length,3);
+  assert.equal(content.querySelectorAll('.bd-envelope').length,2);
+  assert.equal(content.querySelector('.bd-chat-row[data-kind=reply]').dataset.own,'true');
+  assert.ok(content.querySelector('.bd-citation'));
+  assert.ok(content.querySelector('[data-kind=call]'));
+  assert.match(content.querySelector('.bd-sticker-glyph').src,/^data:image\/svg/);
+  assert.ok(content.querySelector('img[src="/cat.gif"]'));
+  assert.match(content.textContent,/\[表情\] 未找到/);
+  const voice=content.querySelector('details.bd-voice');
+  voice.querySelector('summary').click();
+  assert.ok(voice.open);
+  view.updateAssets(); await tick();
+  assert.ok(voice.open);
+  view.dispose();assert.equal(content.innerHTML,original);
+  f.dom.window.close();
 });

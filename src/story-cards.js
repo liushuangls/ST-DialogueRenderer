@@ -1,0 +1,154 @@
+import { STICKERS } from "./modules.js?v=2.9.0";
+import { STICKER_SCOPE } from "./context.js?v=2.9.0";
+
+const drawings = {
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  pin:'M12 22Q4 14 4 10a8 8 0 0 1 16 0q0 4-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  cloud:'M7 19a5 5 0 1 1 .1-10 6.5 6.5 0 0 1 12.5 2A4 4 0 0 1 19 19Z',
+  heart:'M12 21C-7 8 6-2 12 7c6-9 19 1 0 14Z',
+  comment:'M20 11a8 8 0 0 1-8 8H8l-5 3 1.5-6A8.5 8.5 0 1 1 20 11Z',
+  repost:'M2 9l4-4 4 4M6 5v10q0 3 3 3h4m9-3-4 4-4-4m4 4V9q0-3-3-3h-4',
+  views:'M4 19v-7m5 7V4m5 15V9m5 10V6',
+  call:'M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4q0 2-3 1A19 19 0 0 1 3 6Q3 3 4 3Z',
+  gift:'M3 7h18v5H3zM5 12v9h14v-9m-7-5v14M12 7C5 8 4 2 8 2q3 0 4 5c7 1 8-5 4-5q-3 0-4 5',
+  pay:'M3 8h17l-4-4M21 16H4l4 4',
+  voice:'M4 11v2m4-6v10m4-14v18m4-14v10m4-6v2',
+};
+
+function node(doc, tag, cls, content) {
+  const el = doc.createElement(tag);
+  el.className = cls;
+  if (content !== undefined) el.append(content);
+  return el;
+}
+
+function icon(doc, id) {
+  const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  svg.setAttribute('class','bd-symbol');
+  const path = doc.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',drawings[id]);
+  svg.append(path);
+  return svg;
+}
+
+export function sceneCard(doc, entry) {
+  const scene = node(doc,'div','bd-scene');
+  scene.setAttribute('aria-label','场景信息');
+  const when = [entry.date,entry.time].filter(s => s && s !== '-').join('  ');
+  for (const [id,text] of [['clock',when],['pin',entry.location],['cloud',entry.weather]]) {
+    if (!text || text === '-') continue;
+    const item = node(doc,'span','bd-scene-item');
+    item.append(icon(doc,id),node(doc,'span','',text));
+    scene.append(item);
+  }
+  return scene;
+}
+
+export function chatNotice(doc, entry, name) {
+  const value = entry.type === 'recall' ? name + ' 撤回了一条消息' : entry.text;
+  return node(doc,'div','bd-chat-notice bd-' + entry.type,value);
+}
+
+export function chatContent(doc, entry, content, row, assets, alive) {
+  const bubble = row.node.querySelector('.bd-chat-text');
+  const type = entry.type;
+  row.node.dataset.kind = type;
+  if (type === 'reply') {
+    bubble.append(content);
+    bubble.after(node(doc, 'div', 'bd-citation', entry.quote));
+  } else if (type === 'voice') {
+    const details = node(doc,'details','bd-voice');
+    const button = node(doc,'summary','');
+    button.setAttribute('aria-label',entry.seconds + ' 秒语音，展开或收起文字');
+    button.append(icon(doc,'voice'), entry.seconds + '″', node(doc,'span','bd-voice-hint','转文字'));
+    details.append(button,node(doc,'div','bd-transcript',content));
+    bubble.append(details);
+  } else if (type === 'pay' || type === 'gift') {
+    const transfer = type === 'pay';
+    const body = node(doc,'div','bd-envelope');
+    const copy = node(doc,'div','');
+    if (transfer) copy.append(node(doc,'strong','',/^\d/.test(entry.amount) ? '¥' + entry.amount : entry.amount));
+    copy.append(node(doc,'div','',content));
+    body.append(icon(doc,type),copy);
+    bubble.append(body,node(doc,'div','bd-envelope-label',transfer ? '转账' : '红包'));
+  } else if (type === 'call') {
+    bubble.append(icon(doc,'call'), content);
+  } else if (type === 'sticker') {
+    const label = entry.text;
+    const glyph = STICKERS.get(label);
+    if (glyph) {
+      const image = node(doc,'img','bd-sticker-glyph');
+      image.src = glyph; image.alt = '';
+      bubble.append(image,node(doc,'strong','',label));
+    } else {
+      bubble.textContent = '[表情] ' + label;
+      let revision = 0;
+      const update = () => {
+        const current = ++revision;
+        assets.db.getBlobUrl(STICKER_SCOPE, label).then(url => {
+          if (!alive() || current !== revision) return;
+          if (!url) { bubble.textContent = '[表情] ' + label; return; }
+          if (bubble.querySelector('img')?.getAttribute('src') === url) return;
+          const img = node(doc,'img','bd-sticker-image');
+          img.alt = label;
+          img.src = url;
+          bubble.replaceChildren(img);
+        }).catch(error => { if (alive() && current === revision) assets.onError(error); });
+      };
+      update();
+      return update;
+    }
+  } else bubble.append(content);
+}
+
+function postByline(doc, name, entry) {
+  const line = node(doc,'div','bd-byline');
+  line.append(node(doc,'strong','bd-author',name));
+  if (entry.handle) line.append(node(doc,'span','bd-handle','@' + entry.handle.replace(/^@/,'')));
+  if (entry.time && entry.handle && entry.time !== '-') line.append(node(doc,'span','bd-post-time','· ' + entry.time));
+  return line;
+}
+
+export function socialCard(doc, entry, name, content, avatar) {
+  const moment = entry.type === 'moment';
+  const article = node(doc,'article','bd-feed bd-' + entry.type);
+  article.setAttribute('aria-label',moment ? '朋友圈动态' : '社交动态');
+  const main = node(doc,'div','bd-feed-main');
+  main.append(postByline(doc,name,entry),node(doc,'div','bd-feed-text',content));
+  if (moment && entry.time !== '-') main.append(node(doc,'div','bd-post-time',entry.time));
+  main.append(node(doc,'div','bd-reactions'));
+  article.append(avatar,main);
+  return article;
+}
+
+export function socialDetail(doc, entry, name, content, avatar) {
+  if (entry.type === 'like') {
+    const likes = node(doc,'div','bd-likes');
+    likes.append(icon(doc,'heart'),content);
+    return likes;
+  }
+  if (entry.type === 'comment') {
+    const line = node(doc,'div','bd-comment');
+    line.append(node(doc,'strong','bd-author',name));
+    if (entry.target !== '-') line.append(' 回复 ',node(doc,'strong','bd-author',entry.target));
+    line.append('：',content);
+    return line;
+  }
+  if (entry.type === 'stats') {
+    const stats = node(doc,'div','bd-post-stats');
+    for (const [id,value,label] of [['comment',entry.replies,'回复'],['repost',entry.reposts,'转发'],['heart',entry.likes,'点赞'],['views',entry.views,'浏览']]) {
+      const count = node(doc,'span','');
+      count.setAttribute('aria-label',label + ' ' + value);
+      count.append(icon(doc,id),value);
+      stats.append(count);
+    }
+    return stats;
+  }
+  const item = node(doc,'div','bd-' + entry.type);
+  const copy = node(doc,'div','bd-feed-main');
+  copy.append(postByline(doc,name,entry),node(doc,'div','bd-feed-text',content));
+  item.append(avatar, copy);
+  return item;
+}

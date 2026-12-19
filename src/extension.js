@@ -1,13 +1,12 @@
-import { AvatarDB } from "./storage.js?v=2.8.1";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.8.1";
-import { configureContext } from "./context.js?v=2.8.1";
-import { buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "./protocol.js?v=2.8.1";
-import { RenderAssets } from "./assets.js?v=2.8.1";
-import { DialogueController } from "./controller.js?v=2.8.1";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.8.1";
+import { AvatarDB } from "./storage.js?v=2.9.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.9.0";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.9.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.9.0";
+import { RenderAssets } from "./assets.js?v=2.9.0";
+import { DialogueController } from "./controller.js?v=2.9.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.9.0";
 
-const PROMPT_ID = 'dialogue-renderer/protocol';
-const ONLINE_PROMPT_ID = 'dialogue-renderer/online-chat';
+import { MODULES, PROMPT_IDS, STICKERS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.9.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -37,12 +36,13 @@ export function createExtension({ getContext, document = globalThis.document,
   const assets = new RenderAssets(db, { onError: report });
   const ready = db.init().then(() => assets.refresh());
   const controller = new DialogueController({ getContext, assets, document, ready, onError: report, chatSurface,
+    onAvatar: name => openManager({speaker:name}).catch(report),
     onDiagnostics: value => { diagnostics = value; renderStatus(); } });
 
   function renderStatus() {
     if (!controls) return;
-    const modes = [settings.enabled && '对话', settings.onlineEnabled && '在线聊天'].filter(Boolean);
-    controls.status.textContent = modes.length ? `${modes.join('、')}已启用 · 最近 ${settings.recentAiCount} 条 AI 回复` : '已关闭 · 显示原始消息';
+    const modes = MODULES.filter(module => moduleEnabled(settings,module)).map(module => module.name);
+    controls.status.textContent = modes.length ? `${modes.join('、')}已启用 · 最近 ${settings.recentAiCount} 条 AI 回复` : settings.masterEnabled ? '未启用渲染模块' : '已关闭 · 显示原始消息';
     controls.diagnostics.textContent = diagnostics.slice(0, 5)
       .map(issue => `消息 #${issue.mesid}，第 ${issue.marker} 个标记：${issue.reason}`).join('\n');
     if (diagnostics.length > 5) controls.diagnostics.textContent += `\n另有 ${diagnostics.length - 5} 处格式问题。`;
@@ -52,11 +52,24 @@ export function createExtension({ getContext, document = globalThis.document,
     const revision = ++promptRevision;
     await ready;
     if (disposed) return;
-    const text = settings.enabled ? await buildInjectionPrompt(db) : '';
+    const joint = settings.masterEnabled && combinedPrompt(settings);
+    const shared = joint ? await buildInjectionPrompt(db) : '';
+    const stickers = settings.masterEnabled && settings.onlineEnabled && !settings.modulePrompts.chat
+      ? (await db.list(STICKER_SCOPE)).map(item => item.displayName) : [];
     if (disposed || revision !== promptRevision) return;
-    // IN_CHAT, depth 0, no world-info scan, SYSTEM role.
-    getContext().setExtensionPrompt(PROMPT_ID, text, 1, 0, false, 0);
-    getContext().setExtensionPrompt(ONLINE_PROMPT_ID, settings.onlineEnabled ? ONLINE_CHAT_PROMPT : '', 1, 0, false, 0);
+    // Use the original joint template verbatim until the user splits the two modules.
+    for (const module of MODULES) {
+      let text = '';
+      if (moduleEnabled(settings,module)) {
+        text = settings.modulePrompts[module.id] ?? module.prompt;
+        if (joint && module.id === 'say') text = shared;
+        if (joint && module.id === 'think') text = '';
+        if (module.id === 'chat' && !settings.modulePrompts.chat) {
+          text += '\n可用表情名：' + [...STICKERS.keys(),...stickers.filter(s=>/^[\p{L}\p{N}_-]{1,20}$/u.test(s)).slice(0,40)].join('、');
+        }
+      }
+      getContext().setExtensionPrompt(PROMPT_IDS[module.id], text, 1, 0, false, 0);
+    }
     renderStatus();
   }
 
@@ -87,13 +100,14 @@ export function createExtension({ getContext, document = globalThis.document,
     await assets.syncFonts(document);
   }
 
-  async function openManager() {
+  async function openManager(options) {
     await ready;
     if (disposed) throw new Error('对话渲染扩展已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.8.1").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.9.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('对话渲染扩展已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
+          getSettings: () => settings, updateSettings:setSettings, getReadingSettings: () => assets.settings,
           resolvePreviewAvatar: (name, mood) => assets.resolve(name, mood),
           onPreview: previewStyles, onClose: () => previewStyles(null), onRefresh: refresh,
           onStylesSaved: saveStyles,
@@ -102,12 +116,13 @@ export function createExtension({ getContext, document = globalThis.document,
       }).catch(error => { panelPromise = null; throw error; });
     }
     const manager = await panelPromise;
-    await manager.open();
+    await manager.open(options);
     return manager;
   }
 
   async function setSettings(next) {
     const normalized = readSettings({ ...settings, ...next });
+    if ('enabled' in next && !('thoughtEnabled' in next)) normalized.thoughtEnabled = normalized.enabled;
     const wasEnabled = renderingEnabled(settings);
     Object.assign(settings, normalized);
     getContext().extensionSettings[SETTINGS_KEY] = { ...settings };
@@ -115,12 +130,12 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) return;
     controller.setSettings(settings);
+    if ('portraitRules' in next) { assets.cache.clear(); controller.refresh(); }
     if (!renderingEnabled(settings)) { assets.cache.clear(); db.revokeAllUrls(); }
     await syncPrompt();
     if (renderingEnabled(settings) && !wasEnabled) await assets.syncFonts(document);
     if (controls) {
-      controls.enabled.checked = settings.enabled;
-      controls.online.checked = settings.onlineEnabled;
+      controls.enabled.checked = settings.masterEnabled;
       controls.count.value = String(settings.recentAiCount);
     }
   }
@@ -138,48 +153,34 @@ export function createExtension({ getContext, document = globalThis.document,
       <div class="inline-drawer-content">
         <div class="bd-switch-card">
           <div class="bd-switch-copy">
-            <span class="bd-switch-title" id="bd-enabled-title">启用对话渲染</span>
-            <p class="bd-switch-description" id="bd-enabled-description">以轻气泡显示台词和心声，语气词用于匹配头像。</p>
+            <span class="bd-switch-title" id="bd-enabled-title">启用渲染</span>
+            <p class="bd-switch-description" id="bd-enabled-description">统一控制已选模块及其提示词。</p>
           </div>
           <span class="bd-toggle">
             <input id="bd-enabled" class="bd-enabled bd-toggle-input" type="checkbox" role="switch"
               aria-labelledby="bd-enabled-title" aria-describedby="bd-enabled-description">
-            <label class="bd-toggle-label" for="bd-enabled" aria-label="启用对话渲染"></label>
-          </span>
-        </div>
-        <div class="bd-switch-card">
-          <div class="bd-switch-copy">
-            <span class="bd-switch-title" id="bd-online-title">启用在线聊天</span>
-            <p class="bd-switch-description" id="bd-online-description">私聊和群聊显示为聊天记录，自己在右侧，其他人在左侧。</p>
-          </div>
-          <span class="bd-toggle">
-            <input id="bd-online" class="bd-online bd-toggle-input" type="checkbox" role="switch"
-              aria-labelledby="bd-online-title" aria-describedby="bd-online-description">
-            <label class="bd-toggle-label" for="bd-online" aria-label="启用在线聊天"></label>
+            <label class="bd-toggle-label" for="bd-enabled" aria-label="启用渲染"></label>
           </span>
         </div>
         <label class="bd-count-label">最近 AI 回复数量 <input class="bd-count text_pole" type="number" min="1" max="100" step="1"></label>
         <small>按实际 AI 回复计数，较早消息保留酒馆原始显示。</small>
-        <button class="bd-manager menu_button" type="button">头像、情绪与正文美化</button>
+        <button class="bd-manager menu_button" type="button">渲染设置</button>
         <div class="bd-status" role="status"></div>
         <div class="bd-diagnostics" role="status"></div><div class="bd-error" role="alert"></div>
-        <small>台词用 @say，心声用 @think。在线聊天单独注入 @chat:会话名|发送者|消息正文。</small>
       </div>`;
     container.append(section);
-    controls = { section, enabled: section.querySelector('.bd-enabled'), online: section.querySelector('.bd-online'), count: section.querySelector('.bd-count'),
+    controls = { section, enabled: section.querySelector('.bd-enabled'), count: section.querySelector('.bd-count'),
       status: section.querySelector('.bd-status'), diagnostics: section.querySelector('.bd-diagnostics'), error: section.querySelector('.bd-error') };
-    controls.enabled.checked = settings.enabled;
-    controls.online.checked = settings.onlineEnabled;
+    controls.enabled.checked = settings.masterEnabled;
     controls.count.value = String(settings.recentAiCount);
-    controls.enabled.addEventListener('change', () => setSettings({ enabled: controls.enabled.checked }).catch(report));
-    controls.online.addEventListener('change', () => setSettings({ onlineEnabled: controls.online.checked }).catch(report));
+    controls.enabled.addEventListener('change', () => setSettings({ masterEnabled: controls.enabled.checked }).catch(report));
     controls.count.addEventListener('change', () => setSettings({ recentAiCount: Number(controls.count.value) }).catch(error => {
       controls.count.value = String(settings.recentAiCount); report(error);
     }));
     section.querySelector('.bd-manager').addEventListener('click', async event => {
       const button = event.currentTarget;
       button.disabled = true;
-      try { await openManager(); } catch (error) { report(error); } finally { button.disabled = false; }
+      try { await openManager({tab:"modules"}); } catch (error) { report(error); } finally { button.disabled = false; }
     });
     renderStatus();
   }
@@ -234,8 +235,7 @@ export function createExtension({ getContext, document = globalThis.document,
     disposed = true;
     promptRevision++;
     controller.dispose();
-    getContext().setExtensionPrompt(PROMPT_ID, '', 1, 0, false, 0);
-    getContext().setExtensionPrompt(ONLINE_PROMPT_ID, '', 1, 0, false, 0);
+    for (const id of Object.values(PROMPT_IDS)) getContext().setExtensionPrompt(id, '', 1, 0, false, 0);
     for (const off of listeners) off();
     panel?.destroy();
     avatarSync?.destroy(); styleSync?.destroy(); assets.destroy();

@@ -1,6 +1,10 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.8.1";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.8.1";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.8.1";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.9.0";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.9.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.9.0";
+
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.9.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.9.0";
+import { chatContent, chatNotice, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.9.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -79,7 +83,7 @@ function candidates(root) {
   const result = [];
   function visit(node) {
     if (node.nodeType === 3) {
-      if (/@(?:say|think|chat)/.test(node.textContent)) result.push(node);
+      if (node.textContent.includes('@')) result.push(node);
       return;
     }
     if (node.nodeType !== 1 || node.matches(PROTECTED)) return;
@@ -122,14 +126,13 @@ export function createDialogueRow(doc, name, type, content) {
   return { node: msg, avatar, placeholder };
 }
 
-function createChatRow(doc, name, own, content) {
+function createChatRow(doc, name, own) {
   const node = element(doc, 'div', 'bd-chat-row');
   node.dataset.name = name.toLowerCase();
   node.dataset.own = String(own);
   const { avatar, placeholder } = createAvatar(doc, name);
   const column = element(doc, 'div', 'bd-chat-column');
   const text = element(doc, 'div', 'bd-chat-text');
-  text.append(content);
   column.append(element(doc, 'span', 'bd-chat-name', name), text);
   node.append(avatar, column);
   return { node, avatar, placeholder };
@@ -152,29 +155,56 @@ export function setDialogueAvatar({ avatar, placeholder }, url) {
   } else if (image.getAttribute('src') !== url) image.src = url;
 }
 
-function bubble(doc, parsed, line, assets, isAlive, userName) {
-  const range = rangeFor(doc, line, parsed.start, parsed.end);
-  const content = range ? cloneInline(range) : parsed.text;
-  const online = parsed.type === 'chat';
-  const selfAlias = online && /^(我|\{\{user\}\})$/i.test(parsed.name);
-  const name = selfAlias ? (userName || '我') : parsed.name;
-  const own = selfAlias || name.toLowerCase() === userName.toLowerCase();
-  const row = online ? createChatRow(doc, name, own, content) : createDialogueRow(doc, name, parsed.type, content);
-  const msg = row.node;
+function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
+  const range = entry.text && rangeFor(doc, line, entry.start, entry.end);
+  const content = range ? cloneInline(range) : entry.text;
+  const name = entry.name && speakerName(entry.name, options.userName);
+  const type = entry.type;
+  if (type === 'scene') return sceneCard(doc, entry);
+  if (['time','notice','recall'].includes(type)) return chatNotice(doc, entry, name);
+  if (['comment','like','stats'].includes(type)) return socialDetail(doc, entry, name, content);
+  let row;
+  if (entry.room) {
+    const own = nameKey(name) === nameKey(options.userName) || name === '我';
+    row = createChatRow(doc, name, own);
+    const update = chatContent(doc, entry, content, row, assets, isAlive);
+    if (update) updates.push(update);
+  } else if (entry.mood) {
+    row = createDialogueRow(doc, name, type, content);
+  } else {
+    row = createAvatar(doc, name);
+    row.node = (PARENT[type] ? socialDetail : socialCard)(doc, entry, name, content, row.avatar);
+  }
+  if (options.onAvatar) {
+    const avatar = row.avatar;
+    avatar.removeAttribute('aria-hidden');
+    avatar.setAttribute('role','button');
+    avatar.setAttribute('aria-label','设置' + name + '的头像');
+    avatar.tabIndex = 0;
+    const open = event => {
+      if (!isAlive()) return;
+      event.preventDefault(); event.stopPropagation();
+      options.onAvatar(name);
+    };
+    avatar.addEventListener('click',open);
+    avatar.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') open(event);
+    });
+  }
   let assetRevision = 0;
   function updateAssets() {
     const revision = ++assetRevision;
-    if (!online) {
-      const groupId = assets.getMood(parsed.mood)?.id || '';
-      if (msg.dataset.moodGroup !== groupId) msg.dataset.moodGroup = groupId;
+    if (entry.mood) {
+      const groupId = assets.getMood(entry.mood)?.id || '';
+      if (row.node.dataset.moodGroup !== groupId) row.node.dataset.moodGroup = groupId;
     }
-    assets.resolve(name, parsed.mood ?? '').then(resolved => {
-      if (!isAlive() || revision !== assetRevision) return;
-      setDialogueAvatar(row, resolved.avatar);
+    assets.resolve(name, entry.mood ?? '').then(resolved => {
+      if (isAlive() && revision === assetRevision) setDialogueAvatar(row, resolved.avatar);
     }).catch(error => { if (isAlive() && revision === assetRevision) assets.onError(error); });
   }
+  updates.push(updateAssets);
   updateAssets();
-  return { node: msg, updateAssets };
+  return row.node;
 }
 
 export function applyStyles(root, settings) {
@@ -217,9 +247,11 @@ export function applyStyles(root, settings) {
 }
 
 /** Decorate host-formatted DOM; no raw-message regex pass and no code-block iframe. */
-export function decorateMessage(root, assets, {
-  signal, streaming = false, enabled = DEFAULT_SETTINGS.enabled, onlineEnabled = DEFAULT_SETTINGS.onlineEnabled, userName = '',
-} = {}) {
+export function decorateMessage(root, assets, options = {}) {
+  const { signal, streaming = false, userName = '', onAvatar } = options;
+  const settings = { ...DEFAULT_SETTINGS, ...options };
+  settings.thoughtEnabled = options.thoughtEnabled ?? settings.enabled;
+  const enabled = moduleEnabled(settings, moduleFor('say')) || moduleEnabled(settings, moduleFor('think'));
   if (signal?.aborted) return { dispose() {}, updateStyles() {}, updateAssets() {}, diagnostics: [], count: 0 };
   if (root.classList.contains('bd-content') || root.hasAttribute('data-bd-view')) throw new Error('该消息已经由对话渲染系统接管');
   const doc = root.ownerDocument;
@@ -236,20 +268,36 @@ export function decorateMessage(root, assets, {
     const span = line.spans.findLast(item => end > item.start);
     return span?.node === lastTextNode && span.from + end - span.start === lastTextNode.data.trimEnd().length;
   };
+  let previous = null;
+  let parentType = null;
   const blocks = candidates(root).map(original => {
+    let before = original.previousSibling;
+    while (before?.nodeType === 3 && !before.data.trim()) before = before.previousSibling;
+    const adjacent = !!previous && before === previous;
+    if (!adjacent) parentType = null;
+    previous = original;
     const lines = linesOf(original);
     const parsed = lines.map(line => {
-      if (!isDialogueCandidate(line.text, { enabled, onlineEnabled })) return { kind: 'text' };
+      if (!isDialogueCandidate(line.text, settings)) {
+        if (line.text.trim()) parentType = null;
+        return { kind: 'text' };
+      }
       const start = line.text.indexOf('@');
       const span = line.spans.find(item => item.start <= start && start < item.end);
-      if (span?.node.parentElement?.closest('code,pre')) return { kind: 'text' };
+      if (span?.node.parentElement?.closest('code,pre')) { parentType = null; return {kind:'text'}; }
       markerIndex++;
-      const result = parseDialogueLine(line.text, { incomplete: streaming && isTail(line) });
+      const incomplete = streaming && isTail(line);
+      let result = parseDialogueLine(line.text, { incomplete });
+      if (result.kind === 'dialogue' && PARENT[result.type]) {
+        if (PARENT[result.type] !== parentType) result = {kind:incomplete ? 'incomplete' : 'invalid', reason:'互动行需要紧跟所属动态'};
+      } else parentType = result.type;
+      if (result.kind !== 'dialogue') parentType = null;
       if (result.kind === 'invalid') diagnostics.push({ marker: markerIndex, reason: result.reason });
       if (result.kind === 'dialogue') count++;
       return result;
     });
-    return { original, lines, parsed };
+    if (!parsed.some(item => item.kind === 'dialogue')) parentType = null;
+    return { original, lines, parsed, adjacent };
   });
   if (!count) return { dispose() {}, updateStyles() {}, updateAssets() {}, diagnostics, count };
   const viewId = 'bd-' + (++nextViewId);
@@ -269,14 +317,10 @@ export function decorateMessage(root, assets, {
     ownedProperties = Array.from(root.style).filter(key => key.startsWith('--bd-'));
 
     let thread = null;
-    let previousSegment = null;
-    for (const { original, lines, parsed } of blocks) {
-      if (!parsed.some(line => line.kind === 'dialogue')) continue;
-      // Markdown can split one conversation into adjacent paragraphs. Keep each
-      // source block's own restoration marker even when its rows share a frame.
-      let before = original.previousSibling;
-      while (before?.nodeType === 3 && !before.data.trim()) before = before.previousSibling;
-      if (before !== previousSegment) thread = null;
+    for (const { original, lines, parsed, adjacent } of blocks) {
+      if (!parsed.some(line => line.kind === 'dialogue')) { thread = null; continue; }
+      // Adjacent Markdown paragraphs can share a thread but keep their own restore markers.
+      if (!adjacent) thread = null;
       const segment = element(doc, 'div', 'bd-segment');
       if (!enabled) segment.classList.add('bd-chat-only');
       const token = viewId + ':' + patches.length;
@@ -286,8 +330,8 @@ export function decorateMessage(root, assets, {
         const entry = parsed[index];
         if (entry.kind === 'dialogue') {
           narration = null;
-          const rendered = bubble(doc, entry, line, assets, () => alive, userName);
-          if (entry.type === 'chat') {
+          const rendered = renderEntry(doc, entry, line, assets, () => alive, {userName,onAvatar}, assetUpdates);
+          if (entry.room) {
             if (thread?.dataset.room !== entry.room) {
               thread = element(doc, 'section', 'bd-chat');
               thread.dataset.room = entry.room;
@@ -295,12 +339,13 @@ export function decorateMessage(root, assets, {
               thread.append(element(doc, 'div', 'bd-chat-title', entry.room));
               segment.append(thread);
             }
-            thread.append(rendered.node);
+            thread.append(rendered);
+          } else if (PARENT[entry.type]) {
+            thread.append(rendered);
           } else {
-            thread = null;
-            segment.append(rendered.node);
+            thread = rendered.querySelector('.bd-reactions');
+            segment.append(rendered);
           }
-          assetUpdates.push(rendered.updateAssets);
         } else if (line.text.trim()) {
           thread = null;
           if (!narration) { narration = element(doc, 'div', enabled ? 'dc-narration-block' : ''); segment.append(narration); }
@@ -311,7 +356,6 @@ export function decorateMessage(root, assets, {
         }
       });
       original.replaceWith(segment);
-      previousSegment = segment;
       patches.push({ original, segment, token });
     }
     // Decorate only plain narrative blocks. Dedicated HTML/code runtimes keep ownership.
