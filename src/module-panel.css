@@ -37,15 +37,7 @@
 #bam-panel .bam-stickers { display:grid; grid-template-columns:repeat(auto-fill,minmax(62px,1fr)); gap:6px; margin:0 0 12px }
 #bam-panel .bam-stickers > div { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:7px 0; background:var(--bg); border-radius:9px; overflow-wrap:anywhere; text-align:center }
 #bam-panel .bam-stickers img { width:50px; height:50px; object-fit:contain }
-#bam-panel .bam-uploads:empty { display:none }
-#bam-panel #bam-stickers .bam-list-head { margin:16px 0 5px; padding-top:14px; border-top:1px solid var(--line) }
-#bam-panel .bam-qq-faces { grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px 2px; margin-top:10px }
-#bam-panel .bam-qq-faces > div { padding:4px 0; background:none }
-#bam-panel .bam-qq-faces img { width:min(36px,90%); height:auto }
-#bam-panel .bam-qq-faces small { font-size:12px; line-height:1.4 }
-@media(max-width:374px) {
-  #bam-panel .bam-qq-faces { grid-template-columns:repeat(4,minmax(0,1fr)) }
-}
+#bam-panel .bam-stickers:empty { display:none }
 #bam-panel .bam-stickers button { background:none; border:0; min-height:32px; padding:0 8px; font-size:12px }
 #bam-panel .bam-add-sticker { width:100%; margin-bottom:8px; color:var(--accent) }
 #bam-panel #bam-role-editor { background:var(--tint); padding:10px 13px 13px; border-radius:12px; margin-bottom:12px; overflow-wrap:anywhere }

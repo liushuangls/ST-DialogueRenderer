@@ -1,5 +1,4 @@
-import { faceImage, inlineFaces, qqFace } from "./qq-faces.js?v=2.10.0";
-import { STICKER_SCOPE } from "./context.js?v=2.10.0";
+import { STICKER_SCOPE } from "./context.js?v=2.11.0";
 
 const drawings = {
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
@@ -51,22 +50,20 @@ export function chatNotice(doc, entry, name) {
   return node(doc,'div','bd-chat-notice bd-' + entry.type,value);
 }
 
+// Match a complete emoji sequence, including flags and joined characters.
+// Older WebViews lack Unicode string properties and cannot parse a /v literal.
+const singleEmoji = 'unicodeSets' in RegExp.prototype
+  ? new RegExp('^\\p{RGI_Emoji}$', 'v')
+  : /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)$/u;
+
 export function chatContent(doc, entry, content, row, assets, alive) {
   const bubble = row.node.querySelector('.bd-chat-text');
   const type = entry.type;
   row.node.dataset.kind = type;
   if (type === 'chat' || type === 'reply') {
     bubble.append(content);
-    inlineFaces(bubble);
-    if (bubble.childNodes.length === 1 && bubble.firstElementChild?.matches('img.bd-qq-inline')) {
-      row.node.dataset.kind = 'sticker';
-      bubble.firstElementChild.className = 'bd-qq-large';
-    }
-    if (type === 'reply') {
-      const quote = node(doc,'div','bd-citation',entry.quote);
-      inlineFaces(quote);
-      bubble.after(quote);
-    }
+    if (!bubble.childElementCount && singleEmoji.test(entry.text)) bubble.classList.add('bd-emoji');
+    if (type === 'reply') bubble.after(node(doc,'div','bd-citation',entry.quote));
   } else if (type === 'voice') {
     const details = node(doc,'details','bd-voice');
     const button = node(doc,'summary','');
@@ -86,12 +83,8 @@ export function chatContent(doc, entry, content, row, assets, alive) {
     bubble.append(icon(doc,'call'), content);
   } else if (type === 'sticker') {
     const label = entry.text;
-    const explicit = label.startsWith('[') && label.endsWith(']');
-    const face = qqFace(explicit ? label.slice(1,-1) : label);
-    const fallback = () => face ? faceImage(doc,face,'large') : '[表情] ' + label;
-    bubble.append(fallback());
-    // A bare name may already belong to an upload from an older version.
-    if (explicit) return;
+    const fallback = '[表情] ' + label;
+    bubble.append(fallback);
     let revision = 0;
     const update = () => {
       const current = ++revision;
@@ -99,7 +92,7 @@ export function chatContent(doc, entry, content, row, assets, alive) {
         if (!alive() || current !== revision) return;
         const previous = bubble.querySelector('.bd-sticker-image');
         if (!url) {
-          if (previous) bubble.replaceChildren(fallback());
+          if (previous) bubble.replaceChildren(fallback);
           return;
         }
         if (previous?.getAttribute('src') === url) return;

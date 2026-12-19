@@ -30,16 +30,16 @@
 .bd-content .bd-envelope .bd-symbol { width:27px; height:27px; stroke-width:1.55; color:#fff5dc }
 .bd-content .bd-envelope strong { display:block; font:600 19px/1.5 system-ui,sans-serif }
 .bd-content .bd-envelope-label { font:400 11px/1.5 system-ui,sans-serif; padding:5px 12px; border-top:1px solid #fff5 }
-.bd-content .bd-chat-row[data-kind=sticker] .bd-chat-text { background:none; padding:2px; text-align:center; color:var(--chat-ink) }
-.bd-content .bd-chat-row[data-kind=sticker] .bd-chat-text::before { display:none }
+.bd-content .bd-chat-row[data-kind=sticker] .bd-chat-text,
+.bd-content .bd-chat-row .bd-chat-text.bd-emoji {
+  background:none; padding:2px; text-align:center; color:var(--chat-ink);
+}
+.bd-content .bd-chat-row[data-kind=sticker] .bd-chat-text::before,
+.bd-content .bd-chat-row .bd-chat-text.bd-emoji::before { display:none }
+.bd-content .bd-chat-row .bd-chat-text.bd-emoji {
+  font:400 clamp(44px,3.6em,64px)/1.2 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+}
 .bd-content .bd-sticker-image { display:block; width:100px; max-height:132px; object-fit:contain }
-.bd-content .bd-chat img.bd-qq-inline, .bd-content .bd-chat img.bd-qq-large {
-  object-fit:contain; border:0; border-radius:0; padding:0; box-shadow:none; background:none;
-}
-.bd-content .bd-chat img.bd-qq-inline {
-  display:inline-block; width:1.4em; height:1.4em; margin:0 .06em; vertical-align:-.32em;
-}
-.bd-content .bd-chat img.bd-qq-large { display:block; width:76px; height:auto; margin:0 auto }
 
 .bd-content .bd-scene {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px 18px;

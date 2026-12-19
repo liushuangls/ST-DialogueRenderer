@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.10.0";
-import { AvatarDB } from "../src/storage.js?v=2.10.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.10.0";
+import { createExtension } from "../src/extension.js?v=2.11.0";
+import { AvatarDB } from "../src/storage.js?v=2.11.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.11.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -377,7 +377,7 @@ try {
   manager.close(); await app.refresh(); await tick();
   check(story.querySelector('[data-name="茶馆老板娘"] .dc-msg-avatar img')?.src.includes('/anime01.webp'), 'manual built-in assignment did not override automatic selection');
   passes.push('PASS 八批共 80 张透明头像；分组新建、改名、排序、移动头像、定向上传、选用、头像改名及删除生效');
-  const online = addMessage('手机响了。\n\n@chat:摄影社|小林|到了吗？[微笑]\n\n@chat:摄影社|我|在门口了。\n@chat:摄影社|小雪|**等我** ' + 'A'.repeat(120));
+  const online = addMessage('手机响了。\n\n@chat:摄影社|小林|到了吗？😊\n\n@chat:摄影社|我|在门口了。\n@chat:摄影社|小雪|**等我** ' + 'A'.repeat(120));
   const original = online.innerHTML;
   await app.openManager({tab:'modules'});
   const onlineSwitch = document.getElementById('bd-online');
@@ -397,7 +397,7 @@ try {
     const textBounds = textRange.getBoundingClientRect();
     check(textBounds.left >= box.left && textBounds.right <= box.right && fits(row), 'long chat text must wrap');
   }
-  check(incoming.querySelector('.bd-qq-inline')?.alt === '[微笑]', 'missing inline QQ face');
+  check(incoming.querySelector('.bd-chat-text').textContent === '到了吗？😊', 'missing inline emoji');
   check(other.querySelector('strong').textContent === '等我', 'chat message rich text');
   await app.setSettings({enabled:false});
   check(online.querySelector('.bd-chat') && !online.querySelector('.bd-narration'), 'online chat can render on its own');
@@ -421,14 +421,14 @@ try {
   check(modules.querySelector('.bd-voice').open, 'transcript did not expand');
   const stickers = document.getElementById('bam-stickers');
   stickers.open = true;
-  await until(() => stickers.querySelectorAll('.bam-qq-faces img').length === 48);
-  check(fits(stickers.querySelector('.bam-qq-faces')), 'QQ gallery overflow');
+  check(!stickers.querySelector('img'), 'built-in sticker gallery should be empty');
   const chatPreview = modules.querySelector('[data-module=chat] .bam-module-preview');
-  const inline = chatPreview.querySelector('.bd-qq-inline');
-  const large = chatPreview.querySelector('.bd-qq-large');
-  await Promise.all([inline.decode(),large.decode()]);
-  check(inline.width < 32 && inline.width > 12 && large.width === 76, 'QQ face sizes');
-  await Promise.all([...stickers.querySelectorAll('img')].map(img=>img.decode()));
+  const inline = chatPreview.querySelector('.bd-chat-text');
+  const large = chatPreview.querySelector('.bd-emoji');
+  check(inline.textContent.endsWith('😋') && large.textContent === '🤭', 'native emoji preview');
+  check(parseFloat(getComputedStyle(large).fontSize) > 2 * parseFloat(getComputedStyle(inline).fontSize)
+    && getComputedStyle(large).backgroundColor === 'rgba(0, 0, 0, 0)'
+    && getComputedStyle(large,'::before').display === 'none', 'standalone emoji layout');
   const uploadSticker = stickers.querySelector('input[type=file]');
   const selectedSticker = new DataTransfer();
   selectedSticker.items.add(new File([originalPortrait], '春天.webp', {type:'image/webp'}));
@@ -437,8 +437,8 @@ try {
   await until(()=>stickers.querySelector('img[alt="春天"]'));
   document.getElementById('bd-online').click();
   await until(()=>prompts.get('dialogue-renderer/online-chat')?.includes('春天'));
-  check(prompts.get('dialogue-renderer/online-chat').includes('捂脸') &&
-    !prompts.get('dialogue-renderer/online-chat').includes('暗中观察'), 'QQ prompt shortlist');
+  const uploadedPrompt = prompts.get('dialogue-renderer/online-chat');
+  check(uploadedPrompt.includes('原生 Emoji') && uploadedPrompt.includes('@sticker:') && !uploadedPrompt.includes('QQ'), 'native emoji and custom uploads');
   manager.close();
   const sampleChat = addMessage('@sticker:小雪|小雪|春天\n@chat:小雪|我|收到');
   await until(()=>sampleChat.querySelector('.bd-sticker-image'));
@@ -456,7 +456,7 @@ try {
     await until(()=>document.querySelector('.bam-avatar-item[data-name="小雪"]'));
   } finally { window.confirm = confirmBatch; }
   manager.close();
-  passes.push('PASS 模块预览、语音文字、48 个 QQ 黄豆、大小表情、上传表情、点击正文头像和聊天人物批量分配');
+  passes.push('PASS 模块预览、语音文字、行内和单发原生 Emoji、上传表情、点击正文头像和聊天人物批量分配');
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
   output.textContent = passes.join('\n') + '\nFAIL ' + (error.stack || error.message);

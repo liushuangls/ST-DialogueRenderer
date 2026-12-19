@@ -1,13 +1,12 @@
-import { AvatarDB } from "./storage.js?v=2.10.0";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.10.0";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.10.0";
-import { buildInjectionPrompt } from "./protocol.js?v=2.10.0";
-import { RenderAssets } from "./assets.js?v=2.10.0";
-import { DialogueController } from "./controller.js?v=2.10.0";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.10.0";
+import { AvatarDB } from "./storage.js?v=2.11.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.11.0";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.11.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.11.0";
+import { RenderAssets } from "./assets.js?v=2.11.0";
+import { DialogueController } from "./controller.js?v=2.11.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.11.0";
 
-import { QQ_FACES } from "./qq-faces.js?v=2.10.0";
-import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.10.0";
+import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.11.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -65,10 +64,9 @@ export function createExtension({ getContext, document = globalThis.document,
         text = settings.modulePrompts[module.id] ?? module.prompt;
         if (joint && module.id === 'say') text = shared;
         if (joint && module.id === 'think') text = '';
-        if (module.id === 'chat' && !settings.modulePrompts.chat) {
-          text += '\n常用 QQ 表情：' + QQ_FACES.slice(0,18).map(face => face.name).join('、');
+        if (module.id === 'chat' && stickers.length) {
           const uploads = stickers.filter(s=>/^[\p{L}\p{N}_-]{1,20}$/u.test(s)).slice(0,40);
-          if (uploads.length) text += '\n自定义大图：' + uploads.join('、');
+          if (uploads.length) text += '\n发送上传的自定义表情包用 @sticker:会话|发送者|表情名，仅限：' + uploads.join('、');
         }
       }
       getContext().setExtensionPrompt(PROMPT_IDS[module.id], text, 1, 0, false, 0);
@@ -107,7 +105,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('对话渲染扩展已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.10.0").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.11.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('对话渲染扩展已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           getSettings: () => settings, updateSettings:setSettings, getReadingSettings: () => assets.settings,

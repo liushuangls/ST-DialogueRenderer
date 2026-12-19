@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.10.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.10.0";
-import { createExtension } from "../src/extension.js?v=2.10.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.10.0";
+import { AvatarDB } from "../src/storage.js?v=2.11.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.11.0";
+import { createExtension } from "../src/extension.js?v=2.11.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.11.0";
 
-import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.10.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.10.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.11.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.11.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -85,6 +85,26 @@ test('online chat has an independent persisted switch, injection and rendering l
     await f.close();
     assert.equal(f.prompts.get(online).text, '');
   }
+});
+
+test('default online chat teaches native emoji and advertises only available custom stickers', async () => {
+  const f = await fixture();
+  const prompt = () => f.prompts.get('dialogue-renderer/online-chat').text;
+  try {
+    assert.match(prompt(), /原生 Emoji/);
+    assert.doesNotMatch(prompt(), /QQ|@sticker:|\[微笑\]/);
+    await f.db.add(STICKER_SCOPE,'晚安',new Blob(['gif'],{type:'image/gif'}));
+    await f.app.refresh();
+    assert.match(prompt(), /@sticker:.*晚安/);
+    assert.match(prompt(), /原生 Emoji/);
+    const custom = '自定义在线聊天';
+    await f.app.setSettings({modulePrompts:{chat:custom}});
+    assert.equal(prompt(),custom);
+    await f.db.delete(STICKER_SCOPE,'晚安');
+    await f.app.setSettings({modulePrompts:{}});
+    assert.match(prompt(), /原生 Emoji/);
+    assert.doesNotMatch(prompt(), /@sticker:|晚安/);
+  } finally { await f.close(); }
 });
 
 test('the avatar pool is keyed by card and speaker; explicit and mood images take priority', async () => {
@@ -521,7 +541,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.10.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.11.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

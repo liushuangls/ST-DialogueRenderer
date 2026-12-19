@@ -1,4 +1,4 @@
-import { MODULES, moduleEnabled } from "./modules.js?v=2.10.0";
+import { MODULES, moduleEnabled } from "./modules.js?v=2.11.0";
 
 export const SETTINGS_KEY = 'dialogue_renderer';
 export const DEFAULT_SETTINGS = Object.freeze({

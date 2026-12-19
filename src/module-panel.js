@@ -1,9 +1,8 @@
-import { QQ_FACES, faceImage } from "./qq-faces.js?v=2.10.0";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.10.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.10.0";
-import { escapeText, icon } from "./panel-view.js?v=2.10.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.10.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.10.0";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.11.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.11.0";
+import { escapeText, icon } from "./panel-view.js?v=2.11.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.11.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.11.0";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -18,13 +17,10 @@ function moduleHTML(module) {
     <div class="bam-module-content" id="bam-module-${id}" hidden>
       <div class="bam-module-preview" aria-label="${name}预览"></div>
       ${id === 'chat' ? `<details id="bam-stickers" class="bam-options"><summary>表情包管理</summary>
-        <div class="bam-stickers bam-uploads"></div><input type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden multiple>
+        <div class="bam-stickers"></div><input type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden multiple>
         <button type="button" class="bam-add-sticker">${icon('plus')}上传表情包</button>
         <small>用文件名作为表情名，支持中文、字母、数字、短横线和下划线，最多 20 字，每张不超过 2 MB。</small>
-        <div role="status"></div>
-        <div class="bam-list-head"><strong>QQ 黄豆</strong><span>${QQ_FACES.length} 个</span></div>
-        <small>「到了[偷笑]」插入小表情，单发「[偷笑]」显示大图。</small>
-        <div class="bam-stickers bam-qq-faces"></div></details>` : ''}
+        <div role="status"></div></details>` : ''}
       <details class="bam-options bam-template"><summary>编辑提示词</summary>
         ${['say','think'].includes(id) ? '<small class="bam-prompt-mode"></small>' : ''}
         <textarea aria-label="${name}提示词" rows="6" spellcheck="false"></textarea>
@@ -38,8 +34,7 @@ function moduleHTML(module) {
 }
 
 function bindStickers(root, panel) {
-  const grid = root.querySelector('.bam-uploads');
-  const gallery = root.querySelector('.bam-qq-faces');
+  const grid = root.querySelector('.bam-stickers');
   const files = root.querySelector('input[type=file]');
   const status = root.querySelector('[role=status]');
   const report = error => { status.textContent = error.message; };
@@ -54,19 +49,7 @@ function bindStickers(root, panel) {
     }));
     grid.innerHTML = entries.join('');
   }
-  root.addEventListener('toggle', () => {
-    if (!root.open) return;
-    if (!gallery.childElementCount) {
-      for (const face of QQ_FACES) {
-        const tile = panel.document.createElement('div');
-        const caption = panel.document.createElement('small');
-        caption.textContent = face.name;
-        tile.append(faceImage(panel.document,face,'tile',''),caption);
-        gallery.append(tile);
-      }
-    }
-    render().catch(report);
-  });
+  root.addEventListener('toggle', () => { if (root.open) render().catch(report); });
   upload.addEventListener('click', () => files.click());
   files.addEventListener('change', async () => {
     const batch = [...files.files];
