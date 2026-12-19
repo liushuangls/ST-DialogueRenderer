@@ -1,5 +1,6 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.8.0";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.8.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.8.1";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.8.1";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.8.1";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -216,7 +217,9 @@ export function applyStyles(root, settings) {
 }
 
 /** Decorate host-formatted DOM; no raw-message regex pass and no code-block iframe. */
-export function decorateMessage(root, assets, { signal, streaming = false, enabled = true, onlineEnabled = false, userName = '' } = {}) {
+export function decorateMessage(root, assets, {
+  signal, streaming = false, enabled = DEFAULT_SETTINGS.enabled, onlineEnabled = DEFAULT_SETTINGS.onlineEnabled, userName = '',
+} = {}) {
   if (signal?.aborted) return { dispose() {}, updateStyles() {}, updateAssets() {}, diagnostics: [], count: 0 };
   if (root.classList.contains('bd-content') || root.hasAttribute('data-bd-view')) throw new Error('该消息已经由对话渲染系统接管');
   const doc = root.ownerDocument;

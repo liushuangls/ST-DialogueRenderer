@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.8.0";
-import { AvatarDB } from "../src/storage.js?v=2.8.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.8.0";
+import { createExtension } from "../src/extension.js?v=2.8.1";
+import { AvatarDB } from "../src/storage.js?v=2.8.1";
+import { buildColorConfigKey } from "../src/context.js?v=2.8.1";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -380,8 +380,7 @@ try {
   const online = addMessage('手机响了。\n\n@chat:摄影社|小林|到了吗？\n\n@chat:摄影社|我|在门口了。\n@chat:摄影社|小雪|**等我** ' + 'A'.repeat(120));
   const original = online.innerHTML;
   const onlineSwitch = document.getElementById('bd-online');
-  check(!onlineSwitch.checked, 'online mode should be opt-in');
-  onlineSwitch.click();
+  check(onlineSwitch.checked && prompts.get('dialogue-renderer/online-chat')?.includes('@chat:'), 'online chat should start enabled');
   await until(() => online.querySelectorAll('.bd-chat-row img').length === 3);
   check(online.querySelectorAll('.bd-chat').length === 1, 'consecutive messages share a single chat');
   const [incoming, own, other] = online.querySelectorAll('.bd-chat-row');

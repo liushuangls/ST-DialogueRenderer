@@ -1,6 +1,6 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.8.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.8.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.8.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.8.1";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.8.1";
+import { isDialogueCandidate } from "./protocol.js?v=2.8.1";
 
 export class DialogueController {
   constructor({ getContext, assets, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {

@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.8.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.8.0";
-import { DialogueController } from "../src/controller.js?v=2.8.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.8.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.8.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.8.1";
+import { DialogueController } from "../src/controller.js?v=2.8.1";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.8.1";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -29,7 +29,9 @@ const contextFor = chat => ({ chat, characterId: 0, chatId: 'one', extensionSett
 test('counting is by AI replies even with consecutive replies and tool/system/user messages', () => {
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
-  assert.deepEqual(readSettings(), { enabled: true, onlineEnabled: false, recentAiCount: 3 });
+  assert.deepEqual(readSettings(), { enabled: true, onlineEnabled: true, recentAiCount: 3 });
+  assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
+  assert.equal(readSettings({ onlineEnabled: false }).onlineEnabled, false);
   assert.throws(() => readSettings({ onlineEnabled:'true' }), /在线聊天/);
   assert.throws(() => readSettings({ recentAiCount: 0 }), /1–100/);
   assert.throws(() => readSettings({ recentAiCount: 2.5 }), /1–100/);
@@ -65,7 +67,7 @@ test('group messages join across Markdown paragraphs, break on narration and roo
   const first = content.firstChild;
   const names = [];
   f.assets.resolve = async (name, mood) => { names.push([name, mood]); return { avatar:'/face.png' }; };
-  const view = decorateMessage(content, f.assets, { onlineEnabled:true, userName:'刘爽' });
+  const view = decorateMessage(content, f.assets, { userName:'刘爽' });
   await tick();
   const rooms = [...content.querySelectorAll('.bd-chat')];
   assert.deepEqual(rooms.map(room => room.dataset.room), ['摄影社','摄影社','小雪','小雪']);

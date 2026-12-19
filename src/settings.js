@@ -1,5 +1,5 @@
 export const SETTINGS_KEY = 'dialogue_renderer';
-export const DEFAULT_SETTINGS = Object.freeze({ enabled: true, onlineEnabled: false, recentAiCount: 3 });
+export const DEFAULT_SETTINGS = Object.freeze({ enabled: true, onlineEnabled: true, recentAiCount: 3 });
 
 export function renderingEnabled(settings) {
   return settings.enabled || settings.onlineEnabled;

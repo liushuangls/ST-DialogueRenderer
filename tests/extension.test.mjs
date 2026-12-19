@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.8.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.8.0";
-import { createExtension } from "../src/extension.js?v=2.8.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.8.0";
+import { AvatarDB } from "../src/storage.js?v=2.8.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.8.1";
+import { createExtension } from "../src/extension.js?v=2.8.1";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.8.1";
 
-import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.8.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.8.0";
+import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.8.1";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.8.1";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -48,7 +48,12 @@ test('online chat has an independent persisted switch, injection and rendering l
     f.context.chat[0].mes = original;
     message.innerHTML = '<p>' + original.replace('\n', '<br>') + '</p>';
     await tick();
+    assert.equal(toggle.checked, true);
+    assert.match(f.prompts.get(online).text, /@chat:/);
+    assert.ok(message.querySelector('.bd-chat'));
+    toggle.click(); await tick();
     assert.equal(toggle.checked, false);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.onlineEnabled, false);
     assert.equal(f.prompts.get(online).text, '');
     const normalPrompt = f.prompts.get(PROMPT_ID).text;
     assert.equal(message.querySelector('.bd-chat'), null);
