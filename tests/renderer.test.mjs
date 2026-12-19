@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.12.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.13.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.12.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.12.0";
-import { DialogueController } from "../src/controller.js?v=2.12.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.12.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.13.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.13.0";
+import { DialogueController } from "../src/controller.js?v=2.13.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.13.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -31,9 +31,11 @@ test('counting is by AI replies even with consecutive replies and tool/system/us
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
   assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
-    puppyDailyEnabled:true, puppySocialEnabled:true, momentsEnabled:false, sceneEnabled:false, socialEnabled:false, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
+    puppyDailyEnabled:true, puppySocialEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
   assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
-  assert.equal(readSettings({ onlineEnabled: false }).onlineEnabled, false);
+  for (const key of ['masterEnabled','enabled','thoughtEnabled','onlineEnabled','momentsEnabled','sceneEnabled','socialEnabled']) {
+    assert.equal(readSettings({[key]:false})[key],false, key);
+  }
   assert.equal(readSettings({puppyDailyEnabled:false}).puppyDailyEnabled,false);
   assert.throws(() => readSettings({ puppySocialEnabled:1 }),/互动/);
   assert.throws(() => readSettings({ onlineEnabled:'true' }), /在线聊天/);
@@ -395,7 +397,7 @@ test('mixed story cards attach interactions only to the preceding post and retai
   ].join('\n');
   const content = addMessage(f.document,0,source);
   const original = content.innerHTML;
-  const view = decorateMessage(content,f.assets,{sceneEnabled:true,momentsEnabled:true,socialEnabled:true,userName:'小许'});
+  const view = decorateMessage(content,f.assets,{userName:'小许'});
   await tick();
   assert.equal(view.diagnostics.length,1);
   assert.equal(content.querySelectorAll('.bd-scene-item').length,3);
@@ -414,7 +416,7 @@ test('mixed story cards attach interactions only to the preceding post and retai
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.12.0");
+  const {MODULES}=await import("../src/modules.js?v=2.13.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

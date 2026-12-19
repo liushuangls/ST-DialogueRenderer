@@ -2,17 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.12.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.12.0";
-import { createExtension } from "../src/extension.js?v=2.12.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.12.0";
+import { AvatarDB } from "../src/storage.js?v=2.13.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.13.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.13.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.13.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.13.0";
+import { createExtension } from "../src/extension.js?v=2.13.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.13.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.12.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.12.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.13.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.13.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
-async function fixture({ syncEnabled = false } = {}) {
+async function fixture({ syncEnabled = false, settings } = {}) {
   const dom = new JSDOM('<div id="extensions_settings2"></div><div id="chat"><div class="mes" mesid="0"><div class="mes_text"><p>@say:A|平静|已经经过显示正则的内容</p></div></div></div>',
     { pretendToBeVisual: true, url: 'https://test.example/' });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document,
@@ -20,7 +23,7 @@ async function fixture({ syncEnabled = false } = {}) {
   const events = new Map(); const prompts = new Map(); let saves = 0;
   const context = {
     chat: [{ mes: '@say:A|平静|原始内容' }], characterId: 0,
-    characters: [{ avatar: 'card.png' }], name1: '测试用户', name2: '测试卡', chatId: 'test', extensionSettings: {},
+    characters: [{ avatar: 'card.png' }], name1: '测试用户', name2: '测试卡', chatId: 'test', extensionSettings: { dialogue_renderer:settings },
     eventTypes: { APP_READY: 'ready', CHAT_CHANGED: 'chat' },
     eventSource: {
       on(name, callback) { if (!events.has(name)) events.set(name, new Set()); events.get(name).add(callback); },
@@ -87,13 +90,47 @@ test('online chat has an independent persisted switch, injection and rendering l
   }
 });
 
+test('default injection covers every record with parseable fields and keeps disabled modules out', async () => {
+  const f = await fixture();
+  const slot = id => f.prompts.get(PROMPT_IDS[id]).text;
+  const records = () => MODULES.flatMap(m=>slot(m.id).split('\n').filter(line=>line.startsWith('@')));
+  try {
+    for (const {key} of [...MODULES,...PUPPY_GROUPS]) {
+      assert.equal(f.context.extensionSettings.dialogue_renderer[key],true,key);
+    }
+    assert.equal(slot('think'),'');
+    assert.match(slot('say'),/@think:/);
+    assert.match(slot('chat'),/原生 Emoji/);
+    const seen = new Set();
+    for (const line of records()) {
+      const entry = parseDialogueLine(line);
+      assert.equal(entry.kind,'dialogue',line);
+      assert.equal(line.split('|').length,FORMATS[entry.type].length,line);
+      seen.add(entry.type);
+    }
+    assert.deepEqual(seen,new Set(Object.keys(FORMATS)));
+    for (const group of PUPPY_GROUPS) {
+      for (const {action} of group.items) assert.ok(slot('chat').includes(action),action);
+    }
+    for (const {id,key} of MODULES) {
+      await f.app.setSettings({[key]:false,...(id==='say'?{thoughtEnabled:true}:{})});
+      assert.equal(slot(id),'');
+      const types = new Set(records().map(line=>parseDialogueLine(line).type));
+      for (const type of seen) {
+        assert.equal(types.has(type),moduleFor(type).id!==id,`${id} off: ${type}`);
+      }
+      await f.app.setSettings({[key]:true});
+    }
+  } finally { await f.close(); }
+});
+
 test('chat keeps native emoji and scopes the puppy and custom sticker prompts independently', async () => {
   const f = await fixture();
   const prompt = () => f.prompts.get('dialogue-renderer/online-chat').text;
   try {
     assert.match(prompt(), /原生 Emoji/);
     assert.doesNotMatch(prompt(), /QQ|猫咪|类脑|\[微笑\]/);
-    assert.match(prompt(), /@sticker:.*线条小狗:动作.*开心.*贴贴/);
+    assert.match(prompt(), /@sticker:会话\|姓名\|线条小狗:动作\n.*开心.*贴贴/);
     const content=f.dom.window.document.querySelector('.mes_text');
     f.context.chat[0].mes='@sticker:群|我|线条小狗:开心';
     content.innerHTML='<p>'+f.context.chat[0].mes+'</p>';
@@ -108,7 +145,7 @@ test('chat keeps native emoji and scopes the puppy and custom sticker prompts in
     assert.doesNotMatch(prompt(),/@sticker:|线条小狗/);
     await f.db.add(STICKER_SCOPE,'晚安',new Blob(['gif'],{type:'image/gif'}));
     await f.app.refresh();
-    assert.match(prompt(), /@sticker:.*晚安/);
+    assert.match(prompt(), /@sticker:会话\|姓名\|表情名\n.*晚安/);
     assert.match(prompt(), /原生 Emoji/);
     const custom = '自定义在线聊天';
     await f.app.setSettings({puppyDailyEnabled:true,modulePrompts:{chat:custom}});
@@ -479,7 +516,7 @@ test('avatar rows support inline rename, search and switching between distinct s
 });
 
 test('module manager, master pause, standalone prompts, and previews do not overwrite the joint template', async () => {
-  const f = await fixture();
+  const f = await fixture({settings:{sceneEnabled:false}});
   try {
     const doc = f.dom.window.document;
     const custom = '自定义台词与心声 {{user}}';
@@ -554,7 +591,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.12.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.13.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

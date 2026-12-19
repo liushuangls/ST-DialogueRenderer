@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.12.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.13.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.12.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.13.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -61,18 +61,16 @@ export function validatePromptTemplate(value) {
 
 export function buildDefaultPrompt() {
   const references = DEFAULT_MOOD_GROUPS.map(group => group.words[0]).join('、');
-  const examples = Object.entries(DIALOGUE_TYPES).map(([type, label]) => `${label}：@${type}:姓名|情绪|正文`).join('\n');
+  const formats = Object.entries(DIALOGUE_TYPES).map(([type, label]) => `@${type}:姓名|情绪|${label}`).join('\n');
   return `[对话显示格式]
-本规则只负责展示形式，不改变叙事视角、人物设定、剧情或用户角色控制权；不要为了套格式额外编造台词和心理活动。
-叙述、动作和环境直接写普通段落。
-${examples}
-每条独占一行，行头和前两个 | 是固定分隔符，后面全部是正文。不加外层方括号，不用星号区分类型。
-台词署说话者的名字，心声署思考者的名字。用户角色用当前用户设定中的名字，未具名人物用文中称呼（如守门弟子）。同一人前后称呼一致，姓名栏只写实际称呼，勿照抄占位符。
-情绪不能为空，按语境使用简短自然的描述。可参考：${references}，也可使用更合适的描述。
+不改变叙事视角、人设和剧情，不替用户发言或编造心声。叙述、动作、环境写普通段落。
+${formats}
+每条独占一行，用半角 : 和 |，不套方括号或星号。姓名沿用文中称呼，前后一致，用户用设定名，勿照抄占位符。
+情绪必填，简短贴切，如${references}，也可使用更合适的描述。
 示例：
-她放下杯子，轻轻点头。
-@say:林雪|温和|先坐一会儿吧。
-@think:林雪|担忧|他的脸色还是不太好。`;
+她轻轻点头。
+@say:林雪|温和|先坐吧。
+@think:林雪|担忧|他脸色不太好。`;
 }
 
 export async function loadPromptSettings(db) {

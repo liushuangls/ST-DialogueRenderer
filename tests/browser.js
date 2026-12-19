@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.12.0";
-import { AvatarDB } from "../src/storage.js?v=2.12.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.12.0";
+import { createExtension } from "../src/extension.js?v=2.13.0";
+import { AvatarDB } from "../src/storage.js?v=2.13.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.13.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -381,6 +381,8 @@ try {
   const original = online.innerHTML;
   await app.openManager({tab:'modules'});
   const onlineSwitch = document.getElementById('bd-online');
+  const enabledModules = document.querySelectorAll('#bam-tab-modules .bam-module > .bam-line > [role=switch]:checked');
+  check(enabledModules.length === 6, 'all six rendering modules should start enabled');
   check(onlineSwitch.checked && prompts.get('dialogue-renderer/online-chat')?.includes('@chat:'), 'online chat should start enabled');
   await until(() => online.querySelectorAll('.bd-chat-row .dc-msg-avatar img').length === 3);
   check(online.querySelectorAll('.bd-chat').length === 1, 'consecutive messages share a single chat');

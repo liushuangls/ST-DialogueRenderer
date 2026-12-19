@@ -1,8 +1,8 @@
 export const MODULES = [
   { id:'say', key:'enabled', name:'普通对白', icon:'chat', hint:'说出口的台词与人物头像',
-    sample:'@say:林雪|开心|你终于来了，快坐。', prompt:'[普通对白]\n当面说出的台词单独一行，写成 @say:姓名|情绪|正文。姓名用人物实际称呼，情绪按语境简写。叙述另起普通段落，不要替用户发言。' },
+    sample:'@say:林雪|开心|你终于来了，快坐。', prompt:'[普通对白]\n说出口的台词独占一行，署实际称呼，情绪必填。叙述另起段落，不替用户发言。\n@say:姓名|情绪|台词' },
   { id:'think', key:'thoughtEnabled', name:'心理活动', icon:'thought', hint:'用斜体轻气泡显示心声',
-    sample:'@think:林雪|担忧|他好像有心事。', prompt:'[心理活动]\n仅将人物未说出口的想法独占一行写成 @think:姓名|情绪|正文。姓名用人物实际称呼，不编造用户想法。' },
+    sample:'@think:林雪|担忧|他好像有心事。', prompt:'[心理活动]\n角色未说出口的想法独占一行，署实际称呼，情绪必填。不编造用户想法。\n@think:姓名|情绪|心声' },
   { id:'chat', key:'onlineEnabled', name:'在线聊天', icon:'phone', hint:'私聊、群聊、语音条、红包与表情包',
     sample:`@time:摄影社|昨天 22:30
 @chat:摄影社|林雪|明天还去拍日出吗？😋
@@ -14,44 +14,44 @@ export const MODULES = [
 @recall:摄影社|林雪
 @notice:摄影社|林雪拍了拍陈砚
 @call:摄影社|陈砚|通话时长 02:13`,
-    prompt:`[在线聊天格式]
-仅在剧情已有私聊、群聊或短信时使用。每条单独一行，会话名用对方姓名或群名，同一会话连续写。发送者用实际姓名，当前用户可写“我”，不要代替用户发言。消息不要重复写成台词。
-@chat:会话名|发送者|消息正文
-按角色语气偶尔在聊天或回复正文中直接写原生 Emoji，可跟随文字或单独发送一个，不用方括号表情名。
-按需使用以下格式，不补造时间或互动。下文“会话”均指会话名，语音中的 6 代表秒数，用实际正整数替换。
+    prompt:`[在线聊天]
+仅用于剧情中的私聊、群聊或短信，不重复写成台词。每条一行，同会话连写。会话填对方姓名或群名，姓名填发送者，用户可写“我”，不替用户发言。
+按需选用，不编造时间或互动。原生 Emoji 可偶尔随文或单发，不写方括号表情名。语音中的 6 换成实际秒数（正整数）。
+@chat:会话|姓名|消息
+@reply:会话|姓名|引用原文|回复
+@voice:会话|姓名|6|语音转写
 @time:会话|时间
-@reply:会话|发送者|引用原文|回复正文
-@voice:会话|发送者|6|转写文字
 @recall:会话|撤回者
-@notice:会话|系统通知或拍一拍
-@pay:会话|发送者|金额|转账备注
-@gift:会话|发送者|红包祝福
-@call:会话|发送者|通话状态或时长` },
+@notice:会话|通知或拍一拍
+@pay:会话|姓名|金额|转账备注
+@gift:会话|姓名|红包祝福
+@call:会话|姓名|通话状态或时长` },
   { id:'moment', key:'momentsEnabled', name:'朋友圈', icon:'friends', hint:'动态、点赞、评论与回复',
     sample:`@moment:林雪|12 分钟前|赶上了第一班船，也赶上了日出。☀️
 @like:陈砚、夏树、我
 @comment:夏树|-|这趟值得！
 @comment:林雪|夏树|下次一起去呀。`,
     prompt:`[朋友圈]
-仅在剧情出现朋友圈动态时逐行使用，下方点赞、评论紧跟所属动态，按需省略。不要代替用户互动。
-@moment:发布者|发布时间|正文
-@like:点赞人名，用顿号分隔
-@comment:评论人|回复对象（直接评论写 -）|内容` },
+有动态才逐行写，互动按需紧跟原动态。勿代用户发帖或互动。直接评论的回复对象填 -。
+@moment:作者|时间|正文
+@like:人名、人名
+@comment:评论人|回复对象|内容` },
   { id:'scene', key:'sceneEnabled', name:'场景信息', icon:'scene', hint:'日期、时间、地点和天气',
     sample:'@scene:4 月 27 日 · 周日|16:30|东京 · 涩谷|小雨',
     prompt:`[场景信息]
-开场或时空变化时用一行 @scene:日期|时间|地点|天气 统一展示场景，不重复输出其他时间地点栏。只用剧情中已知的信息，未知字段写 -，都未知则省略。` },
+仅开场或时间、地点变化时写一行，不重复。未知填 -，全未知则省略。
+@scene:日期|时间|地点|天气` },
   { id:'post', key:'socialEnabled', name:'社交动态', icon:'globe', hint:'X 风格帖子、引用、回复与互动数据',
     sample:`@post:夏树|natsu|刚刚|海上第一缕光。明天还想再去一次。 #周末摄影
 @quote:林雪|linxue|凌晨五点的闹钟真的没白设。
 @stats:8|12|246|3,120
 @xreply:陈砚|chenyan|下次带上三脚架！`,
-    prompt:`[社交动态]
-仅在剧情出现类似 X 的公开帖子时使用。每条独占一行，引用、互动数据、回复紧跟所属帖子，按需省略。不要代替用户发帖或互动。
-@post:发布者|账号|发布时间|正文
+    prompt:`[公开帖子（X）]
+有帖子才逐行写，引用、统计、回复按需紧跟原帖。勿代用户发帖或互动。
+@post:作者|账号|时间|正文
 @quote:原作者|账号|引用内容
 @stats:回复数|转发数|点赞数|浏览量
-@xreply:回复人|账号|回复内容` },
+@xreply:姓名|账号|回复` },
 ];
 
 // Each field list ends in a free-text field. Only the earlier separators are consumed.
@@ -75,7 +75,7 @@ export function moduleFor(type) {
 export function moduleEnabled(settings, module) {
   if (settings.masterEnabled === false) return false;
   if (module.id === 'think') return settings.thoughtEnabled ?? settings.enabled ?? true;
-  return settings[module.key] ?? (module.id === 'say' || module.id === 'chat');
+  return settings[module.key] ?? true;
 }
 
 export const PROMPT_IDS = {

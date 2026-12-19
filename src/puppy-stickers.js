@@ -34,9 +34,9 @@ export function stickerPrompt(settings, uploads) {
     .flatMap(pack => pack.items.map(item => item.action));
   const names = uploads.filter(s=>/^[\p{L}\p{N}_-]{1,20}$/u.test(s)).slice(0,40);
   const rules = [];
-  if (actions.length) rules.push('线条小狗用 @sticker:会话|发送者|线条小狗:动作，动作选自' + actions.join('、'));
-  if (names.length) rules.push('自定义图片用 @sticker:会话|发送者|表情名，仅限' + names.join('、'));
-  return rules.length ? '\n按角色语气偶尔单发贴图。' + rules.join('。\n') + '。' : '';
+  if (actions.length) rules.push('@sticker:会话|姓名|线条小狗:动作\n动作选一项：' + actions.join(' '));
+  if (names.length) rules.push('@sticker:会话|姓名|表情名\n表情名选一项：' + names.join(' '));
+  return rules.length ? '\n按语境偶尔单发贴图：\n' + rules.join('\n') : '';
 }
 
 export function findPuppy(settings, action) {
