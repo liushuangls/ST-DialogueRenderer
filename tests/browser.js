@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.13.0";
-import { AvatarDB } from "../src/storage.js?v=2.13.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.13.0";
+import { createExtension } from "../src/extension.js?v=2.13.1";
+import { AvatarDB } from "../src/storage.js?v=2.13.1";
+import { buildColorConfigKey } from "../src/context.js?v=2.13.1";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -408,6 +408,8 @@ try {
   passes.push('PASS 私聊与群聊独立开关、左右气泡、头像、长消息换行与原文恢复');
   manager.close();
   check(!document.querySelector('.bd-settings #bd-online'), 'chat switch leaked into drawer');
+  const manifest = await (await fetch('/manifest.json')).json();
+  check(manifest.display_name === '绘境' && document.querySelector('.bd-settings .inline-drawer-header b').textContent === manifest.display_name, 'extension name in manifest and drawer');
   const settingsButton = document.querySelector('.bd-manager');
   check(settingsButton.textContent === '渲染设置', 'rendering settings label');
   settingsButton.click();

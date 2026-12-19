@@ -1,13 +1,13 @@
-import { AvatarDB } from "./storage.js?v=2.13.0";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.13.0";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.13.0";
-import { buildInjectionPrompt } from "./protocol.js?v=2.13.0";
-import { RenderAssets } from "./assets.js?v=2.13.0";
-import { DialogueController } from "./controller.js?v=2.13.0";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.13.0";
+import { AvatarDB } from "./storage.js?v=2.13.1";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.13.1";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.13.1";
+import { buildInjectionPrompt } from "./protocol.js?v=2.13.1";
+import { RenderAssets } from "./assets.js?v=2.13.1";
+import { DialogueController } from "./controller.js?v=2.13.1";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.13.1";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.13.0";
-import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.13.0";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.13.1";
+import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.13.1";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -103,10 +103,10 @@ export function createExtension({ getContext, document = globalThis.document,
 
   async function openManager(options) {
     await ready;
-    if (disposed) throw new Error('对话渲染扩展已关闭');
+    if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.13.0").then(({ AvatarManagerPanel }) => {
-        if (disposed) throw new Error('对话渲染扩展已关闭');
+      panelPromise = import("./manager-panel.js?v=2.13.1").then(({ AvatarManagerPanel }) => {
+        if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           getSettings: () => settings, updateSettings:setSettings, getReadingSettings: () => assets.settings,
           resolvePreviewAvatar: (name, mood) => assets.resolve(name, mood),
@@ -149,7 +149,7 @@ export function createExtension({ getContext, document = globalThis.document,
     section.className = 'bd-settings inline-drawer';
     section.innerHTML = `
       <div class="inline-drawer-toggle inline-drawer-header">
-        <b>对话渲染系统</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        <b>绘境</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
       </div>
       <div class="inline-drawer-content">
         <div class="bd-switch-card">

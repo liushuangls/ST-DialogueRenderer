@@ -12,7 +12,7 @@ export function configureContext(provider) {
 }
 
 export function getCurrentContext() {
-  if (!contextProvider) throw new Error('对话渲染系统尚未初始化酒馆上下文');
+  if (!contextProvider) throw new Error('绘境尚未初始化酒馆上下文');
   return contextProvider();
 }
 

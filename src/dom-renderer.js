@@ -1,10 +1,10 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.13.0";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.13.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.13.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.13.1";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.13.1";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.13.1";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.13.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.13.0";
-import { chatContent, chatNotice, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.13.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.13.1";
+import { speakerName, nameKey } from "./role-rules.js?v=2.13.1";
+import { chatContent, chatNotice, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.13.1";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -253,7 +253,7 @@ export function decorateMessage(root, assets, options = {}) {
   settings.thoughtEnabled = options.thoughtEnabled ?? settings.enabled;
   const enabled = moduleEnabled(settings, moduleFor('say')) || moduleEnabled(settings, moduleFor('think'));
   if (signal?.aborted) return { dispose() {}, updateStyles() {}, updateAssets() {}, diagnostics: [], count: 0 };
-  if (root.classList.contains('bd-content') || root.hasAttribute('data-bd-view')) throw new Error('该消息已经由对话渲染系统接管');
+  if (root.classList.contains('bd-content') || root.hasAttribute('data-bd-view')) throw new Error('该消息已经由绘境接管');
   const doc = root.ownerDocument;
   const diagnostics = [];
   let markerIndex = 0;

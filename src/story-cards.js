@@ -1,5 +1,5 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.13.0";
-import { STICKER_SCOPE } from "./context.js?v=2.13.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.13.1";
+import { STICKER_SCOPE } from "./context.js?v=2.13.1";
 
 const drawings = {
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
