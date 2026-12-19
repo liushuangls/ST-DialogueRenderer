@@ -69,7 +69,20 @@ https://github.com/liushuangls/ST-DialogueRenderer
 
 在线聊天和引用回复直接使用原生 Emoji。`到了😊` 和文字一起显示，单发一个 `🤭` 会放大并隐藏气泡。外观随设备字体而定。旧消息中的 `[微笑]` 等方括号文字按原样显示。
 
-在「渲染设置 → 渲染模块 → 在线聊天 → 表情包管理」可批量上传和删除自定义图片。文件名去掉后缀后用作表情名，拉丁字母转为小写。例如，上传 `晚安.webp` 后可用 `@sticker:摄影社|小雪|晚安` 发送。默认聊天提示词仅在有上传图片时附加这条格式和最多 40 个图片名称。自定义提示词按原文使用。
+### 线条小狗和自定义贴图
+
+在「渲染设置 → 渲染模块 → 在线聊天 → 表情包管理」中，点「日常」或「互动」可以预览各组的 24 张贴图。这两个开关默认开启，可独立关闭，不影响原生 Emoji 和上传图片。
+
+```text
+@sticker:摄影社|小雪|线条小狗:晚安
+@sticker:摄影社|我|线条小狗:抱抱
+```
+
+图片在查看预览或显示相应消息时从 SigStick 的公开图源联网加载。关掉分组或图片加载失败时，消息里会显示动作名。48 张选自线条小狗的 [Maltese 2](https://www.sigstick.com/pack/fbgnIh4djIR6ept2tMeg)、[日常 6](https://www.sigstick.com/pack/cHudZvL2eLgaDdcpMmu1)、[日常 7](https://www.sigstick.com/pack/02mKliStfHk8ojVP6c13)、[情侣 9](https://www.sigstick.com/pack/I67aPIPzH4myv1kLgP9U) 和 [情侣 11](https://www.sigstick.com/pack/t6942cfnODrRel8smiqZ)。原作来自 Moonlab，扩展不打包这些图片。
+
+同一面板可批量上传和删除自定义图片。文件名去掉后缀后用作表情名，拉丁字母转为小写。上传 `晚安.webp` 后使用 `@sticker:摄影社|小雪|晚安`，与线条小狗的「晚安」分开匹配。
+
+默认聊天提示词只附加已开启分组的动作名和最多 40 个上传名称。两组都关闭且没有上传时，省略贴图规则。自定义提示词按原文使用。
 
 ## 朋友圈、场景信息和社交动态
 

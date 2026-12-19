@@ -34,6 +34,25 @@
 #bam-panel .bam-module-content textarea { margin:0 0 10px; resize:vertical; height:180px; font-size:14px; line-height:1.6 }
 #bam-panel .bam-prompt-mode { padding-bottom:8px }
 #bam-panel .bam-module-error { color:var(--danger); overflow-wrap:anywhere }
+#bam-panel .bam-puppies { margin-bottom:14px }
+#bam-panel .bam-puppies > small { margin:4px 0 10px }
+#bam-panel .bam-puppy-pack { border:1px solid var(--line); border-radius:10px; margin-top:6px }
+#bam-panel .bam-puppy-pack > .bam-line { padding-right:10px }
+#bam-panel .bam-puppy-pack button {
+  flex:1; border:none; background:none; justify-content:flex-start; padding:10px;
+  font-size:14px; gap:8px; min-height:44px;
+}
+#bam-panel .bam-puppy-pack button svg { margin-left:auto; width:15px; color:var(--muted) }
+#bam-panel .bam-puppy-pack button[aria-expanded=true] svg { transform:rotate(180deg) }
+#bam-panel .bam-puppy-gallery {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px;
+  padding:0 8px 10px; font-size:12px; text-align:center; overflow-wrap:anywhere;
+}
+#bam-panel .bam-puppy-gallery > div { background:var(--bg); border-radius:8px; padding:2px 0 5px }
+#bam-panel .bam-puppy-gallery img { display:block; margin:auto; width:min(100%,84px); height:auto; aspect-ratio:1 }
+@media(min-width:640px) {
+  #bam-panel .bam-puppy-gallery { grid-template-columns:repeat(6,minmax(0,1fr)) }
+}
 #bam-panel .bam-stickers { display:grid; grid-template-columns:repeat(auto-fill,minmax(62px,1fr)); gap:6px; margin:0 0 12px }
 #bam-panel .bam-stickers > div { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:7px 0; background:var(--bg); border-radius:9px; overflow-wrap:anywhere; text-align:center }
 #bam-panel .bam-stickers img { width:50px; height:50px; object-fit:contain }

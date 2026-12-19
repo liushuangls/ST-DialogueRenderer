@@ -1,8 +1,10 @@
-import { MODULES, moduleEnabled } from "./modules.js?v=2.11.0";
+import { MODULES, moduleEnabled } from "./modules.js?v=2.12.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.12.0";
 
 export const SETTINGS_KEY = 'dialogue_renderer';
 export const DEFAULT_SETTINGS = Object.freeze({
   masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
+  puppyDailyEnabled:true, puppySocialEnabled:true,
   momentsEnabled:false, sceneEnabled:false, socialEnabled:false, recentAiCount:3,
 });
 
@@ -12,7 +14,7 @@ export function renderingEnabled(settings) {
 
 export function readSettings(value) {
   const settings = { ...DEFAULT_SETTINGS };
-  for (const {key,name} of [...MODULES, {key:'masterEnabled', name:'渲染总'}]) {
+  for (const {key,name} of [...MODULES, ...PUPPY_GROUPS, {key:'masterEnabled', name:'渲染总'}]) {
     const fallback = key === 'thoughtEnabled' ? settings.enabled : DEFAULT_SETTINGS[key];
     settings[key] = value?.[key] ?? fallback;
     if (typeof settings[key] !== 'boolean') throw new Error(name + '开关必须是布尔值');

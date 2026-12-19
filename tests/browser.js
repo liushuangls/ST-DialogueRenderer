@@ -1,6 +1,6 @@
-import { createExtension } from "../src/extension.js?v=2.11.0";
-import { AvatarDB } from "../src/storage.js?v=2.11.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.11.0";
+import { createExtension } from "../src/extension.js?v=2.12.0";
+import { AvatarDB } from "../src/storage.js?v=2.12.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.12.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -412,7 +412,7 @@ try {
   await until(() => document.querySelector('#bam-tab-modules:not([hidden])'));
   await tick();
   const modules = document.getElementById('bam-tab-modules');
-  check(fits(modules) && modules.querySelectorAll('[role=switch]').length === 6, 'module selection and width');
+  check(fits(modules) && modules.querySelectorAll('.bam-module > .bam-line > [role=switch]').length === 6, 'module selection and width');
   for (const trigger of modules.querySelectorAll('.bam-module-open')) trigger.click();
   await tick();
   const samples = modules.querySelectorAll('.bam-module-preview');
@@ -421,7 +421,15 @@ try {
   check(modules.querySelector('.bd-voice').open, 'transcript did not expand');
   const stickers = document.getElementById('bam-stickers');
   stickers.open = true;
-  check(!stickers.querySelector('img'), 'built-in sticker gallery should be empty');
+  const puppySwitches = stickers.querySelectorAll('[data-pack]');
+  check(puppySwitches.length === 2 && [...puppySwitches].every(sw=>sw.checked), 'puppy pack defaults');
+  check(!stickers.querySelector('img'), 'gallery should wait for explicit preview');
+  for (const trigger of stickers.querySelectorAll('.bam-puppy-pack button')) {
+    trigger.click();
+    const gallery = document.getElementById(trigger.getAttribute('aria-controls'));
+    check(gallery.querySelectorAll('div').length === 24 && fits(gallery),'puppy gallery size and width');
+    trigger.click();
+  }
   const chatPreview = modules.querySelector('[data-module=chat] .bam-module-preview');
   const inline = chatPreview.querySelector('.bd-chat-text');
   const large = chatPreview.querySelector('.bd-emoji');
@@ -439,6 +447,12 @@ try {
   await until(()=>prompts.get('dialogue-renderer/online-chat')?.includes('春天'));
   const uploadedPrompt = prompts.get('dialogue-renderer/online-chat');
   check(uploadedPrompt.includes('原生 Emoji') && uploadedPrompt.includes('@sticker:') && !uploadedPrompt.includes('QQ'), 'native emoji and custom uploads');
+  check(uploadedPrompt.includes('线条小狗') && uploadedPrompt.includes('贴贴'), 'pack missing from default prompt');
+  puppySwitches[1].click();
+  await until(()=>!prompts.get('dialogue-renderer/online-chat').includes('贴贴'));
+  check(prompts.get('dialogue-renderer/online-chat').includes('开心'), 'sibling pack must stay enabled');
+  puppySwitches[1].click();
+  await until(()=>prompts.get('dialogue-renderer/online-chat').includes('贴贴'));
   manager.close();
   const sampleChat = addMessage('@sticker:小雪|小雪|春天\n@chat:小雪|我|收到');
   await until(()=>sampleChat.querySelector('.bd-sticker-image'));
@@ -456,7 +470,7 @@ try {
     await until(()=>document.querySelector('.bam-avatar-item[data-name="小雪"]'));
   } finally { window.confirm = confirmBatch; }
   manager.close();
-  passes.push('PASS 模块预览、语音文字、行内和单发原生 Emoji、上传表情、点击正文头像和聊天人物批量分配');
+  passes.push('PASS 模块预览、语音文字、行内和单发原生 Emoji、线条小狗分组预览与开关、上传表情、点击正文头像和聊天人物批量分配');
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
   output.textContent = passes.join('\n') + '\nFAIL ' + (error.stack || error.message);

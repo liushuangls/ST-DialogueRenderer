@@ -1,8 +1,9 @@
-import { MODULES, combinedPrompt } from "./modules.js?v=2.11.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.11.0";
-import { escapeText, icon } from "./panel-view.js?v=2.11.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.11.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.11.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.12.0";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.12.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.12.0";
+import { escapeText, icon } from "./panel-view.js?v=2.12.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.12.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.12.0";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -17,6 +18,19 @@ function moduleHTML(module) {
     <div class="bam-module-content" id="bam-module-${id}" hidden>
       <div class="bam-module-preview" aria-label="${name}预览"></div>
       ${id === 'chat' ? `<details id="bam-stickers" class="bam-options"><summary>表情包管理</summary>
+        <div class="bam-puppies">
+          <strong>线条小狗</strong>
+          <small>动图按需联网加载。点分组查看，开关控制显示与默认提示词。</small>
+          ${PUPPY_GROUPS.map(pack => `<div class="bam-puppy-pack">
+            <div class="bam-line">
+              <button type="button" aria-expanded="false" aria-controls="bam-${pack.key}">
+                ${pack.name}<small>${pack.items.length} 张</small>${icon('expand')}
+              </button>
+              <input type="checkbox" role="switch" data-pack="${pack.key}" aria-label="启用线条小狗${pack.name}">
+            </div>
+            <div class="bam-puppy-gallery" id="bam-${pack.key}" hidden></div>
+          </div>`).join('')}
+        </div>
         <div class="bam-stickers"></div><input type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden multiple>
         <button type="button" class="bam-add-sticker">${icon('plus')}上传表情包</button>
         <small>用文件名作为表情名，支持中文、字母、数字、短横线和下划线，最多 20 字，每张不超过 2 MB。</small>
@@ -38,6 +52,34 @@ function bindStickers(root, panel) {
   const files = root.querySelector('input[type=file]');
   const status = root.querySelector('[role=status]');
   const report = error => { status.textContent = error.message; };
+  for (const group of PUPPY_GROUPS) {
+    const toggle = root.querySelector('[data-pack="' + group.key + '"]');
+    const button = toggle.parentElement.querySelector('button');
+    const gallery = root.querySelector('#bam-' + group.key);
+    toggle.checked = panel.getSettings()[group.key];
+    toggle.addEventListener('change', async () => {
+      toggle.disabled = true;
+      status.textContent = '';
+      try { await panel.updateSettings({[group.key]:toggle.checked}); }
+      catch (error) { report(error); }
+      finally {
+        toggle.checked = panel.getSettings()[group.key];
+        toggle.disabled = false;
+      }
+    });
+    button.addEventListener('click', () => {
+      gallery.hidden = !gallery.hidden;
+      button.setAttribute('aria-expanded', String(!gallery.hidden));
+      if (gallery.hidden || gallery.childElementCount) return;
+      for (const item of group.items) {
+        const tile = panel.document.createElement('div');
+        const caption = panel.document.createElement('small');
+        caption.textContent = item.action;
+        tile.append(puppyImage(panel.document,item),caption);
+        gallery.append(tile);
+      }
+    });
+  }
   const upload = root.querySelector('.bam-add-sticker');
   async function render() {
     const rows = await panel.db.list(STICKER_SCOPE);
@@ -102,7 +144,7 @@ export function bindModules(panel) {
       : '总开关已关闭。这里可以预览和设置，开启总开关后生效。';
     for (const module of MODULES) {
       const card = root.querySelector('[data-module="' + module.id + '"]');
-      card.querySelector('[role=switch]').checked = settings[module.key];
+      card.querySelector(':scope > .bam-line > [role=switch]').checked = settings[module.key];
       const note = card.querySelector('.bam-prompt-mode');
       if (note) note.textContent = combinedPrompt(settings)
         ? '当前使用「提示词」页的合并模板。单独保存本模块或关闭其中一项后，台词和心声将分别使用各自的提示词。'
@@ -112,7 +154,7 @@ export function bindModules(panel) {
   const dirty = () => !!root.querySelector('.bam-template.bam-dirty');
   for (const module of MODULES) {
     const card = root.querySelector('[data-module="' + module.id + '"]');
-    const toggle = card.querySelector('[role=switch]');
+    const toggle = card.querySelector(':scope > .bam-line > [role=switch]');
     const button = card.querySelector('.bam-module-open');
     const content = card.querySelector('.bam-module-content');
     const template = card.querySelector('.bam-template');

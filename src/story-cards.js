@@ -1,4 +1,5 @@
-import { STICKER_SCOPE } from "./context.js?v=2.11.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.12.0";
+import { STICKER_SCOPE } from "./context.js?v=2.12.0";
 
 const drawings = {
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
@@ -56,7 +57,7 @@ const singleEmoji = 'unicodeSets' in RegExp.prototype
   ? new RegExp('^\\p{RGI_Emoji}$', 'v')
   : /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)$/u;
 
-export function chatContent(doc, entry, content, row, assets, alive) {
+export function chatContent(doc, entry, content, row, assets, alive, settings) {
   const bubble = row.node.querySelector('.bd-chat-text');
   const type = entry.type;
   row.node.dataset.kind = type;
@@ -83,6 +84,13 @@ export function chatContent(doc, entry, content, row, assets, alive) {
     bubble.append(icon(doc,'call'), content);
   } else if (type === 'sticker') {
     const label = entry.text;
+    // Uploaded names cannot contain a colon, so they never collide with this pack.
+    const puppy = /^线条小狗[:：]\s*(.+)$/.exec(label);
+    if (puppy) {
+      const item = findPuppy(settings,puppy[1]);
+      bubble.append(item ? puppyImage(doc,item) : '[线条小狗·' + puppy[1] + ']');
+      return;
+    }
     const fallback = '[表情] ' + label;
     bubble.append(fallback);
     let revision = 0;

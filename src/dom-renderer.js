@@ -1,10 +1,10 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.11.0";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.11.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.11.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.12.0";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.12.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.12.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.11.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.11.0";
-import { chatContent, chatNotice, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.11.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.12.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.12.0";
+import { chatContent, chatNotice, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.12.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -167,7 +167,7 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   if (entry.room) {
     const own = nameKey(name) === nameKey(options.userName) || name === '我';
     row = createChatRow(doc, name, own);
-    const update = chatContent(doc, entry, content, row, assets, isAlive);
+    const update = chatContent(doc, entry, content, row, assets, isAlive, options);
     if (update) updates.push(update);
   } else if (entry.mood) {
     row = createDialogueRow(doc, name, type, content);
@@ -248,8 +248,8 @@ export function applyStyles(root, settings) {
 
 /** Decorate host-formatted DOM; no raw-message regex pass and no code-block iframe. */
 export function decorateMessage(root, assets, options = {}) {
-  const { signal, streaming = false, userName = '', onAvatar } = options;
-  const settings = { ...DEFAULT_SETTINGS, ...options };
+  const { signal, streaming = false } = options;
+  const settings = { ...DEFAULT_SETTINGS, ...options, userName:options.userName ?? '' };
   settings.thoughtEnabled = options.thoughtEnabled ?? settings.enabled;
   const enabled = moduleEnabled(settings, moduleFor('say')) || moduleEnabled(settings, moduleFor('think'));
   if (signal?.aborted) return { dispose() {}, updateStyles() {}, updateAssets() {}, diagnostics: [], count: 0 };
@@ -330,7 +330,7 @@ export function decorateMessage(root, assets, options = {}) {
         const entry = parsed[index];
         if (entry.kind === 'dialogue') {
           narration = null;
-          const rendered = renderEntry(doc, entry, line, assets, () => alive, {userName,onAvatar}, assetUpdates);
+          const rendered = renderEntry(doc, entry, line, assets, () => alive, settings, assetUpdates);
           if (entry.room) {
             if (thread?.dataset.room !== entry.room) {
               thread = element(doc, 'section', 'bd-chat');

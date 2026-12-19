@@ -1,7 +1,8 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.11.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.11.0";
-import { MODULES } from "./modules.js?v=2.11.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.11.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.12.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.12.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.12.0";
+import { MODULES } from "./modules.js?v=2.12.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.12.0";
 
 export class DialogueController {
   constructor({ getContext, assets, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
@@ -159,8 +160,13 @@ export class DialogueController {
 
   setSettings(settings) {
     const next = readSettings(settings);
-    if (next.masterEnabled !== this.settings.masterEnabled || MODULES.some(({key}) => next[key] !== this.settings[key])) {
-      for (const id of this.active.keys()) this.dirty.add(id);
+    const changed = ({key}) => next[key] !== this.settings[key];
+    const modulesChanged = next.masterEnabled !== this.settings.masterEnabled || MODULES.some(changed);
+    const puppiesChanged = PUPPY_GROUPS.some(changed);
+    if (modulesChanged || puppiesChanged) {
+      for (const [id,entry] of this.active) {
+        if (modulesChanged || entry.content.querySelector('.bd-chat-row[data-kind=sticker]')) this.dirty.add(id);
+      }
     }
     this.settings = next;
     this.observer?.disconnect();

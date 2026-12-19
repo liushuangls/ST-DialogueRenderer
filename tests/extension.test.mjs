@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.11.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.11.0";
-import { createExtension } from "../src/extension.js?v=2.11.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.11.0";
+import { AvatarDB } from "../src/storage.js?v=2.12.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.12.0";
+import { createExtension } from "../src/extension.js?v=2.12.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.12.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.11.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.11.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.12.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.12.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -87,21 +87,34 @@ test('online chat has an independent persisted switch, injection and rendering l
   }
 });
 
-test('default online chat teaches native emoji and advertises only available custom stickers', async () => {
+test('chat keeps native emoji and scopes the puppy and custom sticker prompts independently', async () => {
   const f = await fixture();
   const prompt = () => f.prompts.get('dialogue-renderer/online-chat').text;
   try {
     assert.match(prompt(), /原生 Emoji/);
-    assert.doesNotMatch(prompt(), /QQ|@sticker:|\[微笑\]/);
+    assert.doesNotMatch(prompt(), /QQ|猫咪|类脑|\[微笑\]/);
+    assert.match(prompt(), /@sticker:.*线条小狗:动作.*开心.*贴贴/);
+    const content=f.dom.window.document.querySelector('.mes_text');
+    f.context.chat[0].mes='@sticker:群|我|线条小狗:开心';
+    content.innerHTML='<p>'+f.context.chat[0].mes+'</p>';
+    await tick();
+    assert.ok(content.querySelector('.bd-puppy'));
+    await f.app.setSettings({puppyDailyEnabled:false});
+    assert.doesNotMatch(prompt(),/开心/);
+    assert.match(prompt(),/贴贴/);
+    assert.equal(content.querySelector('.bd-puppy'),null);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.puppyDailyEnabled,false);
+    await f.app.setSettings({puppySocialEnabled:false});
+    assert.doesNotMatch(prompt(),/@sticker:|线条小狗/);
     await f.db.add(STICKER_SCOPE,'晚安',new Blob(['gif'],{type:'image/gif'}));
     await f.app.refresh();
     assert.match(prompt(), /@sticker:.*晚安/);
     assert.match(prompt(), /原生 Emoji/);
     const custom = '自定义在线聊天';
-    await f.app.setSettings({modulePrompts:{chat:custom}});
+    await f.app.setSettings({puppyDailyEnabled:true,modulePrompts:{chat:custom}});
     assert.equal(prompt(),custom);
     await f.db.delete(STICKER_SCOPE,'晚安');
-    await f.app.setSettings({modulePrompts:{}});
+    await f.app.setSettings({puppyDailyEnabled:false,modulePrompts:{}});
     assert.match(prompt(), /原生 Emoji/);
     assert.doesNotMatch(prompt(), /@sticker:|晚安/);
   } finally { await f.close(); }
@@ -541,7 +554,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.11.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.12.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

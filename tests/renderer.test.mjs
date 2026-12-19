@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.12.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.11.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.11.0";
-import { DialogueController } from "../src/controller.js?v=2.11.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.11.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.12.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.12.0";
+import { DialogueController } from "../src/controller.js?v=2.12.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.12.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -30,9 +31,11 @@ test('counting is by AI replies even with consecutive replies and tool/system/us
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
   assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
-    momentsEnabled:false, sceneEnabled:false, socialEnabled:false, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
+    puppyDailyEnabled:true, puppySocialEnabled:true, momentsEnabled:false, sceneEnabled:false, socialEnabled:false, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
   assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
   assert.equal(readSettings({ onlineEnabled: false }).onlineEnabled, false);
+  assert.equal(readSettings({puppyDailyEnabled:false}).puppyDailyEnabled,false);
+  assert.throws(() => readSettings({ puppySocialEnabled:1 }),/互动/);
   assert.throws(() => readSettings({ onlineEnabled:'true' }), /在线聊天/);
   assert.throws(() => readSettings({ recentAiCount: 0 }), /1–100/);
   assert.throws(() => readSettings({ recentAiCount: 2.5 }), /1–100/);
@@ -411,7 +414,7 @@ test('mixed story cards attach interactions only to the preceding post and retai
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.11.0");
+  const {MODULES}=await import("../src/modules.js?v=2.12.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');
@@ -493,6 +496,56 @@ test('named custom stickers still load and revert to text on deletion', async ()
   view.updateAssets(); await tick();
   assert.equal(bubble.querySelector('img'),null);
   assert.equal(bubble.textContent,'[表情] 偷笑');
+  view.dispose();
+  f.dom.window.close();
+});
+
+test('all 48 puppy stickers use fixed unique URLs and restore their original text', () => {
+  const f=fixture();
+  const items=PUPPY_GROUPS.flatMap(group=>group.items);
+  assert.deepEqual(PUPPY_GROUPS.map(group=>group.items.length),[24,24]);
+  assert.equal(new Set(items.map(item=>item.url)).size,48);
+  assert.equal(new Set(items.map(item=>item.action)).size,48);
+  const lines=items.map(item=>'@sticker:摄影社|我|线条小狗:'+item.action);
+  const content=addMessage(f.document,0,lines.join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets);
+  const images=content.querySelectorAll('.bd-sticker-image');
+  assert.equal(images.length,48);
+  for (const [i,img] of images.entries()) {
+    assert.equal(img.src,items[i].url);
+    assert.match(img.src,/^https:\/\/cdn2?\.cdnstep\.com\/[a-zA-Z0-9]{20}\/\d+-1\.thumb128\.png$/);
+    assert.equal(img.crossOrigin,'anonymous');
+    assert.equal(img.referrerPolicy,'no-referrer');
+    assert.ok(img.alt.endsWith(items[i].action));
+  }
+  view.updateAssets();
+  assert.equal(content.querySelector('.bd-puppy'),images[0]);
+  images[0].dispatchEvent(new f.dom.window.Event('error'));
+  assert.equal(content.querySelector('.bd-chat-text').textContent,'[线条小狗·开心]');
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
+test('disabled, unknown and uploaded stickers stay separate from the puppy catalogue', async () => {
+  const f=fixture();
+  const requested=[];
+  f.assets.db={getBlobUrl:async (_,name)=>{requested.push(name);return '/custom.gif';}};
+  const content=addMessage(f.document,0,[
+    '@sticker:群|我|线条小狗:开心','@sticker:群|我|线条小狗：抱抱',
+    '@sticker:群|我|线条小狗:https://example.org/user.png','@sticker:群|我|抱抱',
+    '@chat:群|我|🤭',
+  ].join('\n'));
+  const view=decorateMessage(content,f.assets,{puppyDailyEnabled:false});
+  await tick();
+  const bubbles=content.querySelectorAll('.bd-chat-text');
+  assert.equal(bubbles[0].textContent,'[线条小狗·开心]');
+  assert.equal(bubbles[1].querySelector('.bd-puppy').alt,'线条小狗·抱抱');
+  assert.equal(bubbles[2].querySelector('img'),null);
+  assert.deepEqual(requested,['抱抱']);
+  assert.equal(bubbles[3].querySelector('img').getAttribute('src'),'/custom.gif');
+  assert.equal(bubbles[4].textContent,'🤭');
   view.dispose();
   f.dom.window.close();
 });
