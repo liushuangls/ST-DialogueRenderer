@@ -1,13 +1,13 @@
-import { createExtension } from "../src/extension.js?v=2.7.0";
-import { AvatarDB } from "../src/storage.js?v=2.7.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.7.0";
+import { createExtension } from "../src/extension.js?v=2.8.0";
+import { AvatarDB } from "../src/storage.js?v=2.8.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.8.0";
 
 const output = document.getElementById('result');
 const passes = [];
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 const events = new Map(); const prompts = new Map();
 const context = {
-  chat: [], characters: [{ avatar: 'demo.png' }], characterId: 0, name2: '测试卡', chatId: 'preview', extensionSettings: {},
+  chat: [], characters: [{ avatar: 'demo.png' }], characterId: 0, name1: '测试用户', name2: '测试卡', chatId: 'preview', extensionSettings: {},
   eventTypes: { APP_READY: 'ready', CHAT_CHANGED: 'chat', CHARACTER_MESSAGE_RENDERED: 'rendered' },
   eventSource: {
     on(name, callback) { if (!events.has(name)) events.set(name, new Set()); events.get(name).add(callback); },
@@ -377,6 +377,32 @@ try {
   manager.close(); await app.refresh(); await tick();
   check(story.querySelector('[data-name="茶馆老板娘"] .dc-msg-avatar img')?.src.includes('/anime01.webp'), 'manual built-in assignment did not override automatic selection');
   passes.push('PASS 八批共 80 张透明头像；分组新建、改名、排序、移动头像、定向上传、选用、头像改名及删除生效');
+  const online = addMessage('手机响了。\n\n@chat:摄影社|小林|到了吗？\n\n@chat:摄影社|我|在门口了。\n@chat:摄影社|小雪|**等我** ' + 'A'.repeat(120));
+  const original = online.innerHTML;
+  const onlineSwitch = document.getElementById('bd-online');
+  check(!onlineSwitch.checked, 'online mode should be opt-in');
+  onlineSwitch.click();
+  await until(() => online.querySelectorAll('.bd-chat-row img').length === 3);
+  check(online.querySelectorAll('.bd-chat').length === 1, 'consecutive messages share a single chat');
+  const [incoming, own, other] = online.querySelectorAll('.bd-chat-row');
+  for (const row of [incoming,own,other]) {
+    const avatar = row.querySelector('.dc-msg-avatar').getBoundingClientRect();
+    const bubble = row.querySelector('.bd-chat-text');
+    const box = bubble.getBoundingClientRect();
+    check(row === own ? box.right < avatar.left : box.left > avatar.right, 'chat message alignment');
+    check(getComputedStyle(bubble).backgroundColor === (row === own ? 'rgb(149, 236, 105)' : 'rgb(255, 255, 255)'), 'chat message colors');
+    // The outgoing tail deliberately extends 5px past the bubble. Measure text itself.
+    const textRange = document.createRange();
+    textRange.selectNodeContents(bubble);
+    const textBounds = textRange.getBoundingClientRect();
+    check(textBounds.left >= box.left && textBounds.right <= box.right && fits(row), 'long chat text must wrap');
+  }
+  check(other.querySelector('strong').textContent === '等我', 'chat message rich text');
+  await app.setSettings({enabled:false});
+  check(online.querySelector('.bd-chat') && !online.querySelector('.bd-narration'), 'online chat can render on its own');
+  onlineSwitch.click(); await tick();
+  check(online.innerHTML === original && !prompts.get('dialogue-renderer/online-chat'), 'disabling chat restores markup and injection');
+  passes.push('PASS 私聊与群聊独立开关、左右气泡、头像、长消息换行与原文恢复');
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
   output.textContent = passes.join('\n') + '\nFAIL ' + (error.stack || error.message);

@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.7.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.7.0";
-import { DialogueController } from "../src/controller.js?v=2.7.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.7.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.8.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.8.0";
+import { DialogueController } from "../src/controller.js?v=2.8.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.8.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -29,7 +29,8 @@ const contextFor = chat => ({ chat, characterId: 0, chatId: 'one', extensionSett
 test('counting is by AI replies even with consecutive replies and tool/system/user messages', () => {
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
-  assert.deepEqual(readSettings(), { enabled: true, recentAiCount: 3 });
+  assert.deepEqual(readSettings(), { enabled: true, onlineEnabled: false, recentAiCount: 3 });
+  assert.throws(() => readSettings({ onlineEnabled:'true' }), /在线聊天/);
   assert.throws(() => readSettings({ recentAiCount: 0 }), /1–100/);
   assert.throws(() => readSettings({ recentAiCount: 2.5 }), /1–100/);
 });
@@ -50,6 +51,56 @@ test('explicit speech/thought types preserve rich text, avatars and exact DOM re
   view.dispose();
   assert.equal(content.innerHTML, before); assert.equal(content.querySelector('p'), paragraph);
   assert.equal(content.hasAttribute('style'), false); assert.equal(content.hasAttribute('data-bd-color-mode'), false);
+  f.dom.window.close();
+});
+
+test('group messages join across Markdown paragraphs, break on narration and room changes, and restore all nodes', async () => {
+  const f = fixture();
+  const content = addMessage(f.document, 0, [
+    '她点开手机。', '@chat:摄影社|小雪|**出发** | A', '', '@chat:摄影社|我|好',
+    '@chat:摄影社|小周|集合啦', '@say:小雪|平静|走吧。', '@chat:摄影社|刘爽|稍等',
+    '@chat:小雪|小雪|到门口了', '手机又震了一下。', '@chat:小雪|{{user}}|收到',
+  ].join('\n'));
+  const original = content.innerHTML;
+  const first = content.firstChild;
+  const names = [];
+  f.assets.resolve = async (name, mood) => { names.push([name, mood]); return { avatar:'/face.png' }; };
+  const view = decorateMessage(content, f.assets, { onlineEnabled:true, userName:'刘爽' });
+  await tick();
+  const rooms = [...content.querySelectorAll('.bd-chat')];
+  assert.deepEqual(rooms.map(room => room.dataset.room), ['摄影社','摄影社','小雪','小雪']);
+  assert.deepEqual(rooms.map(room => room.querySelectorAll('.bd-chat-row').length), [3,1,1,1]);
+  assert.equal(content.querySelector('.bd-chat-text strong').textContent, '出发');
+  assert.equal(content.querySelector('.bd-chat-text').textContent, '出发 | A');
+  assert.equal(content.querySelectorAll('.bd-chat-row[data-own=true]').length, 3);
+  assert.equal(content.querySelectorAll('.bd-chat-row img').length, 6);
+  assert.deepEqual(names.filter(([n]) => n === '刘爽'), Array(3).fill(['刘爽', '']));
+  assert.equal(content.querySelectorAll('.dc-msg').length, 1);
+  assert.equal(content.textContent.includes('@chat:'), false);
+  view.dispose();
+  assert.equal(content.innerHTML, original);
+  assert.equal(content.firstChild, first);
+  f.dom.window.close();
+});
+
+test('online-only mode leaves code, reasoning and dialogue alone, including during streaming', () => {
+  const f = fixture();
+  const content = addMessage(f.document, 0, '开头\n\n@say:小林|平静|你好\n\n@chat:小林|小林|到了\n@chat:小林|');
+  content.insertAdjacentHTML('afterbegin', '<details><p>@chat:备注|甲|测试</p></details><p><code>@chat:忽略|乙|代码</code></p>');
+  const before = content.innerHTML;
+  const options = { enabled:false, onlineEnabled:true };
+  const view = decorateMessage(content, f.assets, { ...options, streaming:true });
+  assert.equal(view.count, 1);
+  assert.equal(view.diagnostics.length, 0);
+  assert.match(content.textContent, /@say:小林/);
+  assert.equal(content.querySelectorAll('.dc-msg,.bd-narration').length, 0);
+  assert.equal(content.querySelector('code').textContent, '@chat:忽略|乙|代码');
+  view.dispose();
+  const final = decorateMessage(content, f.assets, options);
+  assert.equal(final.diagnostics.length, 1);
+  content.innerHTML = content.innerHTML;
+  final.dispose();
+  assert.equal(content.innerHTML, before);
   f.dom.window.close();
 });
 

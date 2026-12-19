@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.7.0";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.7.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.8.0";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.8.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -78,7 +78,7 @@ function candidates(root) {
   const result = [];
   function visit(node) {
     if (node.nodeType === 3) {
-      if (/(?:@say|@think)/.test(node.textContent)) result.push(node);
+      if (/@(?:say|think|chat)/.test(node.textContent)) result.push(node);
       return;
     }
     if (node.nodeType !== 1 || node.matches(PROTECTED)) return;
@@ -94,19 +94,24 @@ function candidates(root) {
   return result;
 }
 
+function createAvatar(doc, name) {
+  const avatar = element(doc, 'div', 'dc-msg-avatar');
+  avatar.setAttribute('aria-hidden', 'true');
+  const placeholder = element(doc, 'span', 'dc-msg-avatar-ph');
+  let hash = 0;
+  for (const letter of name.toLowerCase()) hash = (Math.imul(hash, 31) + letter.codePointAt(0)) >>> 0;
+  placeholder.style.backgroundColor = AVATAR_COLORS[hash % AVATAR_COLORS.length];
+  avatar.append(placeholder);
+  return { avatar, placeholder };
+}
+
 export function createDialogueRow(doc, name, type, content) {
   const thought = type === 'think';
   const msg = element(doc, 'div', 'dc-msg');
   msg.dataset.name = name.toLowerCase();
   msg.dataset.thought = thought ? '1' : '0';
   const speaker = element(doc, 'div', 'dc-msg-speaker');
-  const avatar = element(doc, 'div', 'dc-msg-avatar');
-  avatar.setAttribute('aria-hidden', 'true');
-  const placeholder = element(doc, 'span', 'dc-msg-avatar-ph');
-  let hash = 0;
-  for (const letter of msg.dataset.name) hash = (Math.imul(hash, 31) + letter.codePointAt(0)) >>> 0;
-  placeholder.style.backgroundColor = AVATAR_COLORS[hash % AVATAR_COLORS.length];
-  avatar.append(placeholder);
+  const { avatar, placeholder } = createAvatar(doc, name);
   speaker.append(element(doc, 'span', 'dc-msg-name', name), avatar);
   const text = element(doc, 'div', 'dc-msg-text');
   const body = element(doc, 'span', 'dc-msg-text-content' + (thought ? ' dc-msg-text-content-thought' : ''));
@@ -114,6 +119,19 @@ export function createDialogueRow(doc, name, type, content) {
   text.append(body);
   msg.append(speaker, text);
   return { node: msg, avatar, placeholder };
+}
+
+function createChatRow(doc, name, own, content) {
+  const node = element(doc, 'div', 'bd-chat-row');
+  node.dataset.name = name.toLowerCase();
+  node.dataset.own = String(own);
+  const { avatar, placeholder } = createAvatar(doc, name);
+  const column = element(doc, 'div', 'bd-chat-column');
+  const text = element(doc, 'div', 'bd-chat-text');
+  text.append(content);
+  column.append(element(doc, 'span', 'bd-chat-name', name), text);
+  node.append(avatar, column);
+  return { node, avatar, placeholder };
 }
 
 export function setDialogueAvatar({ avatar, placeholder }, url) {
@@ -133,17 +151,23 @@ export function setDialogueAvatar({ avatar, placeholder }, url) {
   } else if (image.getAttribute('src') !== url) image.src = url;
 }
 
-function bubble(doc, parsed, line, assets, isAlive) {
+function bubble(doc, parsed, line, assets, isAlive, userName) {
   const range = rangeFor(doc, line, parsed.start, parsed.end);
-  const row = createDialogueRow(doc, parsed.name, parsed.type, range ? cloneInline(range) : parsed.text);
+  const content = range ? cloneInline(range) : parsed.text;
+  const online = parsed.type === 'chat';
+  const selfAlias = online && /^(我|\{\{user\}\})$/i.test(parsed.name);
+  const name = selfAlias ? (userName || '我') : parsed.name;
+  const own = selfAlias || name.toLowerCase() === userName.toLowerCase();
+  const row = online ? createChatRow(doc, name, own, content) : createDialogueRow(doc, name, parsed.type, content);
   const msg = row.node;
   let assetRevision = 0;
   function updateAssets() {
     const revision = ++assetRevision;
-    const group = assets.getMood(parsed.mood);
-    const groupId = group?.id || '';
-    if (msg.dataset.moodGroup !== groupId) msg.dataset.moodGroup = groupId;
-    assets.resolve(parsed.name, parsed.mood).then(resolved => {
+    if (!online) {
+      const groupId = assets.getMood(parsed.mood)?.id || '';
+      if (msg.dataset.moodGroup !== groupId) msg.dataset.moodGroup = groupId;
+    }
+    assets.resolve(name, parsed.mood ?? '').then(resolved => {
       if (!isAlive() || revision !== assetRevision) return;
       setDialogueAvatar(row, resolved.avatar);
     }).catch(error => { if (isAlive() && revision === assetRevision) assets.onError(error); });
@@ -192,7 +216,7 @@ export function applyStyles(root, settings) {
 }
 
 /** Decorate host-formatted DOM; no raw-message regex pass and no code-block iframe. */
-export function decorateMessage(root, assets, { signal, streaming = false } = {}) {
+export function decorateMessage(root, assets, { signal, streaming = false, enabled = true, onlineEnabled = false, userName = '' } = {}) {
   if (signal?.aborted) return { dispose() {}, updateStyles() {}, updateAssets() {}, diagnostics: [], count: 0 };
   if (root.classList.contains('bd-content') || root.hasAttribute('data-bd-view')) throw new Error('该消息已经由对话渲染系统接管');
   const doc = root.ownerDocument;
@@ -212,7 +236,7 @@ export function decorateMessage(root, assets, { signal, streaming = false } = {}
   const blocks = candidates(root).map(original => {
     const lines = linesOf(original);
     const parsed = lines.map(line => {
-      if (!isDialogueCandidate(line.text)) return { kind: 'text' };
+      if (!isDialogueCandidate(line.text, { enabled, onlineEnabled })) return { kind: 'text' };
       const start = line.text.indexOf('@');
       const span = line.spans.find(item => item.start <= start && start < item.end);
       if (span?.node.parentElement?.closest('code,pre')) return { kind: 'text' };
@@ -241,20 +265,42 @@ export function decorateMessage(root, assets, { signal, streaming = false } = {}
     applyStyles(root, assets.settings);
     ownedProperties = Array.from(root.style).filter(key => key.startsWith('--bd-'));
 
+    let thread = null;
+    let previousSegment = null;
     for (const { original, lines, parsed } of blocks) {
       if (!parsed.some(line => line.kind === 'dialogue')) continue;
+      // Markdown can split one conversation into adjacent paragraphs. Keep each
+      // source block's own restoration marker even when its rows share a frame.
+      let before = original.previousSibling;
+      while (before?.nodeType === 3 && !before.data.trim()) before = before.previousSibling;
+      if (before !== previousSegment) thread = null;
       const segment = element(doc, 'div', 'bd-segment');
+      if (!enabled) segment.classList.add('bd-chat-only');
       const token = viewId + ':' + patches.length;
       segment.dataset.bdOwned = token;
       let narration;
       lines.forEach((line, index) => {
-        if (parsed[index].kind === 'dialogue') {
+        const entry = parsed[index];
+        if (entry.kind === 'dialogue') {
           narration = null;
-          const rendered = bubble(doc, parsed[index], line, assets, () => alive);
-          segment.append(rendered.node);
+          const rendered = bubble(doc, entry, line, assets, () => alive, userName);
+          if (entry.type === 'chat') {
+            if (thread?.dataset.room !== entry.room) {
+              thread = element(doc, 'section', 'bd-chat');
+              thread.dataset.room = entry.room;
+              thread.setAttribute('aria-label', '聊天记录 · ' + entry.room);
+              thread.append(element(doc, 'div', 'bd-chat-title', entry.room));
+              segment.append(thread);
+            }
+            thread.append(rendered.node);
+          } else {
+            thread = null;
+            segment.append(rendered.node);
+          }
           assetUpdates.push(rendered.updateAssets);
         } else if (line.text.trim()) {
-          if (!narration) { narration = element(doc, 'div', 'dc-narration-block'); segment.append(narration); }
+          thread = null;
+          if (!narration) { narration = element(doc, 'div', enabled ? 'dc-narration-block' : ''); segment.append(narration); }
           const p = element(doc, 'p');
           const range = rangeFor(doc, line);
           if (range) p.append(cloneInline(range));
@@ -262,10 +308,11 @@ export function decorateMessage(root, assets, { signal, streaming = false } = {}
         }
       });
       original.replaceWith(segment);
+      previousSegment = segment;
       patches.push({ original, segment, token });
     }
     // Decorate only plain narrative blocks. Dedicated HTML/code runtimes keep ownership.
-    for (const node of root.children) {
+    for (const node of enabled ? root.children : []) {
       if (!node.matches('p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,hr,table') || node.matches(STYLE_PROTECTED) || node.querySelector(STYLE_PROTECTED)) continue;
       if (!node.classList.contains('bd-narration')) {
         const hadClass = node.hasAttribute('class');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt } from "../src/protocol.js?v=2.7.0";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.7.0";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.8.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.8.0";
 
 test('explicit types use only two separators and preserve body offsets, punctuation and Markdown', () => {
   const line = '  @say: Alice | 平静 |  _请按 [Enter]_ 或选择 A | B。  ';
@@ -27,6 +27,25 @@ test('malformed protocol fields fail with specific reasons and unfinished tails 
     assert.equal(result.kind, 'invalid'); assert.match(result.reason, reason);
   }
   assert.equal(parseDialogueLine('@think:Alice|', { incomplete: true }).kind, 'incomplete');
+});
+
+test('online chat distinguishes conversation and sender, leaving message text intact', () => {
+  const line = '  @chat: 周末摄影群 | 林雪 |  选 **A** | B？  ';
+  const parsed = parseDialogueLine(line);
+  assert.equal(parsed.type, 'chat');
+  assert.equal(parsed.room, '周末摄影群');
+  assert.equal(parsed.name, '林雪');
+  assert.equal(line.slice(parsed.start, parsed.end), '选 **A** | B？');
+  assert.equal(parsed.text, '选 **A** | B？');
+  assert.equal(parseDialogueLine('正文 @chat:工作室|小林|好').kind, 'text');
+  for (const line of ['@chat: |阿雪|消息', '@chat:群||消息', '@chat:群|小雪| ', '@chat:群|小雪', '@chat：群|小雪|好']) {
+    assert.equal(parseDialogueLine(line).kind, 'invalid');
+    assert.equal(parseDialogueLine(line, {incomplete:true}).kind, 'incomplete');
+  }
+  assert.doesNotMatch(buildDefaultPrompt(), /@chat/);
+  for (const line of ONLINE_CHAT_PROMPT.split('\n').filter(line => line.startsWith('@'))) {
+    assert.equal(parseDialogueLine(line).type, 'chat');
+  }
 });
 
 test('generated prompt is concise and carries one reference per mood without dictating the story', () => {

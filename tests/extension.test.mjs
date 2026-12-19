@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.7.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.7.0";
-import { createExtension } from "../src/extension.js?v=2.7.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.7.0";
+import { AvatarDB } from "../src/storage.js?v=2.8.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.8.0";
+import { createExtension } from "../src/extension.js?v=2.8.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.8.0";
 
-import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.7.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.7.0";
+import { AVATAR_POOL_SCOPE, getCurrentCharId } from "../src/context.js?v=2.8.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.8.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -36,6 +36,49 @@ async function fixture({ syncEnabled = false } = {}) {
   return { dom, db, app, context, events, prompts, get saves() { return saves; },
     async close() { await app.dispose(); dom.window.close(); } };
 }
+
+test('online chat has an independent persisted switch, injection and rendering lifecycle', async () => {
+  const f = await fixture();
+  const online = 'dialogue-renderer/online-chat';
+  try {
+    const doc = f.dom.window.document;
+    const toggle = doc.querySelector('#bd-online');
+    const message = doc.querySelector('.mes_text');
+    const original = '@say:A|平静|好的\n@chat:读书群|测试用户|你好';
+    f.context.chat[0].mes = original;
+    message.innerHTML = '<p>' + original.replace('\n', '<br>') + '</p>';
+    await tick();
+    assert.equal(toggle.checked, false);
+    assert.equal(f.prompts.get(online).text, '');
+    const normalPrompt = f.prompts.get(PROMPT_ID).text;
+    assert.equal(message.querySelector('.bd-chat'), null);
+    toggle.click(); await tick();
+    assert.equal(f.context.extensionSettings.dialogue_renderer.onlineEnabled, true);
+    assert.equal(f.prompts.get(PROMPT_ID).text, normalPrompt);
+    assert.match(f.prompts.get(online).text, /@chat:/);
+    assert.equal(message.querySelectorAll('.bd-chat,.dc-msg').length, 2);
+    assert.equal(message.querySelector('.bd-chat-row').dataset.own, 'true');
+    await f.app.setSettings({ enabled:false });
+    assert.equal(f.prompts.get(PROMPT_ID).text, '');
+    assert.match(f.prompts.get(online).text, /@chat:/);
+    assert.equal(message.querySelector('.dc-msg'), null);
+    assert.ok(message.querySelector('.bd-chat'));
+    f.context.name1 = '新用户';
+    f.app.controller.reconcile();
+    assert.equal(message.querySelector('.bd-chat-row').dataset.own, 'false');
+    message.innerHTML = '<p>@chat:读书群|我|第二条消息</p>';
+    await tick();
+    assert.equal(message.querySelector('.bd-chat-text').textContent, '第二条消息');
+    await f.app.setSettings({ onlineEnabled:false });
+    assert.equal(message.innerHTML, '<p>@chat:读书群|我|第二条消息</p>');
+    assert.equal(f.prompts.get(online).text, '');
+    assert.equal(f.context.chat[0].mes, original);
+    await f.app.setSettings({ onlineEnabled:true });
+  } finally {
+    await f.close();
+    assert.equal(f.prompts.get(online).text, '');
+  }
+});
 
 test('the avatar pool is keyed by card and speaker; explicit and mood images take priority', async () => {
   const f = await fixture();

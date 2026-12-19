@@ -1,12 +1,13 @@
-import { AvatarDB } from "./storage.js?v=2.7.0";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.7.0";
-import { configureContext } from "./context.js?v=2.7.0";
-import { buildInjectionPrompt } from "./protocol.js?v=2.7.0";
-import { RenderAssets } from "./assets.js?v=2.7.0";
-import { DialogueController } from "./controller.js?v=2.7.0";
-import { readSettings, SETTINGS_KEY } from "./settings.js?v=2.7.0";
+import { AvatarDB } from "./storage.js?v=2.8.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.8.0";
+import { configureContext } from "./context.js?v=2.8.0";
+import { buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "./protocol.js?v=2.8.0";
+import { RenderAssets } from "./assets.js?v=2.8.0";
+import { DialogueController } from "./controller.js?v=2.8.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.8.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
+const ONLINE_PROMPT_ID = 'dialogue-renderer/online-chat';
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -40,7 +41,8 @@ export function createExtension({ getContext, document = globalThis.document,
 
   function renderStatus() {
     if (!controls) return;
-    controls.status.textContent = settings.enabled ? `已启用 · 最近 ${settings.recentAiCount} 条 AI 回复` : '已关闭 · 显示原始消息';
+    const modes = [settings.enabled && '对话', settings.onlineEnabled && '在线聊天'].filter(Boolean);
+    controls.status.textContent = modes.length ? `${modes.join('、')}已启用 · 最近 ${settings.recentAiCount} 条 AI 回复` : '已关闭 · 显示原始消息';
     controls.diagnostics.textContent = diagnostics.slice(0, 5)
       .map(issue => `消息 #${issue.mesid}，第 ${issue.marker} 个标记：${issue.reason}`).join('\n');
     if (diagnostics.length > 5) controls.diagnostics.textContent += `\n另有 ${diagnostics.length - 5} 处格式问题。`;
@@ -54,6 +56,7 @@ export function createExtension({ getContext, document = globalThis.document,
     if (disposed || revision !== promptRevision) return;
     // IN_CHAT, depth 0, no world-info scan, SYSTEM role.
     getContext().setExtensionPrompt(PROMPT_ID, text, 1, 0, false, 0);
+    getContext().setExtensionPrompt(ONLINE_PROMPT_ID, settings.onlineEnabled ? ONLINE_CHAT_PROMPT : '', 1, 0, false, 0);
     renderStatus();
   }
 
@@ -64,7 +67,7 @@ export function createExtension({ getContext, document = globalThis.document,
     if (disposed) return;
     await syncPrompt();
     controller.refresh();
-    if (settings.enabled || panel?.isOpen) await assets.syncFonts(document);
+    if (renderingEnabled(settings) || panel?.isOpen) await assets.syncFonts(document);
   }
 
   async function previewStyles(changes) {
@@ -88,7 +91,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('对话渲染扩展已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.7.0").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.8.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('对话渲染扩展已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           resolvePreviewAvatar: (name, mood) => assets.resolve(name, mood),
@@ -105,18 +108,19 @@ export function createExtension({ getContext, document = globalThis.document,
 
   async function setSettings(next) {
     const normalized = readSettings({ ...settings, ...next });
-    const wasEnabled = settings.enabled;
+    const wasEnabled = renderingEnabled(settings);
     Object.assign(settings, normalized);
     getContext().extensionSettings[SETTINGS_KEY] = { ...settings };
     getContext().saveSettingsDebounced();
     await ready;
     if (disposed) return;
     controller.setSettings(settings);
-    if (!settings.enabled) { assets.cache.clear(); db.revokeAllUrls(); }
+    if (!renderingEnabled(settings)) { assets.cache.clear(); db.revokeAllUrls(); }
     await syncPrompt();
-    if (settings.enabled && !wasEnabled) await assets.syncFonts(document);
+    if (renderingEnabled(settings) && !wasEnabled) await assets.syncFonts(document);
     if (controls) {
       controls.enabled.checked = settings.enabled;
+      controls.online.checked = settings.onlineEnabled;
       controls.count.value = String(settings.recentAiCount);
     }
   }
@@ -143,19 +147,32 @@ export function createExtension({ getContext, document = globalThis.document,
             <label class="bd-toggle-label" for="bd-enabled" aria-label="启用对话渲染"></label>
           </span>
         </div>
+        <div class="bd-switch-card">
+          <div class="bd-switch-copy">
+            <span class="bd-switch-title" id="bd-online-title">启用在线聊天</span>
+            <p class="bd-switch-description" id="bd-online-description">私聊和群聊显示为聊天记录，自己在右侧，其他人在左侧。</p>
+          </div>
+          <span class="bd-toggle">
+            <input id="bd-online" class="bd-online bd-toggle-input" type="checkbox" role="switch"
+              aria-labelledby="bd-online-title" aria-describedby="bd-online-description">
+            <label class="bd-toggle-label" for="bd-online" aria-label="启用在线聊天"></label>
+          </span>
+        </div>
         <label class="bd-count-label">最近 AI 回复数量 <input class="bd-count text_pole" type="number" min="1" max="100" step="1"></label>
         <small>按实际 AI 回复计数，较早消息保留酒馆原始显示。</small>
         <button class="bd-manager menu_button" type="button">头像、情绪与正文美化</button>
         <div class="bd-status" role="status"></div>
         <div class="bd-diagnostics" role="status"></div><div class="bd-error" role="alert"></div>
-        <small>协议 2.0：台词使用 @say，心理活动使用 @think。更新扩展后请刷新页面。</small>
+        <small>台词用 @say，心声用 @think。在线聊天单独注入 @chat:会话名|发送者|消息正文。</small>
       </div>`;
     container.append(section);
-    controls = { section, enabled: section.querySelector('.bd-enabled'), count: section.querySelector('.bd-count'),
+    controls = { section, enabled: section.querySelector('.bd-enabled'), online: section.querySelector('.bd-online'), count: section.querySelector('.bd-count'),
       status: section.querySelector('.bd-status'), diagnostics: section.querySelector('.bd-diagnostics'), error: section.querySelector('.bd-error') };
     controls.enabled.checked = settings.enabled;
+    controls.online.checked = settings.onlineEnabled;
     controls.count.value = String(settings.recentAiCount);
     controls.enabled.addEventListener('change', () => setSettings({ enabled: controls.enabled.checked }).catch(report));
+    controls.online.addEventListener('change', () => setSettings({ onlineEnabled: controls.online.checked }).catch(report));
     controls.count.addEventListener('change', () => setSettings({ recentAiCount: Number(controls.count.value) }).catch(error => {
       controls.count.value = String(settings.recentAiCount); report(error);
     }));
@@ -179,7 +196,7 @@ export function createExtension({ getContext, document = globalThis.document,
         if (disposed) return;
         await syncPrompt();
         controller.schedule();
-        if (settings.enabled) assets.syncFonts(document).catch(report);
+        if (renderingEnabled(settings)) assets.syncFonts(document).catch(report);
         if (syncEnabled) {
           avatarSync.init().then(refresh).catch(report);
           styleSync.refresh().catch(report);
@@ -218,6 +235,7 @@ export function createExtension({ getContext, document = globalThis.document,
     promptRevision++;
     controller.dispose();
     getContext().setExtensionPrompt(PROMPT_ID, '', 1, 0, false, 0);
+    getContext().setExtensionPrompt(ONLINE_PROMPT_ID, '', 1, 0, false, 0);
     for (const off of listeners) off();
     panel?.destroy();
     avatarSync?.destroy(); styleSync?.destroy(); assets.destroy();

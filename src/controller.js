@@ -1,6 +1,6 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.7.0";
-import { readSettings, recentAiMessageIds, SETTINGS_KEY } from "./settings.js?v=2.7.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.7.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.8.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.8.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.8.0";
 
 export class DialogueController {
   constructor({ getContext, assets, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
@@ -43,7 +43,7 @@ export class DialogueController {
     const { eventSource, eventTypes } = this.getContext();
     for (const name of ['APP_READY', 'CHAT_CHANGED', 'CHAT_LOADED', 'CHARACTER_MESSAGE_RENDERED',
       'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED',
-      'GENERATION_ENDED', 'GENERATION_STOPPED']) {
+      'GENERATION_ENDED', 'GENERATION_STOPPED', 'PERSONA_CHANGED', 'PERSONA_UPDATED']) {
       const event = eventTypes[name];
       if (!event) continue;
       const listener = () => this.ready.then(() => this.schedule()).catch(this.onError);
@@ -79,7 +79,7 @@ export class DialogueController {
 
   observe() {
     const chat = this.document.getElementById('chat');
-    if (chat && this.observer && this.settings.enabled) {
+    if (chat && this.observer && renderingEnabled(this.settings)) {
       this.observer.observe(chat, { childList: true, subtree: true, characterData: true });
     }
   }
@@ -91,7 +91,7 @@ export class DialogueController {
   }
 
   schedule() {
-    if (this.disposed || this.frame !== null || (!this.settings.enabled && this.active.size === 0)) return;
+    if (this.disposed || this.frame !== null || (!renderingEnabled(this.settings) && this.active.size === 0)) return;
     this.frame = this.document.defaultView.requestAnimationFrame(() => {
       this.frame = null;
       try { this.reconcile(); } catch (error) {
@@ -116,13 +116,15 @@ export class DialogueController {
   reconcile() {
     if (this.disposed) return;
     const context = this.getContext();
-    const key = JSON.stringify([context.characterId, context.groupId, context.getCurrentChatId?.() ?? context.chatId]);
+    const { enabled, onlineEnabled } = this.settings;
+    const userName = onlineEnabled ? context.name1?.trim() || '' : '';
+    const key = JSON.stringify([context.characterId, context.groupId, context.getCurrentChatId?.() ?? context.chatId, userName]);
     if (key !== this.chatKey) {
       for (const id of [...this.active.keys()]) this.release(id);
       this.assets.cache.clear();
       this.chatKey = key;
     }
-    const selected = this.settings.enabled
+    const selected = renderingEnabled(this.settings)
       ? recentAiMessageIds(context.chat || [], this.settings.recentAiCount) : new Set();
     const stream = context.streamingProcessor;
     const streamingId = stream && !stream.isFinished && !stream.isStopped ? stream.messageId : null;
@@ -138,10 +140,12 @@ export class DialogueController {
       if (!content?.isConnected || lease?.signal.aborted) continue;
       // Avoid styling unrelated messages, tool output and third-party HTML frontends.
       const raw = String(context.chat[id]?.mes || '');
-      if (!raw.split('\n').some(isDialogueCandidate)) continue;
+      if (!raw.split('\n').some(line => isDialogueCandidate(line, this.settings))) continue;
       if (content.querySelector('[data-bd-owned]')) continue;
       const streaming = id === streamingId;
-      const view = this.mutate(() => decorateMessage(content, this.assets, { signal: lease?.signal, streaming }));
+      const view = this.mutate(() => decorateMessage(content, this.assets, {
+        signal: lease?.signal, streaming, enabled, onlineEnabled, userName,
+      }));
       this.active.set(id, { content, view, streaming });
     }
     const diagnostics = [...this.active].flatMap(([mesid, entry]) => entry.view.diagnostics.map(issue => ({ mesid, ...issue })));
@@ -153,7 +157,11 @@ export class DialogueController {
   }
 
   setSettings(settings) {
-    this.settings = readSettings(settings);
+    const next = readSettings(settings);
+    if (next.enabled !== this.settings.enabled || next.onlineEnabled !== this.settings.onlineEnabled) {
+      for (const id of this.active.keys()) this.dirty.add(id);
+    }
+    this.settings = next;
     this.observer?.disconnect();
     this.reconcile();
     this.observe();

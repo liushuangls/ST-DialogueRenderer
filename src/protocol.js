@@ -1,33 +1,46 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.7.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.8.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
 export const PROMPT_TEMPLATE_KEY = 'prompt_template';
 
-export function isDialogueCandidate(text) {
-  return /^\s*@(say|think)(?=[:：\s|]|$)/.test(text);
+export const ONLINE_CHAT_PROMPT = `[在线聊天格式]
+仅当剧情中实际出现私聊、群聊或短信时，每条已发送的消息独占一行，格式为 @chat:会话名|发送者|消息正文
+私聊用对方姓名作会话名，群聊用群名。同一会话连续书写，会话名保持一致。发送者用人物实际姓名，当前用户发出的消息可写“我”。不要代替用户发言。
+聊天消息不加情绪，不重复写成台词。叙述、当面说话和心声不用此格式，不要为了展示格式新增聊天。
+示例：
+@chat:摄影社|林雪|周六在哪里集合？
+@chat:摄影社|陈砚|老地方，图书馆门口。`;
+
+export function isDialogueCandidate(text, { enabled = true, onlineEnabled = true } = {}) {
+  const marker = /^\s*@(say|think|chat)(?=[:：\s|]|$)/.exec(text);
+  return !!marker && (marker[1] === 'chat' ? onlineEnabled : enabled);
 }
 
 /** Offsets refer to the host-formatted line; Markdown affects presentation only. */
 export function parseDialogueLine(line, { incomplete = false } = {}) {
   if (!isDialogueCandidate(line)) return { kind: 'text' };
   const invalid = reason => ({ kind: incomplete ? 'incomplete' : 'invalid', reason });
-  const header = /^\s*@(say|think):/.exec(line);
-  if (!header) return invalid('类型后需要英文冒号，例如 @say:');
-  if (/[\r\n]/.test(line)) return invalid('每条台词或想法必须独占一行');
+  const header = /^\s*@(say|think|chat):/.exec(line);
+  if (!header) return invalid('类型后需要英文冒号，例如 ' + (line.trimStart().startsWith('@chat') ? '@chat:' : '@say:'));
+  if (/[\r\n]/.test(line)) return invalid('每条消息、台词或想法必须独占一行');
+  const online = header[1] === 'chat';
   const first = line.indexOf('|', header[0].length);
   const second = line.indexOf('|', first + 1);
-  if (first < 0 || second < 0) return invalid('需要 姓名|情绪|正文 三个字段');
-  const name = line.slice(header[0].length, first).trim();
-  const mood = line.slice(first + 1, second).trim();
+  if (first < 0 || second < 0) return invalid(online ? '需要 会话名|发送者|正文 三个字段' : '需要 姓名|情绪|正文 三个字段');
+  const left = line.slice(header[0].length, first).trim();
+  const middle = line.slice(first + 1, second).trim();
+  const name = online ? middle : left;
   const payload = line.slice(second + 1);
   const text = payload.trim();
-  if (!name) return invalid('角色姓名不能为空');
+  if (online && !left) return invalid('会话名不能为空');
+  if (!name) return invalid(online ? '发送者不能为空' : '角色姓名不能为空');
   if (/^(旁白|narrator)$/i.test(name)) return invalid('叙述应写成普通段落，不使用角色行');
-  if (!mood) return invalid('情绪不能为空');
+  if (!online && !middle) return invalid('情绪不能为空');
   if (!text) return invalid('正文不能为空');
   const start = second + 1 + payload.indexOf(text);
-  return { kind: 'dialogue', type: header[1], name, mood, text, start, end: start + text.length };
+  const fields = online ? { room: left } : { mood: middle };
+  return { kind: 'dialogue', type: header[1], name, ...fields, text, start, end: start + text.length };
 }
 
 export function validatePromptTemplate(value) {
