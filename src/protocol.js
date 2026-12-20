@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.18.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.19.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.18.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.19.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -23,9 +23,13 @@ const labels = {
   sender:'发件人', recipient:'收件人', source:'来源',
   following:'关注数', followers:'粉丝数', works:'作品数', verified:'认证', privacy:'可见性', relation:'关注关系',
   joined:'加入时间', category:'栏目',
+  medium:'通话类型', participants:'通话对象', visual:'画面描述', remark:'备注', place:'地点', distance:'距离',
 };
 
 const fieldLabels = {
+  receipt:{state:'消息回执'}, typing:{state:'输入状态'}, friend:{name:'联系人',state:'好友状态',text:'验证消息'},
+  contact:{name:'联系人',location:'地区',relation:'关系',text:'签名'}, location:{text:'地址'},
+  photo:{text:'图片描述'}, forward:{text:'转发内容'}, rtc:{text:'通话字幕',time:'时间或时长'},
   profile:{name:'昵称',likes:'获赞数',text:'简介'}, account:{location:'所在地'}, profileitem:{text:'内容'},
   email:{ title:'主题' }, newscomment:{ name:'昵称', text:'评论' },
   phone:{ name:'联系人', text:'备注' }, post:{ name:'作者' },
@@ -36,8 +40,16 @@ const fieldLabels = {
 const callStates = new Map([
   ['来电','来电'], ['未接来电','未接来电'], ['未接','未接来电'], ['拨出','拨出'],
   ['通话中','通话中'], ['已拒接','已拒接'], ['拒接','已拒接'], ['已取消','已取消'],
-  ['通话结束','通话结束'], ['已挂断','通话结束'],
+  ['通话结束','通话结束'], ['已挂断','通话结束'], ['挂断','通话结束'],
 ]);
+
+const states = {
+  friend:['收到申请','发出申请','已通过','已拒绝','已拉黑','被拉黑','已删除','被删除'],
+  receipt:['已读','未读','已送达','发送失败','被拒收','需验证'],
+  typing:['正在输入','正在录音','输入中断'],
+};
+
+export const receiptTypes = new Set(['chat','voice','reply','sticker','photo','location','forward','pay','gift','poll','announce']);
 
 // Offsets refer to the line already formatted by the host.
 export function parseDialogueLine(line, { incomplete = false } = {}) {
@@ -68,10 +80,28 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     entry[field] = value;
     cursor = end + 1;
   }
-  if (type === 'phone') {
+  if (states[type] && !states[type].includes(entry.state)) return invalid('未知' + fieldNames.state + '：' + entry.state);
+  if (type === 'rtc') {
+    if (!['视频','语音'].includes(entry.medium)) return invalid('通话类型应为语音或视频');
+    const names = entry.participants.split(/[、,，]/).map(s=>s.trim());
+    if (names.some(name=>!name || name === '-') || names.every(n=>/^(我|\{\{user\}\})$/i.test(n))) return invalid('通话需填写对方姓名');
+    entry.participants = [...new Set(names)];
+  }
+  if (type === 'phone' || type === 'rtc') {
     if (!callStates.has(entry.state)) return invalid('未知通话状态：' + entry.state);
     entry.state = callStates.get(entry.state);
   }
+  if (type === 'forward') {
+    entry.messages = [];
+    for (const part of entry.text.split('\\n')) {
+      const match = /^([^:：]+)[:：](.+)$/.exec(part);
+      if (!match?.[1].trim() || !match[2].trim()) return invalid('转发内容应为 姓名：消息，多条用 \\n 分开');
+      entry.messages.push({name:match[1].trim(),text:match[2].trim()});
+    }
+  }
+  if (type === 'photo' && entry.text === '-') return invalid('图片描述不能为空');
+  if (type === 'location' && entry.place === '-' && entry.text === '-') return invalid('位置需要地点或地址');
+  if (['friend','contact'].includes(type) && entry.name === '-') return invalid('联系人不能为空');
   if (type === 'scene' && fields.every(field => entry[field] === '-')) return invalid('场景信息全部为空');
   if (type === 'profile' && entry.name === '-') return invalid('主页需要昵称');
   if (type === 'account') {

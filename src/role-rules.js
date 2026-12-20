@@ -1,5 +1,5 @@
-import { GLOBAL_CHAR_ID } from "./context.js?v=2.18.0";
-import { parseDialogueLine } from "./protocol.js?v=2.18.0";
+import { GLOBAL_CHAR_ID } from "./context.js?v=2.19.0";
+import { parseDialogueLine } from "./protocol.js?v=2.19.0";
 
 export const nameKey = value => value.trim().normalize('NFKC').toLowerCase();
 
@@ -71,7 +71,8 @@ export function conversationNames(context) {
       if (!line.includes('@')) continue;
       const item = parseDialogueLine(line);
       if (item.kind !== 'dialogue') continue;
-      if (item.name) named = true;
+      if (item.name || item.participants) named = true;
+      item.participants?.forEach(add);
       add(item.name);
       add(item.target);
       if (item.type === 'like') item.text.split(/[，、,]/).forEach(add);

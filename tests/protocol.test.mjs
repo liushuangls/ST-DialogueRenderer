@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.18.0";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.18.0";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.18.0";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.18.0";
-import { findProfile, profileKey } from "../src/social-profile.js?v=2.18.0";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.19.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.19.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.19.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.19.0";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.19.0";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
-    for (const line of module.sample.split('\n')) {
+    for (const line of [module.sample,...(module.examples || []).map(([,text])=>text)].join('\n').split('\n')) {
       const record = parseDialogueLine(line);
       assert.equal(record.kind,'dialogue',line);
       assert.equal(moduleFor(record.type),module);
@@ -163,8 +163,28 @@ test('online chat distinguishes conversation and sender, leaving message text in
   }
   assert.doesNotMatch(buildDefaultPrompt(), /@chat/);
   for (const line of ONLINE_CHAT_PROMPT.split('\n').filter(line => line.startsWith('@'))) {
-    assert.ok(parseDialogueLine(line).room);
+    const record=parseDialogueLine(line);
+    assert.equal(moduleFor(record.type).id,'chat');
+    if (['friend','contact'].includes(record.type)) assert.ok(record.name);
+    else assert.ok(record.room);
   }
+});
+
+test('chat attachments, contacts and call screens have explicit validated fields',()=>{
+  const forward=parseDialogueLine('@forward:群|林雪|消息|陈砚：八点：西门\\n夏树: **好的** | A');
+  assert.deepEqual(forward.messages,[{name:'陈砚',text:'八点：西门'},{name:'夏树',text:'**好的** | A'}]);
+  for (const line of ['@forward:群|甲|记录|没有姓名','@receipt:群|正在录音','@typing:群|我|已读','@photo:群|甲|-',
+    '@location:群|甲|-|1km|-','@friend:甲|同意|-|-','@contact:-|-|-|-|-|-','@rtc:文字|拨出|甲|-|-|-',
+    '@rtc:视频|通话中|我|-|-|-','@rtc:语音|通话中|乙、、甲|-|-|-','@rtc:语音|未知|甲|-|-|-']) {
+    assert.equal(parseDialogueLine(line).kind,'invalid',line);
+    assert.equal(parseDialogueLine(line,{incomplete:true}).kind,'incomplete',line);
+  }
+  const mes='@rtc:视频|通话中|小雪、阿言,小雪|03:08|图书馆|出来吧。';
+  assert.deepEqual(parseDialogueLine(mes).participants,['小雪','阿言']);
+  assert.deepEqual(conversationNames({chat:[{mes}]}),['小雪','阿言']);
+  assert.equal(moduleFor('rtc').id,'rtc');
+  assert.equal(moduleFor('call').id,'chat');
+  assert.equal(moduleFor('phone').id,'notify');
 });
 
 test('generated prompt is concise and carries one reference per mood without dictating the story', () => {

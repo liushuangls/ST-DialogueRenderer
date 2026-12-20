@@ -1,7 +1,14 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.18.0";
-import { STICKER_SCOPE } from "./context.js?v=2.18.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.19.0";
+import { STICKER_SCOPE } from "./context.js?v=2.19.0";
 
 const drawings = {
+  video:'M3 5h12v14H3zM15 10l6-4v12l-6-4z',
+  mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6',
+  speaker:'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14',
+  photo:'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M16 8a1.3 1.3 0 1 1-2.6 0 1.3 1.3 0 1 1 2.6 0',
+  chevron:'M7 10l5 5 5-5',
+  person:'M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 20q1-6 8-6t8 6M18 10h5m-2.5-2.5v5',
+  map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
   verified:'M12 2l3 1.5 3.4.4 1.3 3.2L22 10l-.8 3.4.1 3.2-2.9 2-2.1 2.8-3.5-.3L9.5 22l-2.7-2.4-3.1-1.4-.4-3.5L2 11.6l1.8-2.9.8-3.4L8 4.2Z',
   lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3',
   thumbtack:'M14 3l7 7-3 1-4 4v4l-9-9h4l4-4zM9.5 14.5L3 21',
@@ -36,6 +43,13 @@ export function node(doc, tag, cls, content) {
   const el = doc.createElement(tag);
   el.className = cls;
   if (content !== undefined) el.append(content);
+  return el;
+}
+
+export function button(doc, cls, label, content) {
+  const el = node(doc,'button',cls,content);
+  el.type = 'button';
+  el.setAttribute('aria-label',label);
   return el;
 }
 

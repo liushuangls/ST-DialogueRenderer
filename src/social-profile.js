@@ -1,8 +1,6 @@
-import { BANNER_SCOPE } from "./context.js?v=2.18.0";
-import { imageMeta } from "./image-utils.js?v=2.18.0";
-import { parseDialogueLine } from "./protocol.js?v=2.18.0";
-import { nameKey, socialLines, speakerName } from "./role-rules.js?v=2.18.0";
-import { icon, multilineBody, node } from "./story-cards.js?v=2.18.0";
+import { parseDialogueLine } from "./protocol.js?v=2.19.0";
+import { nameKey, socialLines, speakerName } from "./role-rules.js?v=2.19.0";
+import { button, icon, multilineBody, node } from "./story-cards.js?v=2.19.0";
 
 const handleOf = value => value === '-' ? '' : nameKey(value).replace(/^@/,'');
 const categories = ['帖子','回复','媒体','喜欢'];
@@ -64,13 +62,6 @@ export function findProfile(context, author) {
     seen.add(post.text);
   }
   return lines.join('\n');
-}
-
-function button(doc, cls, label, content) {
-  const el = node(doc,'button',cls,content);
-  el.type = 'button';
-  el.setAttribute('aria-label',label);
-  return el;
 }
 
 export function profileCard(doc, entry, name, content, avatar) {
@@ -155,73 +146,4 @@ export function appendProfileDetail(card, entry, content) {
   } else {
     item.hidden = category !== tabs.firstElementChild.dataset.category;
   }
-}
-
-// A custom cover is a normal shared image source in its own synchronization scope.
-export function bindBanner(card, db, key, alive, changed, updates) {
-  const doc = card.ownerDocument;
-  const banner = card.querySelector('.bd-profile-banner');
-  const input = node(doc,'input','bd-profile-file');
-  input.type = 'file';
-  input.accept = 'image/jpeg,image/png,image/webp,image/gif';
-  input.hidden = true;
-  const upload = button(doc,'bd-profile-upload','上传主页横幅',icon(doc,'camera'));
-  upload.title = '上传主页横幅，推荐 3:1，最大 2 MB';
-  const reset = button(doc,'bd-profile-reset','恢复默认横幅','恢复默认');
-  reset.hidden = true;
-  const status = node(doc,'div','bd-profile-error');
-  status.setAttribute('role','status');
-  banner.append(upload,reset,input);
-  banner.after(status);
-  let revision = 0;
-  const report = error => { if (alive()) status.textContent = '主页横幅：' + error.message; };
-  async function refresh() {
-    const current = ++revision;
-    const url = await db.getBlobUrl(BANNER_SCOPE,key);
-    if (!alive() || current !== revision) return;
-    const old = banner.querySelector('img');
-    reset.hidden = !url;
-    if (!url) { old?.remove(); return; }
-    if (old?.getAttribute('src') === url) return;
-    const img = node(doc,'img','bd-profile-cover');
-    img.alt = '';
-    img.onerror = () => {
-      if (img.parentNode === banner) {
-        img.remove();
-        report(new Error('请检查图片或恢复默认横幅'));
-      }
-    };
-    img.src = url;
-    old?.remove();
-    banner.prepend(img);
-  }
-  const update = () => refresh().catch(report);
-  updates.push(update);
-  update();
-  async function save(file) {
-    upload.disabled = reset.disabled = true;
-    status.textContent = '';
-    try {
-      if (file) {
-        if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type) || file.size>2097152) throw new Error('请使用 2 MB 以内的 JPG、PNG、WebP 或 GIF');
-        const meta = await imageMeta(file);
-        if (!meta.width) throw new Error('无法解码图片');
-        const previous = await db.get(BANNER_SCOPE,key);
-        if (!alive()) return;
-        if (previous) await db.update(BANNER_SCOPE,key,file,meta);
-        else await db.add(BANNER_SCOPE,key,file,meta);
-      } else await db.delete(BANNER_SCOPE,key);
-      changed();
-    } catch (error) { report(error); }
-    finally { upload.disabled = reset.disabled = false; }
-  }
-  upload.addEventListener('click',()=>input.click());
-  input.addEventListener('change',()=>{
-    const file = input.files[0];
-    input.value = '';
-    if (file) void save(file);
-  });
-  reset.addEventListener('click',()=>{
-    if (doc.defaultView.confirm('移除这张横幅，恢复默认渐变？')) void save(null);
-  });
 }

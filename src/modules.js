@@ -3,7 +3,20 @@ export const MODULES = [
     sample:'@say:林雪|开心|你终于来了，快坐。', prompt:'[普通对白]\n说出口的台词独占一行，署实际称呼，情绪必填。叙述另起段落，不替用户发言。\n@say:姓名|情绪|台词' },
   { id:'think', key:'thoughtEnabled', name:'心理活动', icon:'thought', hint:'心声气泡与点击揭晓',
     sample:'@think:林雪|担忧|他好像有心事。', prompt:'[心理活动]\n角色未说出口的想法独占一行，署实际称呼，情绪必填。不编造用户想法。\n@think:姓名|情绪|心声' },
-  { id:'chat', key:'onlineEnabled', name:'在线聊天', icon:'phone', hint:'私聊、群投票、群公告、语音与表情包',
+  { id:'chat', key:'onlineEnabled', name:'在线聊天', icon:'phone', hint:'私聊、群聊、联系人、图片与位置',
+    previewLabel:'聊天',
+    examples:[
+      ['消息卡片',`@chat:林雪|我|到哪儿了？
+@receipt:林雪|已读
+@location:林雪|林雪|南岸书店|350 米|滨江路 18 号
+@photo:林雪|林雪|书店门口摆着一把蓝色的伞，玻璃窗上还挂着雨珠。
+@forward:林雪|林雪|摄影社的聊天记录|陈砚：我带了两卷胶片。\\n夏树：给我留一卷！\\n陈砚：好，老地方见。
+@typing:林雪|林雪|正在输入`],
+      ['好友',`@friend:林雪|收到申请|摄影社群聊|我是今早和你一起拍日出的林雪。
+@contact:林雪|小雪|snow_07|东京|好友|人间值得，来日方长。
+@chat:林雪|我|还在吗？
+@receipt:林雪|被拒收`],
+    ],
     sample:`@time:摄影社|昨天 22:30
 @chat:摄影社|林雪|明天还去拍日出吗？😋
 @reply:摄影社|我|林雪：明天还去拍日出吗？|去！六点见。
@@ -30,7 +43,29 @@ export const MODULES = [
 投票至少两项，用分号隔开，数字换成实际票数，未知填 -，勿代用户投票。
 @pay:会话|姓名|金额|转账备注
 @gift:会话|姓名|红包祝福
-@call:会话|姓名|通话状态或时长` },
+@call:会话|姓名|简短通话记录
+图片、位置、转发按需写。转发按“姓名：原话”用 \\n 分隔，距离或地址未知填 -。
+@photo:会话|姓名|图片描述
+@location:会话|姓名|地点|距离|地址
+@forward:会话|姓名|标题|甲：原话\\n乙：原话
+@receipt:会话|已读
+回执仅紧跟对应消息，可换未读、已送达、发送失败、被拒收、需验证。
+@typing:会话|姓名|正在输入
+可换正在录音、输入中断。仅打开资料或好友状态变化时写以下行，未知填 -。
+@contact:姓名|备注|账号|地区|关系|签名
+@friend:姓名|收到申请|来源|验证消息
+状态可换发出申请、已通过、已拒绝、已拉黑、被拉黑、已删除、被删除。` },
+  { id:'rtc', key:'callsEnabled', name:'语音与视频通话', icon:'video', hint:'来电、通话字幕与多人视频',
+    previewLabel:'语音',
+    sample:'@rtc:语音|通话中|林雪|03:26|-|你到家了没有？',
+    examples:[
+      ['视频','@rtc:视频|通话中|夏树|02:14|她在窗边坐下，把手机靠在书架上。|看见我了吗？'],
+      ['多人','@rtc:视频|通话中|林雪、陈砚、夏树|05:38|-|林雪：明天六点，别睡过头啦。'],
+      ['来电','@rtc:语音|来电|陈砚|21:06|-|-'],
+    ],
+    prompt:`[语音与视频通话]
+仅在剧情展示实时通话界面时用，不重复写通知或记录。每次一行，语音可换视频，多人用顿号列出对方，不含我。状态可换来电、拨出、未接来电、已拒接、已取消、通话结束。未知填 -，勿替用户接听或说话。
+@rtc:语音|通话中|对方姓名|时间或时长|画面描述|通话字幕` },
   { id:'notify', key:'notificationsEnabled', name:'手机通知', icon:'bell', hint:'锁屏通知、来电显示与未接来电',
     sample:`@notify:微信|21:36|林雪|我到楼下了，带了你爱喝的热可可。
 @phone:来电|林雪|21:37|-
@@ -121,6 +156,10 @@ export const FORMATS = {
   chat:['room','name','text'], time:['room','text'], notice:['room','text'], recall:['room','name'],
   announce:['room','name','text'], poll:['room','name','question','choices'],
   reply:['room','name','quote','text'], voice:['room','name','seconds','text'],
+  photo:['room','name','text'], location:['room','name','place','distance','text'], forward:['room','name','title','text'],
+  receipt:['room','state'], typing:['room','name','state'],
+  contact:['name','remark','handle','location','relation','text'], friend:['name','state','source','text'],
+  rtc:['medium','state','participants','time','visual','text'],
   pay:['room','name','amount','text'], gift:['room','name','text'], call:['room','name','text'], sticker:['room','name','text'],
   notify:['app','time','title','text'], phone:['state','name','time','text'],
   sms:['sender','recipient','time','text'], email:['sender','recipient','time','title','text'],
@@ -136,7 +175,7 @@ export const FORMATS = {
 };
 export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post', newscomment:'news',
   account:'profile', profileitem:'profile' };
-const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post' };
+const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post', contact:'chat', friend:'chat' };
 
 export function moduleFor(type) {
   if (!Object.hasOwn(FORMATS,type)) return null;
@@ -156,6 +195,7 @@ export const PROMPT_IDS = {
   notify:'dialogue-renderer/phone-notifications', moment:'dialogue-renderer/moments', scene:'dialogue-renderer/scene', post:'dialogue-renderer/social',
   trend:'dialogue-renderer/trends', letter:'dialogue-renderer/letters', memo:'dialogue-renderer/memos',
   sms:'dialogue-renderer/mail', news:'dialogue-renderer/news',
+  rtc:'dialogue-renderer/calls',
 };
 
 export function combinedPrompt(settings) {

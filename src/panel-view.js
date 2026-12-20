@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.18.0";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.18.0";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.19.0";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.19.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -7,6 +7,7 @@ export function escapeText(value) {
 }
 
 const paths = {
+  video:'M3 5h12v14H3zM15 10l6-4v12l-6-4z',
   inbox:'M3 13l3-9h12l3 9v7H3zM3 13h5l2 3h4l2-3h5',
   news:'M5 20h14q2 0 2-2V7h-4M5 20q-2 0-2-2V4h14v14q0 2 2 2M6.5 8h7m-7 4h7m-7 4h4',
   trend:'M3 18l7-7 4 4 7-9M14 6h7v7',

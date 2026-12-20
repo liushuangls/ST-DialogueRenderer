@@ -1,0 +1,105 @@
+.bd-content .bd-chat-row:is([data-kind=location],[data-kind=forward],[data-kind=photo]) .bd-chat-text {
+  --chat-fill:var(--chat-bubble); color:var(--chat-ink); padding:0; width:264px; border-radius:9px;
+}
+.bd-content .bd-chat-row[data-kind=photo] .bd-chat-text { width:214px }
+.bd-content .bd-chat-row[data-kind=photo] .bd-chat-text::before { display:none }
+.bd-content .bd-receipt { color:var(--chat-name); font:400 12px/1.5 system-ui,sans-serif; margin-top:1px }
+.bd-content .bd-receipt-failed { display:flex; align-items:baseline; gap:5px; color:#a12e28 }
+.bd-content[data-bd-color-mode=dark] .bd-receipt-failed { color:#ff9489 }
+.bd-content .bd-receipt-alert { font:600 12px/15px system-ui; flex:none; width:15px; text-align:center; color:white; background:#d93330; border-radius:50% }
+.bd-content .bd-chat-row[data-kind=typing] .bd-chat-text { font-size:.9em }
+.bd-content .bd-typing-dots { display:inline-flex; gap:3px; padding:0 0 2px 5px }
+.bd-content .bd-typing-dots span { width:4px; height:4px; background:currentColor; border-radius:50%; animation:bd-dot 1.2s infinite }
+.bd-content .bd-typing-dots span:nth-child(2) { animation-delay:.15s }
+.bd-content .bd-typing-dots span:nth-child(3) { animation-delay:.3s }
+@keyframes bd-dot { 0%,65%,100% {opacity:.4} 35% {transform:translateY(-2px);opacity:1} }
+@media(prefers-reduced-motion:reduce) { .bd-content .bd-typing-dots span { animation:none } }
+.bd-contact-dialog .bd-person-section, .bd-contact-dialog .bd-person-section summary,
+:is(.bd-content,#bam-panel) .bd-expand, :is(.bd-content,#bam-panel) .bd-expand summary {
+  box-sizing:border-box; min-width:0; padding:0; margin:0; background:none; color:inherit; border:0;
+  box-shadow:none; text-shadow:none; font:inherit; letter-spacing:normal; text-indent:0; white-space:normal;
+}
+.bd-contact-dialog .bd-person-section summary, :is(.bd-content,#bam-panel) .bd-expand summary {
+  list-style:none; display:block; cursor:pointer; width:100%; min-height:0; border-radius:8px; text-align:left;
+}
+.bd-content :is(.bd-person-section,.bd-expand) summary::-webkit-details-marker { display:none }
+:is(.bd-content,#bam-panel) .bd-chat-text details.bd-photo summary {
+  min-height:106px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+  background:linear-gradient(142deg,#748eab,#446486 45%,#25435e); color:white; font-size:13px;
+}
+.bd-content .bd-photo summary .bd-symbol { width:27px; height:27px }
+.bd-content .bd-photo:not([open]) .bd-photo-close,.bd-content .bd-photo[open] .bd-photo-open { display:none }
+.bd-content .bd-photo-text { padding:11px 12px }
+:is(.bd-content,#bam-panel) .bd-chat-text details.bd-forward summary { padding:12px 13px 0 }
+.bd-content .bd-forward-title { display:block; font-weight:600; margin-bottom:6px }
+.bd-content .bd-chat-text .bd-forward-peek { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--chat-name); font-size:.86em }
+.bd-content .bd-forward[open] .bd-forward-peek { display:none }
+.bd-content .bd-chat-text .bd-forward-foot {
+  display:flex; justify-content:space-between; align-items:center; color:var(--chat-name); font-size:12px;
+  padding:7px 0; margin-top:8px; border-top:1px solid var(--chat-border);
+}
+.bd-content .bd-forward[open] .bd-symbol, .bd-content .bd-person-section[open] summary .bd-symbol:last-child { transform:rotate(180deg) }
+.bd-content .bd-forward-list { padding:0 13px 11px }
+.bd-content .bd-forward-line { border-top:1px solid var(--chat-border); padding:7px 0 }
+.bd-content .bd-forward-line .bd-forward-from { display:block; font-size:12px; color:var(--chat-name) }
+.bd-content .bd-map-title { display:flex; flex-wrap:wrap; gap:3px; align-items:baseline; font-weight:600; padding:10px 11px 5px }
+.bd-content .bd-map-title .bd-map-distance { margin-left:auto; color:var(--chat-name); font:400 12px/1.5 system-ui }
+.bd-content .bd-map-address { padding:0 11px 8px; font-size:.88em; color:var(--chat-name) }
+.bd-content .bd-map {
+  position:relative; display:grid; place-items:center; height:86px; overflow:hidden; border-radius:0 0 9px 9px;
+  background:linear-gradient(70deg,transparent 0 76%,#a9d8f2 76% 83%,transparent 83%),
+    linear-gradient(-12deg,transparent 50%,#fff 50% 56%,transparent 56%),
+    repeating-linear-gradient(82deg,transparent 0 35px,#fff 35px 39px),
+    repeating-linear-gradient(-11deg,transparent 0 25px,#fff 25px 29px),
+    linear-gradient(115deg,#b6dfb8 28%,#e5e8e1 28% 76%,#c4e3bc 76%);
+}
+.bd-content .bd-map .bd-symbol { width:29px; height:29px; color:#168657; fill:#f7fff9; stroke-width:2.6; filter:drop-shadow(0 2px 2px #28533439) }
+.bd-content[data-bd-color-mode=dark] .bd-map { filter:brightness(.76) }
+
+.bd-content .bd-person {
+  --person-paper:#fff; --person-ink:#202624; --person-sub:#646c69; --person-rule:#e8ebe9;
+  --person-accent:#117451; --person-soft:#ecf7ef;
+  width:100%; max-width:410px; box-sizing:border-box; padding:18px; margin:16px auto; border-radius:15px;
+  background:var(--person-paper); border:1px solid var(--person-rule); color:var(--person-ink);
+  font:400 var(--bd-dialogue-size)/1.55 system-ui,sans-serif; text-align:left; text-indent:0; letter-spacing:normal; text-shadow:none; overflow-wrap:anywhere;
+}
+.bd-content[data-bd-color-mode=dark] .bd-person {
+  --person-paper:#232825; --person-ink:#f1f5f2; --person-sub:#b4beb8; --person-rule:#38423c;
+  --person-accent:#82e0b2; --person-soft:#30493e;
+}
+.bd-content .bd-person-head { display:flex; align-items:center; gap:14px }
+.bd-content .bd-person-head .dc-msg-avatar { width:64px; height:64px; border-radius:12px; background:var(--person-rule) }
+.bd-content .bd-person-head .dc-msg-avatar img { max-width:100%; min-width:0; min-height:0; margin:0 }
+.bd-content .bd-person-info { flex:1; min-width:0 }
+.bd-content .bd-person-title { display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px; font-size:1.18em; font-weight:650 }
+.bd-content .bd-person-relation {
+  display:inline-block; font:500 12px/1.6 system-ui; padding:1px 8px; color:var(--person-accent);
+  background:var(--person-soft); border-radius:6px;
+}
+.bd-content .bd-friend:is([data-state=已拉黑],[data-state=被拉黑],[data-state=已拒绝],[data-state=已删除],[data-state=被删除]) .bd-person-relation {
+  color:var(--person-sub); background:var(--person-rule);
+}
+.bd-content :is(.bd-person-meta,.bd-person-source,.bd-person-tip) { font-size:13px; color:var(--person-sub); margin-top:2px }
+.bd-content .bd-person-tip { margin-top:12px; text-align:center; font-size:12px }
+.bd-content .bd-person-source { margin-bottom:10px }
+.bd-content .bd-person-signature { margin:12px 0 0; padding-top:12px; border-top:1px solid var(--person-rule) }
+.bd-content .bd-friend-copy { background:var(--person-rule); padding:9px 12px; border-radius:8px; margin:12px 0 0 }
+.bd-content .bd-friend-copy :is(strong,em,q,code) { color:inherit }
+.bd-content .bd-friend .bd-person-head .dc-msg-avatar { width:48px; height:48px }
+.bd-content .bd-friend > .bd-person-meta { margin-top:10px }
+#bd-profile-dialog.bd-contact-dialog { width:min(410px,calc(100vw - 24px)) }
+.bd-contact-dialog .bd-person { border:none; margin:0; border-radius:0 }
+.bd-contact-dialog .bd-person-head { padding-top:3px; padding-right:31px }
+#bd-profile-dialog.bd-contact-dialog .bd-profile-close { right:10px; left:auto; background:#7772; color:#87928d }
+.bd-contact-dialog .bd-person-tip { border-top:1px solid var(--person-rule); padding-top:12px; margin:0 }
+.bd-contact-dialog .bd-person .bd-person-section { border-top:1px solid var(--person-rule) }
+.bd-contact-dialog .bd-person-section:first-of-type { margin-top:16px }
+.bd-contact-dialog .bd-person .bd-person-section summary {
+  display:flex; align-items:center; gap:9px; min-height:47px; font-weight:550; color:var(--person-ink);
+}
+.bd-content .bd-person-section summary .bd-symbol { color:var(--person-accent) }
+.bd-content .bd-person-section summary .bd-symbol:last-child { color:var(--person-sub) }
+.bd-content .bd-person-total { color:var(--person-sub); margin-left:auto; font-size:13px; font-weight:400 }
+.bd-content .bd-person-line { padding:7px 0 9px 26px; font-size:.94em }
+.bd-content .bd-person-line + .bd-person-line { border-top:1px solid var(--person-rule) }
+@media(max-width:480px) { .bd-content .bd-person { padding:14px } }

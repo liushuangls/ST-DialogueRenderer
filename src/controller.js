@@ -1,10 +1,11 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.18.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.18.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.18.0";
-import { MODULES } from "./modules.js?v=2.18.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.18.0";
-import { findProfile } from "./social-profile.js?v=2.18.0";
-import { icon } from "./story-cards.js?v=2.18.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.19.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.19.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.19.0";
+import { MODULES } from "./modules.js?v=2.19.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.19.0";
+import { findProfile } from "./social-profile.js?v=2.19.0";
+import { contactHistory } from "./contacts.js?v=2.19.0";
+import { icon } from "./story-cards.js?v=2.19.0";
 
 export class DialogueController {
   constructor({ getContext, assets, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
@@ -126,6 +127,7 @@ export class DialogueController {
       bannerScope,
       onBannerChange: () => this.refresh(),
       onProfile: author => this.openProfile(author),
+      onContact: name => this.openContact(name),
     };
   }
 
@@ -142,16 +144,27 @@ export class DialogueController {
     const context = this.getContext();
     const lines = findProfile(context,author);
     if (!lines) return this.onAvatar?.(author.name);
+    this.openDetails('个人主页',lines);
+  }
+
+  openContact(name) {
+    const history = contactHistory(this.getContext(),name,this.settings,this.assets.settings.style_globalAvatarFallback);
+    this.openDetails('联系人资料','@contact:'+name+'|-|-|-|-|-',history);
+  }
+
+  openDetails(title,lines,history) {
+    const context = this.getContext();
     this.closeProfile();
     const doc = this.document;
     const dialog = doc.createElement('dialog');
     dialog.className = 'bd-profile-dialog';
     dialog.id = 'bd-profile-dialog';
-    dialog.setAttribute('aria-label','个人主页');
+    dialog.setAttribute('aria-label',title);
+    if (history) dialog.classList.add('bd-contact-dialog');
     const close = doc.createElement('button');
     close.className = 'bd-profile-close';
     close.type = 'button';
-    close.setAttribute('aria-label','关闭个人主页');
+    close.setAttribute('aria-label','关闭'+title);
     close.append(icon(doc,'close'));
     const root = doc.createElement('div');
     root.tabIndex = -1;
@@ -163,9 +176,10 @@ export class DialogueController {
     dialog.append(root,close);
     const view = decorateMessage(root,this.assets,{
       ...this.settings, ...this.profileOptions(context), userName:context.name1?.trim() || '',
+      contactHistory:history,
       onAvatar: name => { this.closeProfile(); this.onAvatar?.(name); },
     });
-    this.profileDialog = {dialog,view};
+    this.profileDialog = {dialog,view,contact:!!history};
     const dismiss = () => { if (this.profileDialog?.dialog === dialog) this.closeProfile(); };
     close.addEventListener('click',dismiss);
     dialog.addEventListener('close',dismiss);
@@ -220,7 +234,7 @@ export class DialogueController {
 
   setSettings(settings) {
     const next = readSettings(settings);
-    if (!next.masterEnabled || !next.socialEnabled) this.closeProfile();
+    if (!next.masterEnabled || (this.profileDialog?.contact ? !next.onlineEnabled : !next.socialEnabled)) this.closeProfile();
     const changed = ({key}) => next[key] !== this.settings[key];
     const modulesChanged = next.masterEnabled !== this.settings.masterEnabled || MODULES.some(changed);
     const puppiesChanged = PUPPY_GROUPS.some(changed);

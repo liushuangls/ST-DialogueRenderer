@@ -1,7 +1,7 @@
-import { createExtension } from "../src/extension.js?v=2.18.0";
-import { MODULES } from "../src/modules.js?v=2.18.0";
-import { AvatarDB } from "../src/storage.js?v=2.18.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.18.0";
+import { createExtension } from "../src/extension.js?v=2.19.0";
+import { MODULES } from "../src/modules.js?v=2.19.0";
+import { AvatarDB } from "../src/storage.js?v=2.19.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.19.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -481,6 +481,29 @@ try {
     && getComputedStyle(large).backgroundColor === 'rgba(0, 0, 0, 0)'
     && getComputedStyle(large,'::before').display === 'none', 'standalone emoji layout');
   const uploadSticker = stickers.querySelector('input[type=file]');
+  const example = (id,label) => {
+    const module = modules.querySelector('[data-module="'+id+'"]');
+    const trigger = [...module.querySelectorAll('.bam-examples button')].find(b=>b.textContent===label);
+    trigger.click();
+    check(trigger.getAttribute('aria-pressed')==='true','example tab '+label);
+    const preview = module.querySelector('.bam-module-preview');
+    check(fits(preview),'example overflow '+label);
+    return preview;
+  };
+  const chatCards=example('chat','消息卡片');
+  for (const name of ['photo','forward']) {
+    const detail=chatCards.querySelector('.bd-'+name);
+    detail.querySelector('summary').click();
+    check(detail.open && fits(detail),'expanded attachment '+name);
+  }
+  check(chatCards.querySelector('.bd-map').offsetHeight>50 && chatCards.querySelector('.bd-typing-dots'),'map and typing');
+  check(example('chat','好友').querySelector('.bd-receipt-failed'),'blocked message');
+  example('chat','聊天');
+  check(example('rtc','视频').querySelectorAll('.bd-rtc-tile').length===2,'video and self view');
+  check(example('rtc','多人').querySelectorAll('.bd-rtc-tile').length===4,'group call grid');
+  check(example('rtc','来电').querySelectorAll('.bd-rtc-action').length===2,'incoming controls');
+  check(example('rtc','语音').querySelector('.bd-rtc-wave'),'voice waveform');
+  passes.push('PASS 语音和视频界面、多人宫格、消息卡片与好友预览');
   const selectedSticker = new DataTransfer();
   selectedSticker.items.add(new File([originalPortrait], '春天.webp', {type:'image/webp'}));
   uploadSticker.files = selectedSticker.files;
@@ -500,6 +523,13 @@ try {
   const sampleChat = addMessage('@sticker:小雪|小雪|春天\n@chat:小雪|我|收到');
   await until(()=>sampleChat.querySelector('.bd-sticker-image'));
   sampleChat.querySelector('.dc-msg-avatar').click();
+  await until(()=>document.querySelector('.bd-contact-dialog[open] .bd-person-head'));
+  check(document.querySelector('.bd-contact-dialog .bd-person-title').textContent.includes('小雪'),'contact identity');
+  const historySummary = document.querySelector('.bd-contact-dialog .bd-person-section summary');
+  check(historySummary.offsetHeight>=42,'contact section touch target');
+  historySummary.click();
+  check(historySummary.parentElement.open && fits(historySummary),'chat history expansion');
+  document.querySelector('.bd-contact-dialog .dc-msg-avatar').click();
   await until(()=>document.querySelector('#bam-role-editor strong')?.textContent.includes('小雪'));
   const people = document.querySelector('#bam-role-list details');
   people.open = true;
@@ -544,6 +574,28 @@ try {
   dialog.querySelector('.bd-profile-close').click();
   check(!document.querySelector('.bd-profile-dialog'),'profile did not close');
   passes.push('PASS 个人主页分栏、上传和恢复横幅、帖子头像打开主页与关闭');
+  const callMessage = addMessage('@rtc:视频|通话中|夏树|02:45|-|你好\n@rtc:视频|通话中|林雪、夏树|-|-|-');
+  await until(()=>callMessage.querySelectorAll('.bd-rtc-surface .dc-msg-avatar img').length===5);
+  const participant=callMessage.querySelector('.bd-rtc-surface');
+  const fileInput=participant.querySelector('input[type=file]');
+  const videoFiles=new DataTransfer();
+  videoFiles.items.add(new File([originalPortrait],'通话.webp',{type:'image/webp'}));
+  fileInput.files=videoFiles.files;
+  fileInput.dispatchEvent(new Event('change'));
+  await until(()=>callMessage.querySelectorAll('.bd-profile-cover').length===2);
+  check(!callMessage.querySelector('[data-self] .bd-profile-cover'),'participant image leaked to self view');
+  check(!profile.querySelector('.bd-profile-cover'),'participant image leaked to banner');
+  const failed=participant.querySelector('.bd-profile-cover');
+  failed.dispatchEvent(new Event('error'));
+  check(!participant.querySelector('.bd-profile-cover') && participant.nextElementSibling.textContent.includes('检查图片'),
+    'broken picture must return to the avatar');
+  try {
+    window.confirm=()=>true;
+    participant.querySelector('.bd-profile-reset').click();
+    await until(()=>!callMessage.querySelector('.bd-profile-cover'));
+  } finally { window.confirm=confirmRestore; }
+  check(getComputedStyle(participant.querySelector('.dc-msg-avatar')).visibility==='visible','failed to restore video avatar');
+  passes.push('PASS 联系人记录与头像入口、通话图片按人复用、恢复头像和异常回退');
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
   output.textContent = passes.join('\n') + '\nFAIL ' + (error.stack || error.message);

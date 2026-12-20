@@ -21,6 +21,12 @@
 }
 #bam-panel .bam-module[data-module=think] .bam-badge { background:#eee9fc; color:#7051ba }
 #bam-panel .bam-module[data-module=chat] .bam-badge { background:#def4db; color:#27743f }
+#bam-panel .bam-module[data-module=rtc] .bam-badge { background:#d9f4ef; color:#15776d }
+#bam-panel .bam-examples { display:flex; gap:4px; padding:3px; margin-bottom:8px; border-radius:10px; background:var(--soft) }
+#bam-panel .bam-examples button { flex:1; min-width:0; border:none; padding:0 3px; background:none; color:var(--muted); min-height:35px; border-radius:8px }
+#bam-panel .bam-examples button[aria-pressed=true] { color:var(--accent); background:var(--surface); box-shadow:0 1px 3px #0001 }
+#bam-panel .bam-module-preview :is(.bd-rtc,.bd-person,.bd-friend):first-child { margin-top:0 }
+#bam-panel .bam-module-preview :is(.bd-rtc,.bd-person,.bd-friend):last-child { margin-bottom:0 }
 #bam-panel .bam-module[data-module=notify] .bam-badge { background:#e4eaff; color:#485fb4 }
 #bam-panel .bam-module[data-module=sms] .bam-badge { background:#dff1fc; color:#226b99 }
 #bam-panel .bam-module[data-module=news] .bam-badge { background:#fbe5e4; color:#a23636 }

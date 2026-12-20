@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.18.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.19.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.18.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.18.0";
-import { DialogueController } from "../src/controller.js?v=2.18.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.18.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.19.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.19.0";
+import { DialogueController } from "../src/controller.js?v=2.19.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.19.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -31,7 +31,7 @@ test('counting is by AI replies even with consecutive replies and tool/system/us
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
   assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, thoughtMaskEnabled:true, onlineEnabled:true,
-    puppyDailyEnabled:true, puppySocialEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true,
+    puppyDailyEnabled:true, puppySocialEnabled:true, callsEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true,
     trendsEnabled:true, lettersEnabled:true, memosEnabled:true, mailEnabled:true, newsEnabled:true,
     recentAiCount:3, modulePrompts:{}, portraitRules:{} });
   assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
@@ -748,9 +748,116 @@ test('group announcements and polls use sender identity and only show shares whe
   f.dom.window.close();
 });
 
+test('calls use existing portraits, keep a single self view, draw groups and never start actual media',async()=>{
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@rtc:语音|通话中|林雪|03:26|-|**到家了吗**',
+    '@rtc:视频|通话中|陈砚|01:18|他靠近屏幕。|在听吗？',
+    '@rtc:视频|通话中|林雪、陈砚、我|00:36|-|-',
+    '@rtc:视频|来电|陈砚|21:56|-|-','@rtc:语音|未接|林雪|-|-|-',
+    '@rtc:语音|挂断|林雪|03:26|-|-','@rtc:语音|拨出|林雪|-|-|-',
+    '@rtc:语音|已拒接|陈砚|-|-|-','@rtc:视频|已取消|陈砚|-|-|-',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{userName:'阿林',notificationsEnabled:false,onlineEnabled:false});
+  await tick();
+  assert.equal(view.count,9);
+  assert.deepEqual(view.diagnostics,[]);
+  const [audio,video,group,incoming,missed,end,dial]=content.querySelectorAll('.bd-rtc');
+  assert.ok(audio.querySelector('.bd-rtc-blur img'));
+  assert.ok(audio.querySelector('.bd-rtc-wave'));
+  assert.equal(audio.querySelector('strong').textContent,'到家了吗');
+  assert.equal(video.dataset.mode,'video');
+  assert.equal(video.querySelector('.bd-rtc-visual').textContent,'他靠近屏幕。');
+  assert.equal(video.querySelectorAll('.bd-rtc-tile img').length,2);
+  assert.equal(group.dataset.mode,'grid');
+  assert.equal(group.querySelectorAll('.bd-rtc-tile').length,3);
+  assert.equal(group.querySelectorAll('[data-self]').length,1);
+  assert.equal(incoming.querySelectorAll('.bd-rtc-action').length,2);
+  assert.equal(incoming.querySelector('.bd-rtc-tile'),null);
+  assert.equal(missed.dataset.state,'未接来电');
+  assert.equal(end.dataset.state,'通话结束');
+  assert.equal(dial.querySelector('.bd-rtc-action').textContent,'取消');
+  assert.equal(content.querySelector('audio,video,iframe,button'),null);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  assert.equal(decorateMessage(content,f.assets,{callsEnabled:false}).count,0);
+  f.dom.window.close();
+});
+
+test('receipts stay on the prior matching message and disclosures keep their state through refresh',()=>{
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@chat:摄影社|我|走吧','','@receipt:摄影社|已读',
+    '@forward:摄影社|小苏|聊天记录|林雪：六点出发\\n我：没问题',
+    '@photo:摄影社|林雪|一朵**向日葵**','@receipt:摄影社|发送失败',
+    '@location:摄影社|小苏|南门|150m|街角','@typing:摄影社|林雪|正在录音',
+    '@receipt:摄影社|已读','@chat:小苏|我|你好','@receipt:摄影社|未读',
+    '@chat:小苏|我|喂？','@receipt:小苏|被拒收','@receipt:小苏|需验证',
+    '@typing:小苏|小苏|输入中断','@chat:小苏|我|你好','旁白','@receipt:小苏|已读',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{userName:'阿林'});
+  assert.equal(view.diagnostics.length,4);
+  assert.equal(content.querySelectorAll('.bd-receipt').length,3);
+  assert.equal(content.querySelector('[data-kind=chat] .bd-receipt').textContent,'已读');
+  assert.equal(content.querySelectorAll('.bd-receipt-alert').length,2);
+  assert.equal(content.querySelectorAll('.bd-typing-dots').length,1);
+  assert.match(content.querySelector('.bd-map-title').textContent,/南门150m/);
+  assert.equal(content.querySelector('.bd-map-address').textContent,'街角');
+  assert.equal(content.querySelectorAll('.bd-forward-line').length,2);
+  assert.match(content.querySelector('.bd-forward-list').textContent,/阿林没问题/);
+  assert.equal(content.querySelector('.bd-photo-text strong').textContent,'向日葵');
+  for (const card of content.querySelectorAll('.bd-expand')) {
+    assert.ok(!card.open);
+    card.querySelector('summary').click();
+    view.updateAssets();
+    assert.ok(card.open);
+  }
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
+test('contact dialog aggregates only this conversation and links to the avatar editor',()=>{
+  const f=fixture();
+  const chat=[
+    {mes:'@contact:林雪|小雪|snow|东京|同学|喜欢摄影\n@friend:林雪|已通过|摄影社|你好'},
+    {mes:'@chat:林雪|我|先走了\n@chat:摄影社|林雪|群消息\n@chat:摄影社|我|收到\n@chat:别的群|林雪|你好\n@chat:路人|我|另一个人的秘密'},
+    {mes:'@moment:林雪|昨天|日出\n@phone:未接来电|林雪|08:30|-\n@rtc:视频|已挂断|林雪|02:36|-|-'},
+    {mes:'@contact:林雪|假的|-|-|-|-',is_user:true},
+    {mes:'<think>\n@chat:林雪|林雪|隐藏内容\n</think>\n```\n@chat:林雪|林雪|示例\n```'},
+    {mes:'@friend:林雪|被删除|-|-\n@chat:林雪|林雪|改天见'},
+  ];
+  const context=contextFor(chat);
+  context.name1='阿林';
+  context.extensionSettings.dialogue_renderer={recentAiCount:1,socialEnabled:false};
+  const content=addMessage(f.document,chat.length-1,chat.at(-1).mes);
+  const names=[];
+  const controller=new DialogueController({getContext:()=>context,document:f.document,assets:f.assets,onAvatar:n=>names.push(n)});
+  controller.reconcile();
+  assert.match(content.querySelector('.bd-friend').textContent,/好友验证/);
+  const open=()=>content.querySelector('.bd-chat-row .dc-msg-avatar').click();
+  open();
+  const dialog=f.document.querySelector('.bd-contact-dialog[open]');
+  assert.match(dialog.textContent,/小雪被删除/);
+  assert.match(dialog.textContent,/东京/);
+  for (const text of ['共同群聊','摄影社','日出','先走了','改天见','02:36','未接来电']) assert.ok(dialog.textContent.includes(text),text);
+  assert.doesNotMatch(dialog.textContent,/另一个人的秘密|别的群|假的|隐藏内容|示例/);
+  dialog.querySelector('.dc-msg-avatar').click();
+  assert.deepEqual(names,['林雪']);
+  assert.ok(!dialog.isConnected);
+  open();
+  context.chatId='next';
+  controller.reconcile();
+  assert.equal(f.document.querySelector('dialog'),null);
+  controller.dispose();
+  f.dom.window.close();
+});
+
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.18.0");
+  const {MODULES}=await import("../src/modules.js?v=2.19.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');
