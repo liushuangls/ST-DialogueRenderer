@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.15.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.16.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.15.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.15.0";
-import { DialogueController } from "../src/controller.js?v=2.15.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.15.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.16.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.16.0";
+import { DialogueController } from "../src/controller.js?v=2.16.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.16.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -31,9 +31,10 @@ test('counting is by AI replies even with consecutive replies and tool/system/us
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
   assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
-    puppyDailyEnabled:true, puppySocialEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
+    puppyDailyEnabled:true, puppySocialEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true,
+    trendsEnabled:true, lettersEnabled:true, memosEnabled:true, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
   assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
-  for (const key of ['masterEnabled','enabled','thoughtEnabled','onlineEnabled','notificationsEnabled','momentsEnabled','sceneEnabled','socialEnabled']) {
+  for (const key of ['masterEnabled','enabled','thoughtEnabled','onlineEnabled','notificationsEnabled','momentsEnabled','sceneEnabled','socialEnabled','trendsEnabled','lettersEnabled','memosEnabled']) {
     assert.equal(readSettings({[key]:false})[key],false, key);
   }
   assert.equal(readSettings({puppyDailyEnabled:false}).puppyDailyEnabled,false);
@@ -502,9 +503,97 @@ test('public posts keep platform and author separate, hide unknown fields and pr
   f.dom.window.close();
 });
 
+test('trends merge by platform across paragraphs and stay separate from social threads', () => {
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@trend:同城|1|爆|234 万|**日出** | A','','@trend:同城|4|↓|0|返程',
+    '@trend:校园|2|新|-|开学','她继续往下翻。','@trend:校园|-|-|-|匿名话题',
+    '@post:校园|阿言|-|-|见面','@stats:0|0|0|0','@trend:校园|5|↑|123|摄影展',
+    '@postreply:我|-|不应合并','@trend:-|-|-|-|无平台',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{socialEnabled:true});
+  const boards=[...content.querySelectorAll('.bd-trends')];
+  assert.deepEqual(boards.map(el=>el.querySelectorAll('.bd-trend-item').length),[2,1,1,1,1]);
+  assert.equal(boards[0].querySelector('strong').textContent,'日出');
+  assert.equal(boards[0].querySelector('.bd-trend-heat').textContent,'234 万');
+  assert.equal(boards[0].querySelector('.bd-trend-item:last-child .bd-trend-heat').textContent,'0');
+  assert.equal(boards.at(-1).querySelector('.bd-trend-platform,.bd-trend-heat,.bd-trend-badge'),null);
+  assert.equal(content.querySelectorAll('.bd-post .bd-post-stats').length,1);
+  assert.equal(view.diagnostics.length,1);
+  assert.match(content.textContent,/@postreply/);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  const noTrends=decorateMessage(content,f.assets,{trendsEnabled:false});
+  assert.ok(content.querySelector('.bd-post'));
+  assert.equal(content.querySelector('.bd-trends'),null);
+  assert.match(content.textContent,/@trend:/);
+  noTrends.dispose();
+  f.dom.window.close();
+});
+
+test('paper cards preserve rich text and escaped line breaks without changing chat or code', () => {
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@letter:我|夏树|周日|早安\\n\\n**回信** | B','@note:-|记得带伞',
+    '@memo:出门|八点|☑ **相机**\\n☐ 饼干','@diary:-|-|第一次\\n`a\\nb`',
+    '@say:小夏|担忧|普通\\n正文',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{userName:'林雪'});
+  assert.deepEqual(view.diagnostics,[]);
+  assert.equal(content.querySelector('.bd-letter-head').textContent,'致 林雪');
+  assert.equal(content.querySelector('.bd-letter .bd-signature').textContent,'夏树');
+  assert.equal(content.querySelectorAll('.bd-letter br').length,2);
+  assert.equal(content.querySelector('.bd-letter strong').textContent,'回信');
+  assert.match(content.querySelector('.bd-letter').textContent,/\| B/);
+  assert.equal(content.querySelector('.bd-note').textContent,'记得带伞');
+  assert.equal(content.querySelector('.bd-memo strong').textContent,'相机');
+  assert.deepEqual([...content.querySelectorAll('.bd-memo-mark')].map(el=>el.dataset.done),['true','false']);
+  assert.equal(content.querySelector('.bd-diary .bd-paper-title,.bd-diary .bd-paper-date'),null);
+  assert.equal(content.querySelector('.bd-diary code').textContent,'a\\nb');
+  assert.equal(content.querySelector('.dc-msg-text').textContent,'普通\\n正文');
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  const memoOnly=decorateMessage(content,f.assets,{lettersEnabled:false,enabled:false});
+  assert.equal(content.querySelectorAll('.bd-paper-card').length,2);
+  assert.match(content.textContent,/@letter:/);
+  memoOnly.dispose();
+  f.dom.window.close();
+});
+
+test('group announcements and polls use sender identity and only show shares when all counts are known', () => {
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@chat:摄影社|小夏|明天去哪儿？','','@poll:摄影社|我|投票|湖边=4；海滩=1；天台=0',
+    '@announce:摄影社|陈砚|**八点集合** | 带水','@notice:摄影社|小夏加入了群聊',
+    '@poll:读书社|小夏|几点？|六点=-；七点=0','@poll:读书社|我|哪天？|明天=0；后天=0',
+    '@poll:读书社|我|未完成|今天=',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{userName:'林雪',streaming:true});
+  assert.deepEqual(view.diagnostics,[]);
+  assert.equal(content.querySelectorAll('.bd-chat').length,2);
+  const [a,b,c]=content.querySelectorAll('[data-kind=poll]');
+  assert.equal(a.dataset.own,'true');
+  assert.equal(a.querySelector('.bd-chat-name').textContent,'林雪');
+  assert.deepEqual([...a.querySelectorAll('.bd-poll-bar')].map(el=>el.style.getPropertyValue('--bd-share')),['80%','20%','0%']);
+  assert.match(a.textContent,/5 票.*4 票 · 80%/);
+  assert.equal(content.querySelector('[data-kind=announce] strong').textContent,'八点集合');
+  assert.equal(content.querySelector('.bd-chat-notice').textContent,'小夏加入了群聊');
+  assert.equal(b.querySelector('.bd-poll-total,.bd-poll-bar'),null);
+  assert.equal(b.querySelector('.bd-poll-count').textContent,'0 票');
+  assert.equal(c.querySelector('.bd-poll-total').textContent,'0 票');
+  assert.doesNotMatch(c.textContent,/%|NaN/);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  assert.equal(decorateMessage(content,f.assets,{onlineEnabled:false}).count,0);
+  f.dom.window.close();
+});
+
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.15.0");
+  const {MODULES}=await import("../src/modules.js?v=2.16.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

@@ -48,3 +48,25 @@
   .bd-content .bd-chat-title { margin-inline:-11px }
   .bd-content .bd-chat-row .dc-msg-avatar { width:34px; height:34px }
 }
+
+.bd-content .bd-chat-row:is([data-kind=poll],[data-kind=announce]) .bd-chat-text {
+  --chat-fill:var(--chat-bubble); --group-accent:#207a57;
+  color:var(--chat-ink); width:285px; padding:11px 13px 13px;
+}
+.bd-content .bd-chat-row[data-kind=announce] .bd-chat-text { --group-accent:#396aac }
+.bd-content[data-bd-color-mode=dark] .bd-chat-row[data-kind=poll] .bd-chat-text { --group-accent:#7adaba }
+.bd-content[data-bd-color-mode=dark] .bd-chat-row[data-kind=announce] .bd-chat-text { --group-accent:#9ec7ff }
+.bd-content .bd-group-head {
+  display:flex; align-items:center; gap:5px; color:var(--group-accent); margin-bottom:8px;
+  font:600 13px/1.45 system-ui,sans-serif; padding-bottom:8px; border-bottom:1px solid var(--chat-border);
+}
+.bd-content .bd-chat-text :is(.bd-poll-total,.bd-poll-count) {
+  color:var(--chat-name); font:400 12px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums; margin-left:auto;
+}
+.bd-content .bd-poll-question { font-weight:600 }
+.bd-content .bd-poll-option { margin-top:10px; font-size:.93em }
+.bd-content .bd-poll-line { display:flex; align-items:baseline; gap:1px 7px; flex-wrap:wrap }
+.bd-content .bd-poll-bar { background:var(--chat-border); border-radius:4px; height:5px; margin-top:5px }
+.bd-content .bd-poll-bar::before {
+  content:''; display:block; width:var(--bd-share); height:100%; background:var(--group-accent); border-radius:inherit;
+}

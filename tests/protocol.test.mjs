@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.15.0";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.15.0";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.15.0";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.15.0";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.16.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.16.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.16.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.16.0";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -18,6 +18,23 @@ test('all module previews use valid records from their own module, voice and sce
   assert.equal(parseDialogueLine('@scene:下午|操场|多云').location,'操场');
   assert.equal(parseDialogueLine('@voice:群|小雪|0|你好').kind,'invalid');
   assert.equal(parseDialogueLine('@reply:群|阿言|小夏：早上好|A | B').text,'A | B');
+});
+
+test('trends and group polls distinguish missing numbers from zero and reject malformed records',()=>{
+  assert.equal(parseDialogueLine('@trend:-|-|-|-|**夏天** | 归来').text,'**夏天** | 归来');
+  for (const row of ['@trend:本地|0|热|-|日出','@trend:本地|1|假|-|日出','@trend:本地|1|热|-|-']) {
+    assert.equal(parseDialogueLine(row).kind,'invalid');
+  }
+  const poll = choices => '@poll:摄影社|小林|去哪里？|' + choices;
+  const mixed = parseDialogueLine(poll('甲 = 0；乙＝-;丙=8'));
+  assert.deepEqual(mixed.choices,[{label:'甲',count:0},{label:'乙',count:null},{label:'丙',count:8}]);
+  assert.equal(mixed.total,null);
+  for (const options of ['甲=1','甲=1；=1','甲=1;乙=-2','甲=1;乙=1.2','甲=1;乙=','甲=2=3;乙=1','甲=9007199254740991;乙=1']) {
+    assert.equal(parseDialogueLine(poll(options)).kind,'invalid',options);
+    assert.equal(parseDialogueLine(poll(options),{incomplete:true}).kind,'incomplete',options);
+  }
+  const mes = ['@letter:夏树|我|-|你好','@note:-|等我','@memo:相机|-|胶卷','@trend:社区|3|新|-|海边',poll('甲=1；乙=0'),'@announce:摄影社|小叶|出发'].join('\n');
+  assert.deepEqual(conversationNames({chat:[{mes}],name1:'小雨'}),['小雨','夏树','小林','小叶']);
 });
 
 test('social media uses a platform field and a dedicated post reply format',()=>{

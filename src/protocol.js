@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.15.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.16.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.15.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.16.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -19,6 +19,13 @@ const labels = {
   name:'发送者', room:'会话名', text:'正文', mood:'情绪', date:'日期', time:'时间', location:'地点',
   platform:'平台', app:'应用', title:'标题', state:'通话状态', weather:'天气', seconds:'秒数', amount:'金额', quote:'引用', target:'回复对象', handle:'账号',
   replies:'回复数', reposts:'转发数', likes:'点赞数', views:'浏览量',
+  rank:'排名', badge:'标记', heat:'热度', question:'投票问题', choices:'选项与票数',
+};
+
+const fieldLabels = {
+  phone:{ name:'联系人', text:'备注' }, post:{ name:'作者' },
+  trend:{ text:'话题' }, letter:{ target:'收件人', name:'署名' }, note:{ name:'署名' },
+  poll:{ room:'群名', name:'发起人' }, announce:{ room:'群名', name:'发布者' },
 };
 
 const callStates = new Map([
@@ -36,8 +43,7 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
   if (line[header[0].length] !== ':') return invalid('类型后需要英文冒号，例如 @' + type + ':');
   if (/[\r\n]/.test(line)) return invalid('每条消息、台词或想法必须独占一行');
   let fields = FORMATS[type];
-  const fieldNames = type === 'phone' ? { ...labels, name:'联系人', text:'备注' }
-    : type === 'post' ? { ...labels, name:'作者' } : labels;
+  const fieldNames = fieldLabels[type] ? { ...labels, ...fieldLabels[type] } : labels;
   let cursor = header[0].length + 1;
   if (type === 'scene' && line.slice(cursor).split('|').length === 3) fields = ['time','location','weather'];
   const entry = { kind:'dialogue', type };
@@ -62,6 +68,28 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     entry.state = callStates.get(entry.state);
   }
   if (type === 'scene' && fields.every(field => entry[field] === '-')) return invalid('场景信息全部为空');
+  if (type === 'trend') {
+    if (entry.rank !== '-' && !/^[1-9]\d*$/.test(entry.rank)) return invalid('热搜排名应为正整数或 -');
+    if (!['爆','热','新','↑','↓','-'].includes(entry.badge)) return invalid('热搜标记应为爆、热、新、↑、↓ 或 -');
+    if (entry.text === '-') return invalid('热搜话题不能为空');
+  }
+  if (type === 'poll') {
+    const options = [];
+    let total = 0;
+    for (const part of entry.choices.split(/[;；]/)) {
+      const [label, votes, extra] = part.split(/[=＝]/).map(s => s.trim());
+      if (!label || extra !== undefined || !votes || !/^(?:\d+|-)$/.test(votes)) {
+        return invalid('投票格式为 选项甲=3；选项乙=2，票数应为非负整数或 -');
+      }
+      const count = votes === '-' ? null : Number(votes);
+      if (count !== null) total += count;
+      if (!Number.isSafeInteger(total)) return invalid('投票总数过大');
+      options.push({ label, count });
+    }
+    if (options.length < 2) return invalid('群投票至少需要两个选项');
+    entry.choices = options;
+    entry.total = options.some(option => option.count === null) ? null : total;
+  }
   return entry;
 }
 

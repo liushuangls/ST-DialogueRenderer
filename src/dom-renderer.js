@@ -1,10 +1,10 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.15.0";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.15.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.15.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.16.0";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.16.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.16.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.15.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.15.0";
-import { chatContent, chatNotice, lockCard, sceneCard, socialCard, socialDetail } from "./story-cards.js?v=2.15.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.16.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.16.0";
+import { chatContent, chatNotice, lockCard, sceneCard, socialCard, socialDetail, trendBoard, trendItem, paperCard } from "./story-cards.js?v=2.16.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -160,6 +160,11 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   const content = range ? cloneInline(range) : entry.text;
   const name = entry.name && speakerName(entry.name, options.userName);
   const type = entry.type;
+  if (type === 'trend') return trendItem(doc, entry, content);
+  if (['letter','note','memo','diary'].includes(type)) {
+    const recipient = entry.target && speakerName(entry.target, options.userName);
+    return paperCard(doc, entry, content, name, recipient);
+  }
   if (type === 'scene') return sceneCard(doc, entry);
   if (type === 'notify') return lockCard(doc, entry, content);
   if (['time','notice','recall'].includes(type)) return chatNotice(doc, entry, name);
@@ -341,6 +346,12 @@ export function decorateMessage(root, assets, options = {}) {
               thread.dataset.room = entry.room;
               thread.setAttribute('aria-label', '聊天记录 · ' + entry.room);
               thread.append(element(doc, 'div', 'bd-chat-title', entry.room));
+              segment.append(thread);
+            }
+            thread.append(rendered);
+          } else if (entry.type === 'trend') {
+            if (thread?.dataset.trendPlatform !== entry.platform) {
+              thread = trendBoard(doc, entry.platform);
               segment.append(thread);
             }
             thread.append(rendered);

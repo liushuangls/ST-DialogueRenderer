@@ -3,7 +3,7 @@ export const MODULES = [
     sample:'@say:林雪|开心|你终于来了，快坐。', prompt:'[普通对白]\n说出口的台词独占一行，署实际称呼，情绪必填。叙述另起段落，不替用户发言。\n@say:姓名|情绪|台词' },
   { id:'think', key:'thoughtEnabled', name:'心理活动', icon:'thought', hint:'用斜体轻气泡显示心声',
     sample:'@think:林雪|担忧|他好像有心事。', prompt:'[心理活动]\n角色未说出口的想法独占一行，署实际称呼，情绪必填。不编造用户想法。\n@think:姓名|情绪|心声' },
-  { id:'chat', key:'onlineEnabled', name:'在线聊天', icon:'phone', hint:'私聊、群聊、语音条、红包与表情包',
+  { id:'chat', key:'onlineEnabled', name:'在线聊天', icon:'phone', hint:'私聊、群投票、群公告、语音与表情包',
     sample:`@time:摄影社|昨天 22:30
 @chat:摄影社|林雪|明天还去拍日出吗？😋
 @reply:摄影社|我|林雪：明天还去拍日出吗？|去！六点见。
@@ -13,6 +13,8 @@ export const MODULES = [
 @gift:摄影社|林雪|出发顺利！
 @recall:摄影社|林雪
 @notice:摄影社|林雪拍了拍陈砚
+@poll:摄影社|林雪|明早在哪儿集合？|图书馆正门=6；东门车站=3；老钟楼=1
+@announce:摄影社|陈砚|明早六点在图书馆正门集合，记得带学生证。
 @call:摄影社|陈砚|通话时长 02:13`,
     prompt:`[在线聊天]
 仅用于剧情中的私聊、群聊或短信，不重复写成台词。每条一行，同会话连写。会话填对方姓名或群名，姓名填发送者，用户可写“我”，不替用户发言。
@@ -23,6 +25,9 @@ export const MODULES = [
 @time:会话|时间
 @recall:会话|撤回者
 @notice:会话|群通知或拍一拍
+@announce:群名|发布者|群公告正文
+@poll:群名|发起人|问题|选项甲=3；选项乙=2
+投票至少两项，用分号隔开，数字换成实际票数，未知填 -，勿代用户投票。
 @pay:会话|姓名|金额|转账备注
 @gift:会话|姓名|红包祝福
 @call:会话|姓名|通话状态或时长` },
@@ -61,24 +66,51 @@ export const MODULES = [
 @quote:原作者|账号|引用内容
 @stats:回复数|转发数|点赞数|浏览量
 @postreply:姓名|账号|回复` },
+  { id:'trend', key:'trendsEnabled', name:'热搜榜', icon:'flame', hint:'平台、排名、热度与趋势标记',
+    sample:`@trend:同城|1|爆|286 万|今晚有机会看到极光
+@trend:同城|2|热|124 万|海边观景台延长开放
+@trend:同城|3|新|86 万|末班轮渡加开两班
+@trend:同城|4|↑|59 万|手机怎么拍夜空`,
+    prompt:`[热搜榜]
+仅展示剧情中的热搜，每个话题一行，同平台连写。1 换成实际排名，热可换成爆、新、↑、↓。平台、排名、标记或热度未知填 -。
+@trend:平台|1|热|热度|话题` },
+  { id:'letter', key:'lettersEnabled', name:'信件与纸条', icon:'mail', hint:'信纸、落款与手写便条',
+    sample:`@letter:林雪|夏树|4 月 27 日|上次说的那卷胶片洗出来了。\\n我最喜欢那张拍糊的，你笑得特别开心。
+@note:夏树|照片夹在书里，记得翻到第十七页。`,
+    prompt:`[信件与纸条]
+仅在读到信或纸条时选一种，独占一行，正文用 \\n 换行。称呼、署名和日期不详填 -，勿重复落款。
+@letter:收件人|署名|日期|正文
+@note:署名|正文` },
+  { id:'memo', key:'memosEnabled', name:'备忘录与日记', icon:'book', hint:'备忘清单与日记内页',
+    sample:`@memo:明早出门前|4 月 27 日 21:36|☑ 给相机充电\\n☐ 带上备用胶卷\\n☐ 去楼下买两份早餐
+@diary:第一张合照|4 月 28 日 · 晴|快门一响，他刚好回头。\\n终于有了一张我们俩的合照。`,
+    prompt:`[备忘录与日记]
+仅展示剧情中的原文，每篇一行。标题、时间不详填 -。正文用 \\n 换行，待办可用 ☐ 或 ☑。勿编造用户日记。
+@memo:标题|时间|正文
+@diary:标题|日期|正文` },
 ];
 
-// Each field list ends in a free-text field. Only the earlier separators are consumed.
+// The last field consumes the rest of the line, including pipes in rich text.
 export const FORMATS = {
   say: ['name','mood','text'], think:['name','mood','text'],
   chat:['room','name','text'], time:['room','text'], notice:['room','text'], recall:['room','name'],
+  announce:['room','name','text'], poll:['room','name','question','choices'],
   reply:['room','name','quote','text'], voice:['room','name','seconds','text'],
   pay:['room','name','amount','text'], gift:['room','name','text'], call:['room','name','text'], sticker:['room','name','text'],
   notify:['app','time','title','text'], phone:['state','name','time','text'],
   moment:['name','time','text'], like:['text'], comment:['name','target','text'],
   scene:['date','time','location','weather'],
+  trend:['platform','rank','badge','heat','text'],
+  letter:['target','name','date','text'], note:['name','text'],
+  memo:['title','time','text'], diary:['title','date','text'],
   post:['platform','name','handle','time','text'], quote:['name','handle','text'], stats:['replies','reposts','likes','views'], postreply:['name','handle','text'],
 };
 export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post' };
+const VARIANTS = { phone:'notify', note:'letter', diary:'memo' };
 
 export function moduleFor(type) {
   if (!Object.hasOwn(FORMATS,type)) return null;
-  const id = FORMATS[type][0] === 'room' ? 'chat' : type === 'phone' ? 'notify' : PARENT[type] || type;
+  const id = FORMATS[type][0] === 'room' ? 'chat' : VARIANTS[type] || PARENT[type] || type;
   return MODULES.find(module => module.id === id);
 }
 
@@ -91,6 +123,7 @@ export function moduleEnabled(settings, module) {
 export const PROMPT_IDS = {
   say:'dialogue-renderer/protocol', think:'dialogue-renderer/thought', chat:'dialogue-renderer/online-chat',
   notify:'dialogue-renderer/phone-notifications', moment:'dialogue-renderer/moments', scene:'dialogue-renderer/scene', post:'dialogue-renderer/social',
+  trend:'dialogue-renderer/trends', letter:'dialogue-renderer/letters', memo:'dialogue-renderer/memos',
 };
 
 export function combinedPrompt(settings) {

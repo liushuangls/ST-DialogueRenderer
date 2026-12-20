@@ -1,11 +1,12 @@
-import { MODULES, moduleEnabled } from "./modules.js?v=2.15.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.15.0";
+import { MODULES, moduleEnabled } from "./modules.js?v=2.16.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.16.0";
 
 export const SETTINGS_KEY = 'dialogue_renderer';
 export const DEFAULT_SETTINGS = Object.freeze({
   masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
   puppyDailyEnabled:true, puppySocialEnabled:true,
-  notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true, recentAiCount:3,
+  notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true,
+  trendsEnabled:true, lettersEnabled:true, memosEnabled:true, recentAiCount:3,
 });
 
 export function renderingEnabled(settings) {

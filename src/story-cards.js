@@ -1,7 +1,12 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.15.0";
-import { STICKER_SCOPE } from "./context.js?v=2.15.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.16.0";
+import { STICKER_SCOPE } from "./context.js?v=2.16.0";
 
 const drawings = {
+  flame:'M12 2c1 5-6 6-4 12-2-1-3-3-3-4a8 8 0 1 0 14 0c0 2-1 3-2 3 1-4-1-8-5-11Z',
+  poll:'M4 4h16v16H4zM8 16v-4m4 4V8m4 8v-6',
+  announce:'M3 9h5l11-5v16L8 15H3zM8 9v6m-3 0 2 6h3l-2-6m14-5v4',
+  memo:'M5 3h14v18H5zM5 8h14m-11 4h8m-8 4h5',
+  diary:'M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 19q0-2 2-2h13M9 3v14',
   bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0',
   mail:'M3 5h18v14H3zM3 6l9 7 9-7',
   calendar:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 15h2m4 0h2',
@@ -95,6 +100,38 @@ export function chatNotice(doc, entry, name) {
   return node(doc,'div','bd-chat-notice bd-' + entry.type,value);
 }
 
+function groupCard(doc, bubble, entry, content) {
+  const poll = entry.type === 'poll';
+  const label = poll ? '群投票' : '群公告';
+  bubble.setAttribute('role','group');
+  bubble.setAttribute('aria-label',label);
+  const head = node(doc,'div','bd-group-head',icon(doc,entry.type));
+  head.append(label);
+  bubble.append(head);
+  if (!poll) {
+    bubble.append(content);
+    return;
+  }
+  if (entry.total !== null) head.append(node(doc,'span','bd-poll-total',entry.total + ' 票'));
+  bubble.append(node(doc,'div','bd-poll-question',entry.question));
+  for (const {label, count} of entry.choices) {
+    const option = node(doc,'div','bd-poll-option');
+    const line = node(doc,'div','bd-poll-line',node(doc,'span','',label));
+    option.append(line);
+    const percent = entry.total > 0 ? count / entry.total * 100 : null;
+    if (count !== null) {
+      const share = percent === null ? '' : ' · ' + Math.round(percent) + '%';
+      line.append(node(doc,'span','bd-poll-count',count + ' 票' + share));
+    }
+    if (percent !== null) {
+      const bar = node(doc,'div','bd-poll-bar');
+      bar.style.setProperty('--bd-share',percent + '%');
+      option.append(bar);
+    }
+    bubble.append(option);
+  }
+}
+
 // Match a complete emoji sequence, including flags and joined characters.
 // Older WebViews lack Unicode string properties and cannot parse a /v literal.
 const singleEmoji = 'unicodeSets' in RegExp.prototype
@@ -109,6 +146,8 @@ export function chatContent(doc, entry, content, row, assets, alive, settings) {
     bubble.append(content);
     if (!bubble.childElementCount && singleEmoji.test(entry.text)) bubble.classList.add('bd-emoji');
     if (type === 'reply') bubble.after(node(doc,'div','bd-citation',entry.quote));
+  } else if (type === 'poll' || type === 'announce') {
+    groupCard(doc,bubble,entry,content);
   } else if (type === 'voice') {
     const details = node(doc,'details','bd-voice');
     const button = node(doc,'summary','');
@@ -157,6 +196,84 @@ export function chatContent(doc, entry, content, row, assets, alive, settings) {
     update();
     return update;
   } else bubble.append(content);
+}
+
+export function trendBoard(doc, platform) {
+  const board = node(doc,'section','bd-trends');
+  board.dataset.trendPlatform = platform;
+  board.setAttribute('aria-label',platform === '-' ? '热搜榜' : platform + '热搜榜');
+  const head = node(doc,'div','bd-trend-head',icon(doc,'flame'));
+  head.append('热搜榜');
+  if (platform !== '-') head.append(node(doc,'span','bd-trend-platform',platform));
+  board.append(head);
+  return board;
+}
+
+export function trendItem(doc, entry, content) {
+  const item = node(doc,'div','bd-trend-item');
+  const rank = node(doc,'span','bd-trend-rank',entry.rank === '-' ? '·' : entry.rank);
+  rank.dataset.rank = entry.rank;
+  const title = node(doc,'div','bd-trend-topic',content);
+  if (entry.badge !== '-') {
+    const badge = node(doc,'span','bd-trend-badge',entry.badge);
+    badge.dataset.badge = entry.badge;
+    title.append(badge);
+  }
+  item.append(rank,title);
+  if (entry.heat !== '-') item.append(node(doc,'span','bd-trend-heat',entry.heat));
+  return item;
+}
+
+// Only expand line breaks in cloned text. Preserve the host's links, emphasis and code.
+function paperBody(doc, content, memo) {
+  const body = node(doc,'div','bd-paper-body',content);
+  const walker = doc.createTreeWalker(body,doc.defaultView.NodeFilter.SHOW_TEXT);
+  const texts = [];
+  while (walker.nextNode()) {
+    if (!walker.currentNode.parentElement.closest('code')) texts.push(walker.currentNode);
+  }
+  for (const text of texts) {
+    const lines = text.data.split('\\n');
+    if (lines.length === 1 && !(memo && /^[☑☐]/.test(text.data))) continue;
+    const fragment = doc.createDocumentFragment();
+    for (const [index,line] of lines.entries()) {
+      if (index) fragment.append(doc.createElement('br'));
+      if (memo && /^[☑☐]/.test(line)) {
+        const done = line[0] === '☑';
+        const mark = node(doc,'span','bd-memo-mark',done ? '✓' : '');
+        mark.dataset.done = String(done);
+        mark.setAttribute('role','img');
+        mark.setAttribute('aria-label',done ? '已完成' : '待办');
+        fragment.append(mark,line.slice(1).trimStart());
+      } else fragment.append(line);
+    }
+    text.replaceWith(fragment);
+  }
+  return body;
+}
+
+const paperNames = { letter:'信件', note:'纸条', memo:'备忘录', diary:'日记' };
+
+export function paperCard(doc, entry, content, sender, recipient) {
+  const { type } = entry;
+  const card = node(doc,'article','bd-paper-card bd-' + type);
+  card.setAttribute('aria-label',paperNames[type]);
+  if (type === 'letter') {
+    const top = node(doc,'div','bd-letter-head',recipient === '-' ? '信件' : '致 ' + recipient);
+    top.append(icon(doc,'mail'));
+    card.append(top);
+  } else if (type === 'memo' || type === 'diary') {
+    const head = node(doc,'div','bd-paper-meta',icon(doc,type));
+    head.append(paperNames[type]);
+    const when = entry.time ?? entry.date;
+    if (when !== '-') head.append(node(doc,'span','bd-paper-date',when));
+    card.append(head);
+    if (entry.title !== '-') card.append(node(doc,'div','bd-paper-title',entry.title));
+  }
+  card.append(paperBody(doc,content,type === 'memo'));
+  if (sender && sender !== '-') card.append(node(doc,'div','bd-signature',sender));
+  if (type === 'letter' && entry.date !== '-') card.append(node(doc,'div','bd-paper-date',entry.date));
+  return card;
 }
 
 function postByline(doc, name, entry) {

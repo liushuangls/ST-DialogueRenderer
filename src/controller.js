@@ -1,8 +1,8 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.15.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.15.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.15.0";
-import { MODULES } from "./modules.js?v=2.15.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.15.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.16.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.16.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.16.0";
+import { MODULES } from "./modules.js?v=2.16.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.16.0";
 
 export class DialogueController {
   constructor({ getContext, assets, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
