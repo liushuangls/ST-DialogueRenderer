@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.16.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.17.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.16.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.17.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -20,9 +20,11 @@ const labels = {
   platform:'平台', app:'应用', title:'标题', state:'通话状态', weather:'天气', seconds:'秒数', amount:'金额', quote:'引用', target:'回复对象', handle:'账号',
   replies:'回复数', reposts:'转发数', likes:'点赞数', views:'浏览量',
   rank:'排名', badge:'标记', heat:'热度', question:'投票问题', choices:'选项与票数',
+  sender:'发件人', recipient:'收件人', source:'来源',
 };
 
 const fieldLabels = {
+  email:{ title:'主题' }, newscomment:{ name:'昵称', text:'评论' },
   phone:{ name:'联系人', text:'备注' }, post:{ name:'作者' },
   trend:{ text:'话题' }, letter:{ target:'收件人', name:'署名' }, note:{ name:'署名' },
   poll:{ room:'群名', name:'发起人' }, announce:{ room:'群名', name:'发布者' },
@@ -68,6 +70,8 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     entry.state = callStates.get(entry.state);
   }
   if (type === 'scene' && fields.every(field => entry[field] === '-')) return invalid('场景信息全部为空');
+  if (type === 'news' && entry.title === '-') return invalid('新闻标题不能为空');
+  if (['sms','email','news','newscomment'].includes(type) && entry.text === '-') return invalid(fieldNames.text + '不能为空');
   if (type === 'trend') {
     if (entry.rank !== '-' && !/^[1-9]\d*$/.test(entry.rank)) return invalid('热搜排名应为正整数或 -');
     if (!['爆','热','新','↑','↓','-'].includes(entry.badge)) return invalid('热搜标记应为爆、热、新、↑、↓ 或 -');

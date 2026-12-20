@@ -22,20 +22,23 @@
 #bam-panel .bam-module[data-module=think] .bam-badge { background:#eee9fc; color:#7051ba }
 #bam-panel .bam-module[data-module=chat] .bam-badge { background:#def4db; color:#27743f }
 #bam-panel .bam-module[data-module=notify] .bam-badge { background:#e4eaff; color:#485fb4 }
+#bam-panel .bam-module[data-module=sms] .bam-badge { background:#dff1fc; color:#226b99 }
+#bam-panel .bam-module[data-module=news] .bam-badge { background:#fbe5e4; color:#a23636 }
 #bam-panel .bam-module-preview .bd-lock-card:first-child { margin-top:0 }
 #bam-panel .bam-module-preview .bd-lock-card:last-child { margin-bottom:0 }
 #bam-panel .bam-module[data-module=moment] .bam-badge { background:#fce6ed; color:#aa4866 }
 #bam-panel .bam-module[data-module=scene] .bam-badge { background:#fff0d6; color:#a56522 }
 #bam-panel .bam-module[data-module=post] .bam-badge { background:#deecff; color:#356ca3 }
-#bam-panel .bam-module[data-module=trend] .bam-badge { background:#ffe6dd; color:#b93a16 }
+#bam-panel .bam-module[data-module=trend] .bam-badge { background:#e6edf3; color:#364956 }
 #bam-panel .bam-module[data-module=letter] .bam-badge { background:#f6e6df; color:#944c3d }
 #bam-panel .bam-module[data-module=memo] .bam-badge { background:#fff0c6; color:#865816 }
 #bam-panel .bam-module-content { padding:0 14px 4px }
 #bam-panel .bam-module-preview { background:#fbfaf7; padding:10px; border-radius:10px; color:var(--bd-speech-color); overflow-wrap:anywhere }
 #bam-panel .bam-module-preview[data-bd-color-mode=dark] { background:var(--bd-paper) }
 #bam-panel .bam-module-preview :is(.bd-feed,.bd-scene,.bd-chat) { margin-block:0 }
-#bam-panel .bam-module-preview :is(.bd-trends,.bd-paper-card):first-child { margin-top:0 }
-#bam-panel .bam-module-preview :is(.bd-trends,.bd-paper-card):last-child { margin-bottom:0 }
+#bam-panel .bam-module-preview :is(.bd-trends,.bd-paper-card,.bd-mail-card,.bd-news):first-child { margin-top:0 }
+#bam-panel .bam-module-preview :is(.bd-trends,.bd-paper-card,.bd-mail-card,.bd-news):last-child { margin-bottom:0 }
+#bam-panel .bam-mask-setting { margin-top:12px; gap:12px }
 #bam-panel .bam-module-preview .bd-chat { max-height:min(390px,45vh); overflow:auto; scrollbar-width:thin }
 #bam-panel .bam-module-preview .bd-voice summary { color:inherit; cursor:pointer; padding:0; background:none; font:inherit; min-height:27px }
 #bam-panel .bam-module-preview .dc-msg { padding-inline:0; margin:6px 0 }

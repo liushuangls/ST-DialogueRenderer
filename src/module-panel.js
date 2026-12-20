@@ -1,9 +1,9 @@
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.16.0";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.16.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.16.0";
-import { escapeText, icon } from "./panel-view.js?v=2.16.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.16.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.16.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.17.0";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.17.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.17.0";
+import { escapeText, icon } from "./panel-view.js?v=2.17.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.17.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.17.0";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -17,6 +17,10 @@ function moduleHTML(module) {
     </div>
     <div class="bam-module-content" id="bam-module-${id}" hidden>
       <div class="bam-module-preview" aria-label="${name}预览"></div>
+      ${id === 'think' ? `<label class="bam-toggle bam-mask-setting">
+        <span class="bam-grow"><strong>心声遮罩</strong><small>点气泡查看，再点收起。关闭后直接显示。</small></span>
+        <input id="bd-thought-mask" role="switch" type="checkbox" aria-label="心声遮罩">
+      </label>` : ''}
       ${id === 'chat' ? `<details id="bam-stickers" class="bam-options"><summary>表情包管理</summary>
         <div class="bam-puppies">
           <strong>线条小狗</strong>
@@ -133,9 +137,11 @@ export function bindModules(panel) {
     <small class="bam-master-info"></small>${MODULES.map(moduleHTML).join('')}
     <div class="bam-module-error" role="alert"></div>`;
   const previews = new Map();
+  const mask = root.querySelector('#bd-thought-mask');
   const status = root.querySelector('.bam-module-error');
   function update() {
     const settings = panel.getSettings();
+    mask.checked = settings.thoughtMaskEnabled;
     for (const view of previews.values()) view.updateStyles(panel.getReadingSettings());
     const count = MODULES.filter(module=>settings[module.key]).length;
     root.querySelector('#bam-module-count').textContent = '已选 ' + count + ' / ' + MODULES.length;
@@ -163,21 +169,33 @@ export function bindModules(panel) {
     const save = card.querySelector('.bam-save-module');
     const value = () => panel.getSettings().modulePrompts[module.id] ?? module.prompt;
     editor.value = value();
+    function preview() {
+      previews.get(module.id)?.dispose();
+      const sample = content.querySelector('.bam-module-preview');
+      const p = panel.document.createElement('p');
+      p.textContent = module.sample;
+      sample.replaceChildren(p);
+      const assets = {
+        settings:panel.getReadingSettings(),
+        db:panel.db, getMood:()=>null, resolve:panel.resolvePreviewAvatar, onError:panel.onError,
+      };
+      const view = decorateMessage(sample,assets,{[module.key]:true, userName:getCurrentContext().name1 || '我',
+        thoughtMaskEnabled:panel.getSettings().thoughtMaskEnabled});
+      previews.set(module.id,view);
+    }
     button.addEventListener('click', () => {
       content.hidden = !content.hidden;
       button.setAttribute('aria-expanded', String(!content.hidden));
-      if (!content.hidden && !previews.has(module.id)) {
-        const sample = content.querySelector('.bam-module-preview');
-        const p = panel.document.createElement('p');
-        p.textContent = module.sample;
-        sample.replaceChildren(p);
-        const assets = {
-          settings:panel.getReadingSettings(),
-          db:panel.db, getMood:()=>null, resolve:panel.resolvePreviewAvatar, onError:panel.onError,
-        };
-        const view = decorateMessage(sample,assets,{[module.key]:true, userName:getCurrentContext().name1 || '我'});
-        previews.set(module.id,view);
-      }
+      if (!content.hidden && !previews.has(module.id)) preview();
+    });
+    if (module.id === 'think') mask.addEventListener('change', async () => {
+      mask.disabled = true;
+      status.textContent = '';
+      try {
+        await panel.updateSettings({thoughtMaskEnabled:mask.checked});
+        preview();
+      } catch (error) { status.textContent = error.message; }
+      finally { update(); mask.disabled = false; }
     });
     toggle.addEventListener('change', async () => {
       toggle.disabled = true;

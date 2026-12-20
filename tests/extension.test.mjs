@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.16.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.16.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.16.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.16.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.16.0";
-import { createExtension } from "../src/extension.js?v=2.16.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.16.0";
+import { AvatarDB } from "../src/storage.js?v=2.17.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.17.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.17.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.17.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.17.0";
+import { createExtension } from "../src/extension.js?v=2.17.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.17.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.16.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.16.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.17.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.17.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -549,6 +549,32 @@ test('phone notifications default on for existing installs and toggle separately
   } finally { await f.close(); }
 });
 
+test('the thought cover setting updates the active chat and preview without changing injection', async () => {
+  const f=await fixture();
+  try {
+    const doc=f.dom.window.document;
+    const chat=doc.querySelector('.mes_text');
+    f.context.chat[0].mes='@think:林雪|担心|怎么办';
+    chat.innerHTML='<p>'+f.context.chat[0].mes+'</p>';
+    await tick();
+    const prompt=f.prompts.get(PROMPT_ID).text;
+    const panel=await f.app.openManager({tab:'modules'});
+    doc.querySelector('[data-module=think] .bam-module-open').click();
+    const mask=doc.getElementById('bd-thought-mask');
+    assert.ok(mask.checked);
+    assert.equal(doc.querySelectorAll('.bd-thought-toggle').length,2);
+    mask.click(); await tick();
+    assert.equal(f.context.extensionSettings.dialogue_renderer.thoughtMaskEnabled,false);
+    assert.equal(doc.querySelectorAll('.bd-thought-toggle').length,0);
+    assert.equal(chat.querySelector('.dc-msg-text-content-thought').textContent,'怎么办');
+    assert.equal(f.prompts.get(PROMPT_ID).text,prompt);
+    mask.click(); await tick();
+    assert.equal(doc.querySelectorAll('.bd-thought-toggle').length,2);
+    assert.equal(chat.querySelector('.bd-thought-toggle').getAttribute('aria-expanded'),'false');
+    panel.close();
+  } finally { await f.close(); }
+});
+
 test('module manager, master pause, standalone prompts, and previews do not overwrite the joint template', async () => {
   const f = await fixture({settings:{sceneEnabled:false}});
   try {
@@ -629,7 +655,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.16.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.17.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

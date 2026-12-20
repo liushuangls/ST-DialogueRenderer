@@ -1,7 +1,7 @@
 export const MODULES = [
   { id:'say', key:'enabled', name:'普通对白', icon:'chat', hint:'说出口的台词与人物头像',
     sample:'@say:林雪|开心|你终于来了，快坐。', prompt:'[普通对白]\n说出口的台词独占一行，署实际称呼，情绪必填。叙述另起段落，不替用户发言。\n@say:姓名|情绪|台词' },
-  { id:'think', key:'thoughtEnabled', name:'心理活动', icon:'thought', hint:'用斜体轻气泡显示心声',
+  { id:'think', key:'thoughtEnabled', name:'心理活动', icon:'thought', hint:'心声气泡与点击揭晓',
     sample:'@think:林雪|担忧|他好像有心事。', prompt:'[心理活动]\n角色未说出口的想法独占一行，署实际称呼，情绪必填。不编造用户想法。\n@think:姓名|情绪|心声' },
   { id:'chat', key:'onlineEnabled', name:'在线聊天', icon:'phone', hint:'私聊、群投票、群公告、语音与表情包',
     sample:`@time:摄影社|昨天 22:30
@@ -17,7 +17,7 @@ export const MODULES = [
 @announce:摄影社|陈砚|明早六点在图书馆正门集合，记得带学生证。
 @call:摄影社|陈砚|通话时长 02:13`,
     prompt:`[在线聊天]
-仅用于剧情中的私聊、群聊或短信，不重复写成台词。每条一行，同会话连写。会话填对方姓名或群名，姓名填发送者，用户可写“我”，不替用户发言。
+仅用于剧情中的即时通讯私聊和群聊，不重复写成台词。每条一行，同会话连写。会话填对方姓名或群名，姓名填发送者，用户可写“我”，不替用户发言。
 按需选用，不编造时间或互动。原生 Emoji 可偶尔随文或单发，不写方括号表情名。语音中的 6 换成实际秒数（正整数）。
 @chat:会话|姓名|消息
 @reply:会话|姓名|引用原文|回复
@@ -40,6 +40,13 @@ export const MODULES = [
 @notify:应用|时间|标题|内容
 @phone:来电|联系人|时间|备注
 来电可换成未接来电、拨出、通话中、已拒接、已取消、通话结束。备注可填时长。` },
+  { id:'sms', key:'mailEnabled', name:'短信与邮件', icon:'inbox', hint:'收发人、时间、邮件主题与正文',
+    sample:`@sms:林雪|我|09:12|展览入选名单出来了，你快看邮箱！
+@email:海岸美术馆|我|09:15|春季摄影展入选通知|恭喜你的作品《候船室》入选春季摄影展。\\n请在周五前回复邮件，确认照片的冲印尺寸。`,
+    prompt:`[短信与邮件]
+仅读到手机短信或电子邮件正文时用，不与通知、私聊重复。每条一行，正文用 \\n 换行，未知字段填 -。勿代用户发送。
+@sms:发件人|收件人|时间|正文
+@email:发件人|收件人|时间|主题|正文` },
   { id:'moment', key:'momentsEnabled', name:'朋友圈', icon:'friends', hint:'动态、点赞、评论与回复',
     sample:`@moment:林雪|12 分钟前|赶上了第一班船，也赶上了日出。☀️
 @like:陈砚、夏树、我
@@ -66,7 +73,15 @@ export const MODULES = [
 @quote:原作者|账号|引用内容
 @stats:回复数|转发数|点赞数|浏览量
 @postreply:姓名|账号|回复` },
-  { id:'trend', key:'trendsEnabled', name:'热搜榜', icon:'flame', hint:'平台、排名、热度与趋势标记',
+  { id:'news', key:'newsEnabled', name:'新闻资讯', icon:'news', hint:'报道、来源、发布时间与热门评论',
+    sample:`@news:海滨晚报|4 月 28 日 16:30|停航十年，南岸老码头周六迎来首班渡轮|本周六上午八点，首班渡轮将从南岸码头驶往灯塔岛。\\n候船室里还将展出市民拍摄的老码头照片。
+@newscomment:沿岸散步|326|小时候每天坐这班船去上学。
+@newscomment:夏树|48|周六去看看，顺便拍张新旧对比。`,
+    prompt:`[新闻资讯]
+仅展示剧情中的新闻报道。每条一行，正文用 \\n 换行。若有热评，逐条紧跟报道。来源、时间、点赞数未知填 -。
+@news:来源|时间|标题|正文
+@newscomment:昵称|点赞数|评论` },
+  { id:'trend', key:'trendsEnabled', name:'热搜榜', icon:'trend', hint:'平台、排名、热度与趋势标记',
     sample:`@trend:同城|1|爆|286 万|今晚有机会看到极光
 @trend:同城|2|热|124 万|海边观景台延长开放
 @trend:同城|3|新|86 万|末班轮渡加开两班
@@ -98,6 +113,8 @@ export const FORMATS = {
   reply:['room','name','quote','text'], voice:['room','name','seconds','text'],
   pay:['room','name','amount','text'], gift:['room','name','text'], call:['room','name','text'], sticker:['room','name','text'],
   notify:['app','time','title','text'], phone:['state','name','time','text'],
+  sms:['sender','recipient','time','text'], email:['sender','recipient','time','title','text'],
+  news:['source','time','title','text'], newscomment:['name','likes','text'],
   moment:['name','time','text'], like:['text'], comment:['name','target','text'],
   scene:['date','time','location','weather'],
   trend:['platform','rank','badge','heat','text'],
@@ -105,8 +122,8 @@ export const FORMATS = {
   memo:['title','time','text'], diary:['title','date','text'],
   post:['platform','name','handle','time','text'], quote:['name','handle','text'], stats:['replies','reposts','likes','views'], postreply:['name','handle','text'],
 };
-export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post' };
-const VARIANTS = { phone:'notify', note:'letter', diary:'memo' };
+export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post', newscomment:'news' };
+const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo' };
 
 export function moduleFor(type) {
   if (!Object.hasOwn(FORMATS,type)) return null;
@@ -124,6 +141,7 @@ export const PROMPT_IDS = {
   say:'dialogue-renderer/protocol', think:'dialogue-renderer/thought', chat:'dialogue-renderer/online-chat',
   notify:'dialogue-renderer/phone-notifications', moment:'dialogue-renderer/moments', scene:'dialogue-renderer/scene', post:'dialogue-renderer/social',
   trend:'dialogue-renderer/trends', letter:'dialogue-renderer/letters', memo:'dialogue-renderer/memos',
+  sms:'dialogue-renderer/mail', news:'dialogue-renderer/news',
 };
 
 export function combinedPrompt(settings) {

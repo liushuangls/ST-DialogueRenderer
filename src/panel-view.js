@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.16.0";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.16.0";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.17.0";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.17.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -7,7 +7,9 @@ export function escapeText(value) {
 }
 
 const paths = {
-  flame:'M12 2c1 5-6 6-4 12-2-1-3-3-3-4a8 8 0 1 0 14 0c0 2-1 3-2 3 1-4-1-8-5-11Z',
+  inbox:'M3 13l3-9h12l3 9v7H3zM3 13h5l2 3h4l2-3h5',
+  news:'M5 20h14q2 0 2-2V7h-4M5 20q-2 0-2-2V4h14v14q0 2 2 2M6.5 8h7m-7 4h7m-7 4h4',
+  trend:'M3 18l7-7 4 4 7-9M14 6h7v7',
   mail:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM3 6l9 7 9-7',
   thought:'M5 16a6 6 0 1 1 3-11 7 7 0 1 1 9 10H9M7 18h.5M4 21h.3',
   bell:'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20q2 3 4 0',

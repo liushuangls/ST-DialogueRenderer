@@ -57,3 +57,22 @@
 .bd-content .dc-narration-block h1{font-size:1.4em}.bd-content .dc-narration-block h2{font-size:1.25em}.bd-content .dc-narration-block h3{font-size:1.1em}
 .bd-content .dc-narration-block a{color:inherit;text-decoration:underline}
 .bd-content .dc-narration-block img{max-width:100%;border-radius:4px}
+
+/* Measure the original thought while keeping its text and links inaccessible until revealed. */
+.bd-content .dc-msg-text.bd-masked-thought {
+  position:relative; min-width:min(100%,110px); min-height:42px; cursor:pointer; overflow-wrap:anywhere;
+}
+.bd-content .bd-masked-thought .dc-msg-text-content[aria-hidden=true] {
+  visibility:hidden; opacity:0; pointer-events:none; user-select:none; -webkit-user-select:none;
+}
+/* Match the panel and beat the host's generic themed button rules inside messages. */
+:is(.bd-content,#bam-panel) .bd-masked-thought button.bd-thought-toggle {
+  appearance:none; position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  gap:5px; width:100%; height:100%; min-height:0; padding:0; margin:0; border:0; border-radius:inherit;
+  font:500 13px/1.4 system-ui,sans-serif; color:var(--bd-speech-color); cursor:pointer;
+  box-shadow:none; text-shadow:none; letter-spacing:normal; text-indent:0; -webkit-tap-highlight-color:transparent;
+  background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,currentColor 4%,transparent) 5px 6px),
+    color-mix(in srgb,currentColor 5%,transparent);
+}
+.bd-content .bd-masked-thought button.bd-thought-toggle[aria-expanded=true] { opacity:0; pointer-events:none }
+.bd-content .bd-masked-thought:has(.bd-thought-toggle:focus-visible) { outline:2px solid currentColor; outline-offset:3px }

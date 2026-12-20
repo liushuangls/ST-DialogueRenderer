@@ -1,8 +1,11 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.16.0";
-import { STICKER_SCOPE } from "./context.js?v=2.16.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.17.0";
+import { STICKER_SCOPE } from "./context.js?v=2.17.0";
 
 const drawings = {
-  flame:'M12 2c1 5-6 6-4 12-2-1-3-3-3-4a8 8 0 1 0 14 0c0 2-1 3-2 3 1-4-1-8-5-11Z',
+  eye:'M2 12Q12-4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  news:'M5 20h14q2 0 2-2V7h-4M5 20q-2 0-2-2V4h14v14q0 2 2 2M6.5 8h7m-7 4h7m-7 4h4',
+  upvote:'M3 10h4v11H3zM7 11c4-2 5-6 5-9 4 0 4 4 3 7h4q3 0 2 4l-2 7H7',
+  more:'M5 12h.1m6.9 0h.1m6.9 0h.1',
   poll:'M4 4h16v16H4zM8 16v-4m4 4V8m4 8v-6',
   announce:'M3 9h5l11-5v16L8 15H3zM8 9v6m-3 0 2 6h3l-2-6m14-5v4',
   memo:'M5 3h14v18H5zM5 8h14m-11 4h8m-8 4h5',
@@ -31,7 +34,7 @@ function node(doc, tag, cls, content) {
   return el;
 }
 
-function icon(doc, id) {
+export function icon(doc, id) {
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden','true');
@@ -202,31 +205,31 @@ export function trendBoard(doc, platform) {
   const board = node(doc,'section','bd-trends');
   board.dataset.trendPlatform = platform;
   board.setAttribute('aria-label',platform === '-' ? '热搜榜' : platform + '热搜榜');
-  const head = node(doc,'div','bd-trend-head',icon(doc,'flame'));
-  head.append('热搜榜');
-  if (platform !== '-') head.append(node(doc,'span','bd-trend-platform',platform));
-  board.append(head);
+  board.append(node(doc,'div','bd-trend-head','热门趋势'));
   return board;
 }
 
+const trendLabels = { '爆':'热度飙升', '热':'热门', '新':'新上榜', '↑':'上升中', '↓':'下降中' };
+
 export function trendItem(doc, entry, content) {
   const item = node(doc,'div','bd-trend-item');
-  const rank = node(doc,'span','bd-trend-rank',entry.rank === '-' ? '·' : entry.rank);
-  rank.dataset.rank = entry.rank;
-  const title = node(doc,'div','bd-trend-topic',content);
-  if (entry.badge !== '-') {
-    const badge = node(doc,'span','bd-trend-badge',entry.badge);
-    badge.dataset.badge = entry.badge;
-    title.append(badge);
+  const meta = node(doc,'div','bd-trend-meta');
+  if (entry.rank !== '-') meta.append(node(doc,'span','bd-trend-rank',entry.rank));
+  if (entry.platform !== '-') meta.append(node(doc,'span','bd-trend-platform',entry.platform));
+  if (entry.badge !== '-') meta.append(node(doc,'span','bd-trend-badge',trendLabels[entry.badge]));
+  if (meta.childElementCount) item.append(meta);
+  item.append(icon(doc,'more'),node(doc,'div','bd-trend-topic',content));
+  if (entry.heat !== '-') {
+    const stats = node(doc,'div','bd-trend-data','热度 ');
+    stats.append(node(doc,'span','bd-trend-heat',entry.heat));
+    item.append(stats);
   }
-  item.append(rank,title);
-  if (entry.heat !== '-') item.append(node(doc,'span','bd-trend-heat',entry.heat));
   return item;
 }
 
 // Only expand line breaks in cloned text. Preserve the host's links, emphasis and code.
-function paperBody(doc, content, memo) {
-  const body = node(doc,'div','bd-paper-body',content);
+function multilineBody(doc, content, className, memo = false) {
+  const body = node(doc,'div',className,content);
   const walker = doc.createTreeWalker(body,doc.defaultView.NodeFilter.SHOW_TEXT);
   const texts = [];
   while (walker.nextNode()) {
@@ -270,10 +273,55 @@ export function paperCard(doc, entry, content, sender, recipient) {
     card.append(head);
     if (entry.title !== '-') card.append(node(doc,'div','bd-paper-title',entry.title));
   }
-  card.append(paperBody(doc,content,type === 'memo'));
+  card.append(multilineBody(doc,content,'bd-paper-body',type === 'memo'));
   if (sender && sender !== '-') card.append(node(doc,'div','bd-signature',sender));
   if (type === 'letter' && entry.date !== '-') card.append(node(doc,'div','bd-paper-date',entry.date));
   return card;
+}
+
+export function mailCard(doc, entry, content, sender, recipient, outgoing) {
+  const sms = entry.type === 'sms';
+  const label = sms ? '短信' : '电子邮件';
+  const card = node(doc,'article','bd-mail-card bd-' + entry.type);
+  card.setAttribute('aria-label',label);
+  const head = node(doc,'div','bd-mail-head',icon(doc,sms ? 'messages' : 'mail'));
+  head.append(label);
+  if (entry.time !== '-') head.append(node(doc,'span','bd-mail-time',entry.time));
+  card.append(head);
+  if (!sms && entry.title !== '-') card.append(node(doc,'div','bd-mail-subject',entry.title));
+  const routing = node(doc,'div','bd-mail-routing');
+  if (sender !== '-') routing.append(node(doc,'span','bd-mail-sender',sender));
+  if (recipient !== '-') routing.append(node(doc,'span','bd-mail-recipient','收件人 ' + recipient));
+  if (routing.childElementCount) card.append(routing);
+  if (sms) card.dataset.outgoing = String(outgoing);
+  card.append(multilineBody(doc,content,'bd-mail-body'));
+  return card;
+}
+
+export function newsCard(doc, entry, content) {
+  const card = node(doc,'article','bd-news');
+  card.setAttribute('aria-label','新闻资讯');
+  const head = node(doc,'div','bd-news-head',icon(doc,'news'));
+  head.append(entry.source === '-' ? '新闻资讯' : entry.source);
+  if (entry.time !== '-') head.append(node(doc,'span','bd-news-time',entry.time));
+  const replies = node(doc,'div','bd-reactions bd-news-replies');
+  replies.setAttribute('role','group');
+  replies.setAttribute('aria-label','热门评论');
+  card.append(head,node(doc,'div','bd-news-title',entry.title),multilineBody(doc,content,'bd-news-body'),replies);
+  return card;
+}
+
+export function newsComment(doc, entry, content, name) {
+  const reply = node(doc,'div','bd-news-comment');
+  const line = node(doc,'div','bd-news-byline',name === '-' ? '匿名' : name);
+  if (entry.likes !== '-') {
+    const likes = node(doc,'span','bd-news-likes',icon(doc,'upvote'));
+    likes.setAttribute('aria-label','点赞 ' + entry.likes);
+    likes.append(entry.likes);
+    line.append(likes);
+  }
+  reply.append(line,multilineBody(doc,content,'bd-news-body'));
+  return reply;
 }
 
 function postByline(doc, name, entry) {

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.16.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.17.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.16.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.16.0";
-import { DialogueController } from "../src/controller.js?v=2.16.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.16.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.17.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.17.0";
+import { DialogueController } from "../src/controller.js?v=2.17.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.17.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -30,11 +30,12 @@ const contextFor = chat => ({ chat, characterId: 0, chatId: 'one', extensionSett
 test('counting is by AI replies even with consecutive replies and tool/system/user messages', () => {
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
-  assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, onlineEnabled:true,
+  assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, thoughtMaskEnabled:true, onlineEnabled:true,
     puppyDailyEnabled:true, puppySocialEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true,
-    trendsEnabled:true, lettersEnabled:true, memosEnabled:true, recentAiCount:3, modulePrompts:{}, portraitRules:{} });
+    trendsEnabled:true, lettersEnabled:true, memosEnabled:true, mailEnabled:true, newsEnabled:true,
+    recentAiCount:3, modulePrompts:{}, portraitRules:{} });
   assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
-  for (const key of ['masterEnabled','enabled','thoughtEnabled','onlineEnabled','notificationsEnabled','momentsEnabled','sceneEnabled','socialEnabled','trendsEnabled','lettersEnabled','memosEnabled']) {
+  for (const key of ['masterEnabled','enabled','thoughtEnabled','thoughtMaskEnabled','onlineEnabled','notificationsEnabled','momentsEnabled','sceneEnabled','socialEnabled','trendsEnabled','lettersEnabled','memosEnabled','mailEnabled','newsEnabled']) {
     assert.equal(readSettings({[key]:false})[key],false, key);
   }
   assert.equal(readSettings({puppyDailyEnabled:false}).puppyDailyEnabled,false);
@@ -503,6 +504,93 @@ test('public posts keep platform and author separate, hide unknown fields and pr
   f.dom.window.close();
 });
 
+test('thought covers reveal independently, leave speech and host reasoning alone and survive asset refresh', () => {
+  const f=fixture();
+  const content=addMessage(f.document,0,raw+'\n@think:甲|高兴|**太好了** [更多](#more)');
+  content.insertAdjacentHTML('afterbegin','<div class="mes_reasoning"><p>@think:主机|高兴|不处理</p></div>');
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets);
+  const [one,two]=content.querySelectorAll('.bd-thought-toggle');
+  assert.equal(content.querySelectorAll('.bd-thought-toggle').length,2);
+  assert.equal(content.querySelector('[data-thought="0"] button,.mes_reasoning button'),null);
+  assert.equal(one.getAttribute('aria-expanded'),'false');
+  const text=two.nextElementSibling;
+  assert.equal(text.getAttribute('aria-hidden'),'true');
+  assert.ok(text.hasAttribute('inert'));
+  two.click();
+  assert.equal(two.getAttribute('aria-expanded'),'true');
+  assert.equal(one.getAttribute('aria-expanded'),'false');
+  assert.equal(text.hasAttribute('inert'),false);
+  assert.equal(text.hasAttribute('aria-hidden'),false);
+  assert.equal(text.querySelector('strong').textContent,'太好了');
+  text.querySelector('a').dispatchEvent(new f.dom.window.Event('click',{bubbles:true}));
+  view.updateAssets();
+  assert.equal(two.getAttribute('aria-expanded'),'true');
+  text.querySelector('strong').click();
+  assert.equal(two.getAttribute('aria-expanded'),'false');
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  const unmasked=decorateMessage(content,f.assets,{thoughtMaskEnabled:false});
+  assert.equal(content.querySelector('.bd-thought-toggle,[inert]'),null);
+  assert.equal(content.querySelectorAll('.dc-msg-text-content-thought').length,2);
+  unmasked.dispose();
+  f.dom.window.close();
+});
+
+test('mail and SMS are independent from chat, paper and notification settings and preserve rich text', () => {
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@sms:林雪|我|09:00|**到了** | A','@sms:我|林雪|-|收到','@email:team@example.org|我|周四|会议|你好\\n**请查收**',
+    '@email:-|-|-|-|无主题','@chat:林雪|我|你好','@notify:邮件|早上|通知|一封新邮件','@letter:我|夏树|-|晚安',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{userName:'小夏',onlineEnabled:false,notificationsEnabled:false,lettersEnabled:false});
+  assert.equal(view.count,4);
+  assert.equal(content.querySelector('.bd-sms .bd-mail-recipient').textContent,'收件人 小夏');
+  assert.equal(content.querySelector('.bd-sms[data-outgoing=true] .bd-mail-sender').textContent,'小夏');
+  assert.equal(content.querySelector('.bd-sms strong').textContent,'到了');
+  assert.equal(content.querySelector('.bd-email .bd-mail-subject').textContent,'会议');
+  assert.equal(content.querySelector('.bd-email strong').textContent,'请查收');
+  assert.ok(content.querySelector('.bd-email br'));
+  assert.equal(content.querySelectorAll('.bd-email .bd-mail-routing,.bd-email .bd-mail-time,.bd-mail-subject').length,3);
+  assert.match(content.textContent,/@chat:/);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  const noMail=decorateMessage(content,f.assets,{mailEnabled:false});
+  assert.equal(content.querySelector('.bd-mail-card'),null);
+  assert.equal(noMail.count,3);
+  noMail.dispose();
+  f.dom.window.close();
+});
+
+test('news comments attach only to their article, never to a public post or across intervening prose', () => {
+  const f=fixture();
+  const content=addMessage(f.document,0,[
+    '@news:晚报|今天|标题|报道\\n**正文** | A','','@newscomment:林雪|0|原来如此','@newscomment:我|-|收到',
+    '@news:-|-|快讯|短讯','旁白。','@newscomment:路人|1|不合并','@post:社区|阿晓|-|-|动态',
+    '@newscomment:路人|-|不串帖','@news:报社|今天|',
+  ].join('\n'));
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{streaming:true,userName:'阿言'});
+  const articles=content.querySelectorAll('.bd-news');
+  assert.equal(articles.length,2);
+  assert.equal(articles[0].querySelector('strong').textContent,'正文');
+  assert.equal(articles[0].querySelector('.bd-news-likes').textContent,'0');
+  assert.equal(articles[0].querySelectorAll('.bd-news-likes').length,1);
+  assert.match(articles[0].textContent,/阿言/);
+  assert.equal(articles[1].querySelector('.bd-news-comment,.bd-news-time'),null);
+  assert.equal(content.querySelector('.bd-post .bd-news-comment'),null);
+  assert.equal(view.diagnostics.length,2);
+  assert.match(view.diagnostics[0].reason,/新闻/);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  const noNews=decorateMessage(content,f.assets,{newsEnabled:false});
+  assert.equal(noNews.count,1);
+  assert.match(content.textContent,/@newscomment:/);
+  noNews.dispose();
+  f.dom.window.close();
+});
+
 test('trends merge by platform across paragraphs and stay separate from social threads', () => {
   const f=fixture();
   const content=addMessage(f.document,0,[
@@ -516,6 +604,10 @@ test('trends merge by platform across paragraphs and stay separate from social t
   const boards=[...content.querySelectorAll('.bd-trends')];
   assert.deepEqual(boards.map(el=>el.querySelectorAll('.bd-trend-item').length),[2,1,1,1,1]);
   assert.equal(boards[0].querySelector('strong').textContent,'日出');
+  assert.equal(boards[0].querySelector('.bd-trend-head').textContent,'热门趋势');
+  assert.equal(boards[0].querySelector('.bd-trend-meta .bd-trend-badge').textContent,'热度飙升');
+  assert.equal(boards[0].querySelector('.bd-trend-topic').nextElementSibling.className,'bd-trend-data');
+  assert.equal(boards.at(-1).querySelector('.bd-trend-meta'),null);
   assert.equal(boards[0].querySelector('.bd-trend-heat').textContent,'234 万');
   assert.equal(boards[0].querySelector('.bd-trend-item:last-child .bd-trend-heat').textContent,'0');
   assert.equal(boards.at(-1).querySelector('.bd-trend-platform,.bd-trend-heat,.bd-trend-badge'),null);
@@ -593,7 +685,7 @@ test('group announcements and polls use sender identity and only show shares whe
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.16.0");
+  const {MODULES}=await import("../src/modules.js?v=2.17.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

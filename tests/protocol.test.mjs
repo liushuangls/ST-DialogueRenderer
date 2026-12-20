@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.16.0";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.16.0";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.16.0";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.16.0";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.17.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.17.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.17.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.17.0";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -48,6 +48,19 @@ test('social media uses a platform field and a dedicated post reply format',()=>
   assert.equal(parseDialogueLine('@post:小雪|snow|刚刚|旧格式').kind,'invalid');
   const mes='@post:读书社区|小雪|snow|刚刚|读完了\n@postreply:小林|-|借我看看';
   assert.deepEqual(conversationNames({chat:[{mes}]}),['小雪','小林']);
+});
+
+test('news and mail use distinct labels and never add sources, numbers or email addresses as avatars',()=>{
+  assert.match(parseDialogueLine('@email:小林|我|昨天||正文').reason,/主题/);
+  assert.match(parseDialogueLine('@sms:|我|今天|你好').reason,/发件人/);
+  assert.match(parseDialogueLine('@news:编辑部|-|-|正文').reason,/标题/);
+  assert.match(parseDialogueLine('@newscomment:林雪|2|-').reason,/评论/);
+  assert.equal(parseDialogueLine('@email:我|林雪|',{incomplete:true}).kind,'incomplete');
+  assert.equal(moduleFor('sms'),moduleFor('email'));
+  assert.equal(moduleFor('news'),moduleFor('newscomment'));
+  assert.doesNotMatch(ONLINE_CHAT_PROMPT,/短信|@email|@sms/);
+  const mes='@sms:12345|我|-|收到\n@email:abc@example.org|我|-|主题|内容\n@news:本地报纸|-|标题|天气\n@newscomment:小叶|3|好消息';
+  assert.deepEqual(conversationNames({chat:[{mes}]}),['小叶']);
 });
 
 test('phone states and notification fields validate without treating apps as contacts',()=>{

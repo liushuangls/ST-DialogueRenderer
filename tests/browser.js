@@ -1,7 +1,7 @@
-import { createExtension } from "../src/extension.js?v=2.16.0";
-import { MODULES } from "../src/modules.js?v=2.16.0";
-import { AvatarDB } from "../src/storage.js?v=2.16.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.16.0";
+import { createExtension } from "../src/extension.js?v=2.17.0";
+import { MODULES } from "../src/modules.js?v=2.17.0";
+import { AvatarDB } from "../src/storage.js?v=2.17.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.17.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -21,7 +21,7 @@ window.SillyTavern = { getContext: () => context };
 const db = new AvatarDB({ dbName: 'DialogueRenderer-browser-' + crypto.randomUUID() });
 const app = createExtension({ getContext: () => context, document, db, syncEnabled: false });
 const converter = new window.showdown.Converter({ tables: true, simpleLineBreaks: true });
-const raw = '# 第一章\n\n普通正文\n@say:测试用户|平静|**这里显示的是替换前内容**\n@think:测试用户|欲言又止|我还没想好怎么说\n\n> 场景引用\n\n@say:测试用户|强作镇定|_我没事。_ 请选择 [Enter] 或 A | B。';
+const raw = '# 第一章\n\n普通正文\n@say:测试用户|平静|**这里显示的是替换前内容**\n@think:测试用户|欲言又止|我还没想好[怎么说](#thought)\n\n> 场景引用\n\n@say:测试用户|强作镇定|_我没事。_ 请选择 [Enter] 或 A | B。';
 const tick = () => new Promise(resolve => setTimeout(resolve, 70));
 function addMessage(text, isUser = false) {
   const id = context.chat.length;
@@ -55,6 +55,23 @@ try {
   check(document.querySelectorAll('iframe').length === 0, 'bubble renderer should not create iframes');
   check(document.querySelector('.dc-msg-text-content strong').textContent.includes('显示正则已生效'), 'renderer ignored the display regex result');
   const thought = document.querySelector('[data-thought="1"]');
+  const cover=thought.querySelector('.bd-thought-toggle');
+  const thoughtText=thought.querySelector('.dc-msg-text-content');
+  const thoughtHeight=thought.getBoundingClientRect().height;
+  check(getComputedStyle(thoughtText).visibility==='hidden' && thoughtText.inert, 'hidden thought leaked');
+  const thoughtLink=thoughtText.querySelector('a');
+  thoughtLink.focus({preventScroll:true});
+  check(document.activeElement!==thoughtLink,'masked link can take focus');
+  check(cover.offsetHeight>=40 && cover.offsetWidth>=90, 'thought cover touch area');
+  cover.click();
+  check(!thoughtText.inert && getComputedStyle(thoughtText).visibility==='visible' && getComputedStyle(cover).pointerEvents==='none','thought reveal');
+  thoughtLink.focus({preventScroll:true});
+  check(document.activeElement===thoughtLink,'revealed link cannot take focus');
+  thoughtLink.blur();
+  check(thought.getBoundingClientRect().height===thoughtHeight,'revealing a thought shifted the layout');
+  thoughtText.click();
+  check(getComputedStyle(thoughtText).visibility==='hidden','thought did not close');
+  passes.push('PASS 心声默认遮罩、点按展开收起并保持原高度');
   check(!thought.textContent.includes('欲言又止') && !thought.querySelector('.dc-msg-mood'), 'mood appeared in the conversation');
   check(thought.querySelector('img'), 'base avatar missing');
   check(thought.querySelector('img').src !== document.querySelector('[data-mood-group="mood-calm"] img').src, 'mood avatar not distinguished');
@@ -424,13 +441,18 @@ try {
   await tick();
   const samples = modules.querySelectorAll('.bam-module-preview');
   check(samples.length === MODULES.length && [...samples].every(el=>fits(el) && el.querySelector('[data-bd-owned]')), 'module preview overflow');
-  for (const selector of ['.bd-trends','.bd-letter','.bd-note','.bd-memo','.bd-diary','[data-kind=poll]','[data-kind=announce]']) {
+  for (const selector of ['.bd-trends','.bd-letter','.bd-note','.bd-memo','.bd-diary','[data-kind=poll]','[data-kind=announce]','.bd-sms','.bd-email','.bd-news']) {
     const card = modules.querySelector(selector);
     check(card && fits(card) && card.getBoundingClientRect().width > 100, 'missing or overflowing card '+selector);
   }
   const bar = modules.querySelector('.bd-poll-bar');
   check(Math.abs(parseFloat(getComputedStyle(bar,'::before').width) / bar.offsetWidth - .6) < .01,'vote share');
   check(modules.querySelectorAll('.bd-trend-item').length === 4 && modules.querySelectorAll('.bd-memo-mark').length === 3,'list layout');
+  const trend = modules.querySelector('.bd-trend-topic').getBoundingClientRect();
+  check(modules.querySelector('.bd-trend-meta').getBoundingClientRect().bottom <= trend.top
+    && modules.querySelector('.bd-trend-data').getBoundingClientRect().top >= trend.bottom,'trend lines out of order');
+  check(modules.querySelectorAll('.bd-news-comment').length === 2 && modules.querySelector('.bd-email br'),'news and mail previews');
+  passes.push('PASS 短信、邮件、新闻热评、趋势列表分行');
   passes.push('PASS 热搜榜、信件、纸条、备忘录、日记、群公告与群投票预览');
   const alerts = modules.querySelectorAll('[data-module=notify] .bd-lock-card');
   check(alerts.length === 3 && [...alerts].every(fits), 'lock screen card layout');

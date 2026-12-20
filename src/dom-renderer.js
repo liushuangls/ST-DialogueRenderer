@@ -1,10 +1,11 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.16.0";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.16.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.16.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.17.0";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.17.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.17.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.16.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.16.0";
-import { chatContent, chatNotice, lockCard, sceneCard, socialCard, socialDetail, trendBoard, trendItem, paperCard } from "./story-cards.js?v=2.16.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.17.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.17.0";
+import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.17.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -110,7 +111,31 @@ function createAvatar(doc, name) {
   return { avatar, placeholder };
 }
 
-export function createDialogueRow(doc, name, type, content) {
+// Keep the original line box under the cover so revealing a thought never moves the page.
+function coverThought(doc, text, body, name) {
+  const toggle = element(doc,'button','bd-thought-toggle');
+  toggle.type = 'button';
+  toggle.append(icon(doc,'eye'),'查看心声');
+  text.classList.add('bd-masked-thought');
+  text.prepend(toggle);
+  function reveal(open) {
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.setAttribute('aria-label',(open ? '收起' : '查看') + name + '的心声');
+    body.toggleAttribute('inert',!open);
+    if (open) body.removeAttribute('aria-hidden');
+    else body.setAttribute('aria-hidden','true');
+  }
+  reveal(false);
+  text.addEventListener('click',event => {
+    if (event.target.closest('a')) return;
+    const selection = doc.getSelection();
+    if (selection && !selection.isCollapsed && body.contains(selection.anchorNode)) return;
+    event.stopPropagation();
+    reveal(toggle.getAttribute('aria-expanded') !== 'true');
+  });
+}
+
+export function createDialogueRow(doc, name, type, content, maskThoughts = true) {
   const thought = type === 'think';
   const msg = element(doc, 'div', 'dc-msg');
   msg.dataset.name = name.toLowerCase();
@@ -122,6 +147,7 @@ export function createDialogueRow(doc, name, type, content) {
   const body = element(doc, 'span', 'dc-msg-text-content' + (thought ? ' dc-msg-text-content-thought' : ''));
   body.append(content);
   text.append(body);
+  if (thought && maskThoughts) coverThought(doc,text,body,name);
   msg.append(speaker, text);
   return { node: msg, avatar, placeholder };
 }
@@ -160,6 +186,13 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   const content = range ? cloneInline(range) : entry.text;
   const name = entry.name && speakerName(entry.name, options.userName);
   const type = entry.type;
+  if (type === 'sms' || type === 'email') {
+    const sender = speakerName(entry.sender, options.userName);
+    const recipient = speakerName(entry.recipient, options.userName);
+    return mailCard(doc, entry, content, sender, recipient, sender === '我' || nameKey(sender) === nameKey(options.userName));
+  }
+  if (type === 'news') return newsCard(doc, entry, content);
+  if (type === 'newscomment') return newsComment(doc, entry, content, name);
   if (type === 'trend') return trendItem(doc, entry, content);
   if (['letter','note','memo','diary'].includes(type)) {
     const recipient = entry.target && speakerName(entry.target, options.userName);
@@ -179,7 +212,7 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
     row = createAvatar(doc, name);
     row.node = lockCard(doc, entry, content, name, row.avatar);
   } else if (entry.mood) {
-    row = createDialogueRow(doc, name, type, content);
+    row = createDialogueRow(doc, name, type, content, options.thoughtMaskEnabled);
   } else {
     row = createAvatar(doc, name);
     row.node = (PARENT[type] ? socialDetail : socialCard)(doc, entry, name, content, row.avatar);
@@ -298,7 +331,8 @@ export function decorateMessage(root, assets, options = {}) {
       const incomplete = streaming && isTail(line);
       let result = parseDialogueLine(line.text, { incomplete });
       if (result.kind === 'dialogue' && PARENT[result.type]) {
-        if (PARENT[result.type] !== parentType) result = {kind:incomplete ? 'incomplete' : 'invalid', reason:'互动行需要紧跟所属动态'};
+        if (PARENT[result.type] !== parentType) result = {kind:incomplete ? 'incomplete' : 'invalid',
+          reason:result.type === 'newscomment' ? '热门评论需要紧跟新闻报道' : '互动行需要紧跟所属动态'};
       } else parentType = result.type;
       if (result.kind !== 'dialogue') parentType = null;
       if (result.kind === 'invalid') diagnostics.push({ marker: markerIndex, reason: result.reason });
