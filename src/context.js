@@ -2,6 +2,7 @@ const CHAR_ID_SEPARATOR = '__';
 const GLOBAL_CHAR_ID = '_global_';
 export const AVATAR_POOL_SCOPE = 'avatar-pool';
 export const STICKER_SCOPE = 'chat-stickers';
+export const BANNER_SCOPE = 'profile-banners';
 const STABLE_CHAR_ID_PREFIX = 'card_';
 
 let contextProvider = null;
@@ -24,6 +25,7 @@ export function getCurrentCharacterSyncScope() {
 }
 
 export function getAvatarSyncScopeForCharId(charId) {
+  if (charId === BANNER_SCOPE) return BANNER_SCOPE;
   if (charId === STICKER_SCOPE) return STICKER_SCOPE;
   if (charId === AVATAR_POOL_SCOPE) return AVATAR_POOL_SCOPE;
   if (charId === GLOBAL_CHAR_ID) return 'global';
@@ -42,6 +44,7 @@ function encodeStableStorageIdentity(value) {
 }
 
 function storageCharIdFromSyncScope(scope) {
+  if (scope === BANNER_SCOPE) return BANNER_SCOPE;
   if (scope === STICKER_SCOPE) return STICKER_SCOPE;
   if (scope === AVATAR_POOL_SCOPE) return AVATAR_POOL_SCOPE;
   if (scope === 'global') return GLOBAL_CHAR_ID;

@@ -794,6 +794,26 @@ test('standalone CG imports fail before writing data', async () => {
   } finally { d.stop(); }
 });
 
+test('profile covers share a source with identical images and synchronize separately from avatar assignments',async()=>{
+  const a=await device('banner-A');
+  const b=await device('banner-B',a.files);
+  try {
+    const scope=a.api.BANNER_SCOPE;
+    const key='["card:one","摄影社","@","林雪"]';
+    const image=new Blob(['banner'],{type:'image/png'});
+    await a.db.add(scope,key,image);
+    await a.db.add('_global_','林雪',image);
+    assert.equal((await a.db.get(scope,key)).sourceId,(await a.db.get('_global_','林雪')).sourceId);
+    await a.transport.flushNow(); await b.transport.refreshCurrentScope();
+    assert.match(await b.db.getBlobUrl(scope,key),/^\/user\/files\/bdv8_/);
+    assert.equal((await b.db.list('_global_')).length,1);
+    assert.equal((await b.db.list(a.api.AVATAR_POOL_SCOPE)).length,0);
+    await a.db.delete(scope,key);await a.transport.flushNow();await b.transport.refreshCurrentScope();
+    assert.equal(await b.db.get(scope,key),null);
+    assert.ok(await b.db.getBlobUrl('_global_','林雪'));
+  } finally { a.stop(); b.stop(); }
+});
+
 test('uploaded stickers synchronize in their own scope and leave portraits untouched',async()=>{
   const a=await device('sticker-A');
   const b=await device('sticker-B',a.files);

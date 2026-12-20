@@ -102,14 +102,14 @@
 }
 .bd-content .bd-scene-item { min-width:0; display:flex; align-items:center; gap:6px }
 .bd-content .bd-scene-item svg { opacity:.8 }
-.bd-content .bd-feed {
+.bd-content :is(.bd-feed,.bd-profile) {
   --feed-bg:#fff; --feed-ink:#182129; --feed-muted:#606e79; --feed-line:#e2e7eb; --feed-soft:#f4f5f7; --feed-link:#49628c;
   margin:16px auto; padding:17px; width:100%; max-width:530px; box-sizing:border-box;
   border-radius:14px; border:1px solid var(--feed-line); background:var(--feed-bg); color:var(--feed-ink);
   display:flex; align-items:flex-start; gap:11px; text-indent:0; text-align:left; letter-spacing:normal;
   font:400 var(--bd-dialogue-size)/1.55 var(--bd-dialogue-font); overflow-wrap:anywhere; text-shadow:none;
 }
-.bd-content[data-bd-color-mode=dark] .bd-feed {
+.bd-content[data-bd-color-mode=dark] :is(.bd-feed,.bd-profile) {
   --feed-bg:#1a1e22; --feed-ink:#f1f4f5; --feed-muted:#a5b2be; --feed-line:#383e45; --feed-soft:#282e35; --feed-link:#a6bce5;
 }
 .bd-content .bd-feed .dc-msg-avatar { width:40px; height:40px; border-radius:6px; background:var(--feed-soft) }
@@ -119,7 +119,7 @@
 .bd-content .bd-moment .bd-author, .bd-content .bd-moment .bd-likes { color:var(--feed-link) }
 .bd-content .bd-feed .bd-feed-text { margin:3px 0 0; color:inherit }
 .bd-content .bd-feed .bd-feed-text :is(em,strong,a,code,span,q) { color:inherit; white-space:normal; overflow-wrap:anywhere }
-.bd-content .bd-feed img { max-width:100% }
+.bd-content :is(.bd-feed,.bd-profile) img { max-width:100% }
 .bd-content .bd-byline { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px }
 .bd-content .bd-feed :is(.bd-handle,.bd-post-time,.bd-platform) { color:var(--feed-muted); font:400 13px/1.5 system-ui,sans-serif }
 .bd-content .bd-moment .bd-post-time { margin-top:9px }

@@ -1,4 +1,4 @@
-import { STYLE_DEFAULTS } from "./config.js?v=2.17.0";
+import { STYLE_DEFAULTS } from "./config.js?v=2.18.0";
 
 async function compressImage(blob, options = {}) {
   const {
@@ -36,3 +36,12 @@ async function getCompressOptions(db) {
 }
 
 export { compressImage, getCompressOptions };
+
+export function imageMeta(file) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { resolve({ fileName: file.name, width: img.naturalWidth, height: img.naturalHeight }); URL.revokeObjectURL(img.src); };
+    img.onerror = () => { URL.revokeObjectURL(img.src); resolve({ fileName: file.name, width: 0, height: 0 }); };
+    img.src = URL.createObjectURL(file);
+  });
+}

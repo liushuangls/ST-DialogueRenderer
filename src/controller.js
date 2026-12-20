@@ -1,8 +1,10 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.17.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.17.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.17.0";
-import { MODULES } from "./modules.js?v=2.17.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.17.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.18.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.18.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.18.0";
+import { MODULES } from "./modules.js?v=2.18.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.18.0";
+import { findProfile } from "./social-profile.js?v=2.18.0";
+import { icon } from "./story-cards.js?v=2.18.0";
 
 export class DialogueController {
   constructor({ getContext, assets, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
@@ -116,12 +118,70 @@ export class DialogueController {
       : this.document.querySelector(`#chat > .mes[mesid="${id}"] .mes_text`);
   }
 
+  profileOptions(context) {
+    const card = context.characters?.[context.characterId]?.avatar;
+    const group = context.groupId;
+    const bannerScope = group !== null && group !== undefined && group !== '' ? 'group:' + group : card ? 'card:' + card : '';
+    return {
+      bannerScope,
+      onBannerChange: () => this.refresh(),
+      onProfile: author => this.openProfile(author),
+    };
+  }
+
+  closeProfile() {
+    const active = this.profileDialog;
+    if (!active) return;
+    this.profileDialog = null;
+    active.view.dispose();
+    active.dialog.close?.();
+    active.dialog.remove();
+  }
+
+  openProfile(author) {
+    const context = this.getContext();
+    const lines = findProfile(context,author);
+    if (!lines) return this.onAvatar?.(author.name);
+    this.closeProfile();
+    const doc = this.document;
+    const dialog = doc.createElement('dialog');
+    dialog.className = 'bd-profile-dialog';
+    dialog.id = 'bd-profile-dialog';
+    dialog.setAttribute('aria-label','个人主页');
+    const close = doc.createElement('button');
+    close.className = 'bd-profile-close';
+    close.type = 'button';
+    close.setAttribute('aria-label','关闭个人主页');
+    close.append(icon(doc,'close'));
+    const root = doc.createElement('div');
+    root.tabIndex = -1;
+    root.setAttribute('autofocus','');
+    const p = doc.createElement('p');
+    // History may not be mounted. Treat its text as data, never as raw HTML.
+    p.textContent = lines;
+    root.append(p);
+    dialog.append(root,close);
+    const view = decorateMessage(root,this.assets,{
+      ...this.settings, ...this.profileOptions(context), userName:context.name1?.trim() || '',
+      onAvatar: name => { this.closeProfile(); this.onAvatar?.(name); },
+    });
+    this.profileDialog = {dialog,view};
+    const dismiss = () => { if (this.profileDialog?.dialog === dialog) this.closeProfile(); };
+    close.addEventListener('click',dismiss);
+    dialog.addEventListener('close',dismiss);
+    dialog.addEventListener('click',event=>{ if (event.target === dialog) dismiss(); });
+    doc.body.append(dialog);
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute('open','');
+  }
+
   reconcile() {
     if (this.disposed) return;
     const context = this.getContext();
     const userName = context.name1?.trim() || '';
     const key = JSON.stringify([context.characterId, context.groupId, context.getCurrentChatId?.() ?? context.chatId, userName]);
     if (key !== this.chatKey) {
+      this.closeProfile();
       for (const id of [...this.active.keys()]) this.release(id);
       this.assets.cache.clear();
       this.chatKey = key;
@@ -146,7 +206,7 @@ export class DialogueController {
       if (content.querySelector('[data-bd-owned]')) continue;
       const streaming = id === streamingId;
       const view = this.mutate(() => decorateMessage(content, this.assets, {
-        ...this.settings, signal: lease?.signal, streaming, userName, onAvatar:this.onAvatar,
+        ...this.settings, ...this.profileOptions(context), signal: lease?.signal, streaming, userName, onAvatar:this.onAvatar,
       }));
       this.active.set(id, { content, view, streaming });
     }
@@ -160,6 +220,7 @@ export class DialogueController {
 
   setSettings(settings) {
     const next = readSettings(settings);
+    if (!next.masterEnabled || !next.socialEnabled) this.closeProfile();
     const changed = ({key}) => next[key] !== this.settings[key];
     const modulesChanged = next.masterEnabled !== this.settings.masterEnabled || MODULES.some(changed);
     const puppiesChanged = PUPPY_GROUPS.some(changed);
@@ -180,16 +241,19 @@ export class DialogueController {
     // Resource sync must not collapse the message between frames and lose the
     // host's reading position. Content changes are handled separately by reconcile.
     for (const entry of this.active.values()) entry.view.updateAssets();
+    this.profileDialog?.view.updateAssets();
     this.schedule();
   }
 
   previewStyles(changes) {
     this.assets.setPreview(changes);
     for (const entry of this.active.values()) entry.view.updateStyles(this.assets.settings);
+    this.profileDialog?.view.updateStyles(this.assets.settings);
   }
 
   dispose() {
     this.disposed = true;
+    this.closeProfile();
     if (this.frame !== null) this.document.defaultView.cancelAnimationFrame(this.frame);
     this.frame = null;
     this.observer?.disconnect();

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.17.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.18.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.17.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.17.0";
-import { DialogueController } from "../src/controller.js?v=2.17.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.17.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.18.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.18.0";
+import { DialogueController } from "../src/controller.js?v=2.18.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.18.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -591,6 +591,71 @@ test('news comments attach only to their article, never to a public post or acro
   f.dom.window.close();
 });
 
+test('profiles group across paragraphs, preserve unknown counts, render real zeros and only display requested tabs',()=>{
+  const f=fixture();
+  const text=[
+    '@profile:摄影社|林雪|@snow|0|12.6万|-|300|**简介** | 摄影','',
+    '@account:认证|私密|关注了你|东京|2021 年','@profileitem:媒体|昨日|海边',
+    '@profileitem:帖子|刚刚|拍照','@profileitem:置顶|-|**活动**','',
+    '@profile:-|陈砚|-|-|-|-|-|-','结束。','@profileitem:回复|-|未关联',
+  ].join('\n');
+  const content=addMessage(f.document,0,text);
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets);
+  const [card,other]=content.querySelectorAll('.bd-profile');
+  assert.equal(view.diagnostics.length,1);
+  assert.match(view.diagnostics[0].reason,/主页/);
+  assert.match(content.textContent,/@profileitem:回复/);
+  assert.equal(card.querySelector('.bd-profile-handle').textContent,'@snow');
+  assert.equal(card.querySelector('.bd-profile-bio strong').textContent,'简介');
+  assert.deepEqual([...card.querySelectorAll('.bd-profile-stat')].map(el=>el.textContent),['0 关注','12.6万 粉丝','300 获赞']);
+  assert.ok(card.querySelector('.bd-profile-verified'));
+  assert.ok(card.querySelector('.bd-profile-lock'));
+  assert.equal(card.querySelector('.bd-profile-relation').textContent,'关注了你');
+  assert.equal(card.querySelector('.bd-profile-item:first-child strong').textContent,'活动');
+  assert.equal(card.querySelectorAll('.bd-profile-tab').length,2);
+  card.querySelector('.bd-profile-tab[data-category="媒体"]').click();
+  view.updateAssets();
+  assert.equal(card.querySelectorAll('.bd-profile-item:not([hidden])').length,1);
+  assert.match(card.querySelector('.bd-profile-item:not([hidden])').textContent,/海边/);
+  assert.equal(other.textContent,'陈砚');
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  assert.equal(decorateMessage(content,f.assets,{socialEnabled:false}).count,0);
+  f.dom.window.close();
+});
+
+test('post and reply avatars use the active chat history even when the profile is outside the rendering window',()=>{
+  const f=fixture();
+  const history='@profile:论坛|小雪|snow|32|108|-|-|早上好';
+  const post='@post:论坛|小林|lin|早上|你好\n@postreply:小雪|snow|收到';
+  const context=contextFor([{mes:history},{mes:post}]);
+  context.extensionSettings.dialogue_renderer={recentAiCount:1};
+  const old=addMessage(f.document,0,history);
+  const content=addMessage(f.document,1,post);
+  const opened=[];
+  const controller=new DialogueController({getContext:()=>context,document:f.document,assets:f.assets,onAvatar:n=>opened.push(n)});
+  controller.reconcile();
+  assert.equal(old.querySelector('.bd-profile'),null);
+  content.querySelector('.bd-post > .dc-msg-avatar').click();
+  assert.deepEqual(opened,['小林']);
+  const reply=content.querySelector('.bd-postreply .dc-msg-avatar');
+  reply.click();
+  const popup=f.document.querySelector('dialog[open]');
+  assert.match(popup.textContent,/108 粉丝/);
+  popup.querySelector('.dc-msg-avatar').click();
+  assert.deepEqual(opened,['小林','小雪']);
+  assert.equal(popup.isConnected,false);
+  reply.click();
+  context.chatId='other'; context.chat[0].mes='';
+  controller.reconcile();
+  assert.equal(f.document.querySelector('dialog'),null);
+  content.querySelector('.bd-postreply .dc-msg-avatar').click();
+  assert.deepEqual(opened,['小林','小雪','小雪']);
+  controller.dispose();
+  f.dom.window.close();
+});
+
 test('trends merge by platform across paragraphs and stay separate from social threads', () => {
   const f=fixture();
   const content=addMessage(f.document,0,[
@@ -685,7 +750,7 @@ test('group announcements and polls use sender identity and only show shares whe
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.17.0");
+  const {MODULES}=await import("../src/modules.js?v=2.18.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

@@ -36,6 +36,7 @@
 #bam-panel .bam-module-preview { background:#fbfaf7; padding:10px; border-radius:10px; color:var(--bd-speech-color); overflow-wrap:anywhere }
 #bam-panel .bam-module-preview[data-bd-color-mode=dark] { background:var(--bd-paper) }
 #bam-panel .bam-module-preview :is(.bd-feed,.bd-scene,.bd-chat) { margin-block:0 }
+#bam-panel .bam-module-preview .bd-profile { margin-top:0 }
 #bam-panel .bam-module-preview :is(.bd-trends,.bd-paper-card,.bd-mail-card,.bd-news):first-child { margin-top:0 }
 #bam-panel .bam-module-preview :is(.bd-trends,.bd-paper-card,.bd-mail-card,.bd-news):last-child { margin-bottom:0 }
 #bam-panel .bam-mask-setting { margin-top:12px; gap:12px }

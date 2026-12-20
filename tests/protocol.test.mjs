@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.17.0";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.17.0";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.17.0";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.17.0";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.18.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.18.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.18.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.18.0";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.18.0";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -35,6 +36,34 @@ test('trends and group polls distinguish missing numbers from zero and reject ma
   }
   const mes = ['@letter:夏树|我|-|你好','@note:-|等我','@memo:相机|-|胶卷','@trend:社区|3|新|-|海边',poll('甲=1；乙=0'),'@announce:摄影社|小叶|出发'].join('\n');
   assert.deepEqual(conversationNames({chat:[{mes}],name1:'小雨'}),['小雨','夏树','小林','小叶']);
+});
+
+test('profile lookup is limited to the current story, platform and account and uses the newest matching swipe',()=>{
+  const author={platform:'社区',name:'小雪',handle:'@SNOW'};
+  const entry='@profile:社区|小雪|snow|0|29|3|-|简介';
+  const chat=[
+    {mes:entry+'旧版本'},
+    {mes:entry+'\n@account:认证|私密|已关注|东京|去年\n@profileitem:置顶|昨日|置顶内容\n其它叙述\n@profileitem:喜欢|-|孤立'},
+    {mes:'@post:社区|小雪|@snow|昨天|第一条\n@post:社区|小雪|snow|刚刚|第二条'},
+    {mes:entry.replace('社区','论坛')+'另一平台'},
+    {mes:entry.replace('snow','snow2')+'另一人'},
+    {mes:'<think>\n'+entry+'思考\n</think>\n```\n'+entry+'示例\n```'},
+    {mes:entry+'我的提示',is_user:true},
+    {mes:entry+'系统',is_system:true},
+  ];
+  const lines=findProfile({chat},author);
+  assert.equal(lines,entry+'\n@account:认证|私密|已关注|东京|去年\n@profileitem:置顶|昨日|置顶内容\n@profileitem:帖子|刚刚|第二条\n@profileitem:帖子|昨天|第一条');
+  assert.equal(findProfile({chat},{...author,handle:'-'}),null);
+  assert.equal(findProfile({chat:[]},author),null);
+  assert.equal(findProfile({chat:[{mes:entry}]},{...author,handle:'-'}),entry);
+  const namesakes=[{mes:entry.replace('snow','-')},{mes:'@post:社区|小雪|othersnow|-|同名'}];
+  assert.equal(findProfile({chat:namesakes},author),null);
+  assert.notEqual(profileKey('a',author),profileKey('b',author));
+  assert.equal(profileKey('a',author),profileKey('a',{...author,handle:'snow'}));
+  assert.notEqual(profileKey('a',author),profileKey('a',{...author,platform:'摄影社'}));
+  assert.match(parseDialogueLine('@profileitem:评论|昨天|消息').reason,/栏目/);
+  assert.match(parseDialogueLine('@account:认证|保密|-|-|-').reason,/可见性/);
+  assert.equal(parseDialogueLine('@profile:站点|小林|',{incomplete:true}).kind,'incomplete');
 });
 
 test('social media uses a platform field and a dedicated post reply format',()=>{

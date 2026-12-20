@@ -62,13 +62,23 @@ export const MODULES = [
     prompt:`[场景信息]
 仅开场或时间、地点变化时写一行，不重复。未知填 -，全未知则省略。
 @scene:日期|时间|地点|天气` },
-  { id:'post', key:'socialEnabled', name:'社交媒体', icon:'globe', hint:'公开帖子、引用、回复与统计',
-    sample:`@post:光影社区|夏树|natsu|刚刚|海上第一缕光。明天还想再去一次。 #周末摄影
+  { id:'post', key:'socialEnabled', name:'社交媒体', icon:'globe', hint:'个人主页、粉丝、帖子、引用与回复',
+    sample:`@profile:光影社区|夏树|natsu|328|12.6万|206|87.3万|拍海，也拍回家路上的灯。周末在暗房里。
+@account:认证|-|互相关注|东京|2023 年 5 月
+@profileitem:置顶|4 月 22 日|这周六我在老码头办第一场摄影展，来找我拿一张明信片吧。
+@profileitem:回复|昨天|回复林雪：底片洗出来了，明天带给你。
+@profileitem:媒体|周日|摄影集《潮汐》 · 12 张照片
+@profileitem:喜欢|上周|林雪：第一班船从雾里出来了。
+@post:光影社区|夏树|natsu|刚刚|海上第一缕光。明天还想再去一次。 #周末摄影
 @quote:林雪|linxue|凌晨五点的闹钟真的没白设。
 @stats:8|12|246|3,120
 @postreply:陈砚|chenyan|下次带上三脚架！`,
     prompt:`[社交媒体]
-仅用于剧情中的公开帖子，每条一行。平台沿用剧情设定，平台、账号、时间或数据未知填 -。引用、统计、回复按需紧跟原帖，勿代用户发帖或互动。
+剧情中的社交平台，每条一行，未知填 -，勿代用户发布或互动。仅查看主页时写资料，账号信息和条目按需紧跟主页。未认证填 -，公开可换成私密，关系如互相关注、关注了你、已拉黑。置顶可换成帖子、回复、媒体或喜欢。
+@profile:平台|昵称|账号|关注数|粉丝数|作品数|获赞数|简介
+@account:认证|公开|关注关系|所在地|加入时间
+@profileitem:置顶|时间|内容
+普通帖子单独写，引用、统计和回复按需紧跟原帖。
 @post:平台|作者|账号|时间|正文
 @quote:原作者|账号|引用内容
 @stats:回复数|转发数|点赞数|浏览量
@@ -120,14 +130,18 @@ export const FORMATS = {
   trend:['platform','rank','badge','heat','text'],
   letter:['target','name','date','text'], note:['name','text'],
   memo:['title','time','text'], diary:['title','date','text'],
+  profile:['platform','name','handle','following','followers','works','likes','text'],
+  account:['verified','privacy','relation','location','joined'], profileitem:['category','time','text'],
   post:['platform','name','handle','time','text'], quote:['name','handle','text'], stats:['replies','reposts','likes','views'], postreply:['name','handle','text'],
 };
-export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post', newscomment:'news' };
-const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo' };
+export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post', newscomment:'news',
+  account:'profile', profileitem:'profile' };
+const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post' };
 
 export function moduleFor(type) {
   if (!Object.hasOwn(FORMATS,type)) return null;
-  const id = FORMATS[type][0] === 'room' ? 'chat' : VARIANTS[type] || PARENT[type] || type;
+  const owner = PARENT[type] || type;
+  const id = FORMATS[type][0] === 'room' ? 'chat' : VARIANTS[owner] || owner;
   return MODULES.find(module => module.id === id);
 }
 

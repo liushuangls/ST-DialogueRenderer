@@ -1,5 +1,5 @@
-import { GLOBAL_CHAR_ID } from "./context.js?v=2.17.0";
-import { parseDialogueLine } from "./protocol.js?v=2.17.0";
+import { GLOBAL_CHAR_ID } from "./context.js?v=2.18.0";
+import { parseDialogueLine } from "./protocol.js?v=2.18.0";
 
 export const nameKey = value => value.trim().normalize('NFKC').toLowerCase();
 
@@ -31,6 +31,29 @@ export function speakerName(name, userName = '') {
   return /^(我|\{\{user\}\})$/i.test(name) ? userName || '我' : name;
 }
 
+function storyBody(message) {
+  return String(message.mes || '').replace(/<(think(?:_nya)?|thinking|reasoning|details|pre|code|script|style|iframe)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
+}
+
+function* storyLines(body) {
+  let fence = '';
+  for (const line of body.split(/\r?\n/)) {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker.startsWith(fence)) fence = '';
+      yield '';
+      continue;
+    }
+    if (!fence) yield line;
+  }
+}
+
+export function* socialLines(message) {
+  if (!message || message.is_system || message.is_user || message.role === 'tool' || message.extra?.type === 'narrator') return;
+  yield* storyLines(storyBody(message));
+}
+
 // Only use structured names from the current conversation, never guess names in prose.
 export function conversationNames(context) {
   const names = new Map();
@@ -42,13 +65,10 @@ export function conversationNames(context) {
   for (const message of [...(context.chat || [])].reverse()) {
     if (!message || message.is_system || message.role === 'tool' || message.extra?.type === 'narrator') continue;
     if (message.is_user) { add(context.name1); continue; }
-    const body = String(message.mes || '').replace(/<(think(?:_nya)?|thinking|reasoning|details|pre|code|script|style|iframe)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
-    let fence = '';
+    const body = storyBody(message);
     let named = false;
-    for (const line of body.split(/\r?\n/)) {
-      const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-      if (marker) { if (!fence) fence = marker; else if (marker.startsWith(fence)) fence = ''; continue; }
-      if (fence || !line.includes('@')) continue;
+    for (const line of storyLines(body)) {
+      if (!line.includes('@')) continue;
       const item = parseDialogueLine(line);
       if (item.kind !== 'dialogue') continue;
       if (item.name) named = true;

@@ -1,7 +1,12 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.17.0";
-import { STICKER_SCOPE } from "./context.js?v=2.17.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.18.0";
+import { STICKER_SCOPE } from "./context.js?v=2.18.0";
 
 const drawings = {
+  verified:'M12 2l3 1.5 3.4.4 1.3 3.2L22 10l-.8 3.4.1 3.2-2.9 2-2.1 2.8-3.5-.3L9.5 22l-2.7-2.4-3.1-1.4-.4-3.5L2 11.6l1.8-2.9.8-3.4L8 4.2Z',
+  lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3',
+  thumbtack:'M14 3l7 7-3 1-4 4v4l-9-9h4l4-4zM9.5 14.5L3 21',
+  camera:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
+  close:'M6 6l12 12M18 6L6 18',
   eye:'M2 12Q12-4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
   news:'M5 20h14q2 0 2-2V7h-4M5 20q-2 0-2-2V4h14v14q0 2 2 2M6.5 8h7m-7 4h7m-7 4h4',
   upvote:'M3 10h4v11H3zM7 11c4-2 5-6 5-9 4 0 4 4 3 7h4q3 0 2 4l-2 7H7',
@@ -27,7 +32,7 @@ const drawings = {
   voice:'M4 11v2m4-6v10m4-14v18m4-14v10m4-6v2',
 };
 
-function node(doc, tag, cls, content) {
+export function node(doc, tag, cls, content) {
   const el = doc.createElement(tag);
   el.className = cls;
   if (content !== undefined) el.append(content);
@@ -228,7 +233,7 @@ export function trendItem(doc, entry, content) {
 }
 
 // Only expand line breaks in cloned text. Preserve the host's links, emphasis and code.
-function multilineBody(doc, content, className, memo = false) {
+export function multilineBody(doc, content, className, memo = false) {
   const body = node(doc,'div',className,content);
   const walker = doc.createTreeWalker(body,doc.defaultView.NodeFilter.SHOW_TEXT);
   const texts = [];

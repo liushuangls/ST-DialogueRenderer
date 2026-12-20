@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.17.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.18.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.17.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.18.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -21,9 +21,12 @@ const labels = {
   replies:'回复数', reposts:'转发数', likes:'点赞数', views:'浏览量',
   rank:'排名', badge:'标记', heat:'热度', question:'投票问题', choices:'选项与票数',
   sender:'发件人', recipient:'收件人', source:'来源',
+  following:'关注数', followers:'粉丝数', works:'作品数', verified:'认证', privacy:'可见性', relation:'关注关系',
+  joined:'加入时间', category:'栏目',
 };
 
 const fieldLabels = {
+  profile:{name:'昵称',likes:'获赞数',text:'简介'}, account:{location:'所在地'}, profileitem:{text:'内容'},
   email:{ title:'主题' }, newscomment:{ name:'昵称', text:'评论' },
   phone:{ name:'联系人', text:'备注' }, post:{ name:'作者' },
   trend:{ text:'话题' }, letter:{ target:'收件人', name:'署名' }, note:{ name:'署名' },
@@ -70,6 +73,14 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     entry.state = callStates.get(entry.state);
   }
   if (type === 'scene' && fields.every(field => entry[field] === '-')) return invalid('场景信息全部为空');
+  if (type === 'profile' && entry.name === '-') return invalid('主页需要昵称');
+  if (type === 'account') {
+    if (!['认证','已认证','未认证','-'].includes(entry.verified)) return invalid('认证状态应为认证、未认证或 -');
+    if (!['私密','公开','-'].includes(entry.privacy)) return invalid('账号可见性应为私密、公开或 -');
+  }
+  if (type === 'profileitem' && !['置顶','帖子','回复','媒体','喜欢'].includes(entry.category)) {
+    return invalid('主页栏目应为置顶、帖子、回复、媒体或喜欢');
+  }
   if (type === 'news' && entry.title === '-') return invalid('新闻标题不能为空');
   if (['sms','email','news','newscomment'].includes(type) && entry.text === '-') return invalid(fieldNames.text + '不能为空');
   if (type === 'trend') {

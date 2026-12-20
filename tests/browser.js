@@ -1,7 +1,7 @@
-import { createExtension } from "../src/extension.js?v=2.17.0";
-import { MODULES } from "../src/modules.js?v=2.17.0";
-import { AvatarDB } from "../src/storage.js?v=2.17.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.17.0";
+import { createExtension } from "../src/extension.js?v=2.18.0";
+import { MODULES } from "../src/modules.js?v=2.18.0";
+import { AvatarDB } from "../src/storage.js?v=2.18.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.18.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -514,6 +514,36 @@ try {
   } finally { window.confirm = confirmBatch; }
   manager.close();
   passes.push('PASS 模块预览、语音文字、行内和单发原生 Emoji、线条小狗分组预览与开关、上传表情、点击正文头像和聊天人物批量分配');
+  const profileMessage=addMessage(MODULES.find(m=>m.id==='post').sample);
+  await until(()=>profileMessage.querySelector('.bd-profile .dc-msg-avatar img'));
+  const profile=profileMessage.querySelector('.bd-profile');
+  const postAvatar=profileMessage.querySelector('.bd-post > .dc-msg-avatar');
+  check(fits(profile) && profile.querySelectorAll('.bd-profile-tab').length===4,'profile width and sections');
+  const tabOf=(card,label)=>card.querySelector('.bd-profile-tab[data-category="'+label+'"]');
+  tabOf(profile,'回复').click();
+  check(profile.innerText.includes('底片') && !profile.innerText.includes('明信片'),'switch profile tab');
+  const upload=profile.querySelector('.bd-profile-file');
+  const bannerFiles=new DataTransfer();
+  bannerFiles.items.add(new File([originalPortrait], '横幅.webp', {type:'image/webp'}));
+  upload.files=bannerFiles.files;
+  upload.dispatchEvent(new Event('change'));
+  await until(()=>profile.querySelector('.bd-profile-cover')?.naturalWidth || profile.querySelector('.bd-profile-error')?.textContent);
+  check(profile.querySelector('.bd-profile-cover')?.naturalWidth,'banner upload: '+profile.querySelector('.bd-profile-error').textContent);
+  postAvatar.click();
+  await until(()=>document.querySelector('.bd-profile-dialog[open] .bd-profile-cover')?.naturalWidth);
+  const dialog=document.querySelector('.bd-profile-dialog');
+  check(fits(dialog) && dialog.innerText.includes('12.6万') && dialog.innerText.includes('第一缕光'),'history profile');
+  check(dialog.querySelector('.bd-profile-cover').src===profile.querySelector('.bd-profile-cover').src,'shared cover');
+  const confirmRestore=window.confirm;
+  try {
+    window.confirm=()=>true;
+    dialog.querySelector('.bd-profile-reset').click();
+    await until(()=>!document.querySelector('.bd-profile-cover'));
+  } finally { window.confirm=confirmRestore; }
+  check(tabOf(profile,'回复').getAttribute('aria-pressed')==='true','cover updates reset the tab');
+  dialog.querySelector('.bd-profile-close').click();
+  check(!document.querySelector('.bd-profile-dialog'),'profile did not close');
+  passes.push('PASS 个人主页分栏、上传和恢复横幅、帖子头像打开主页与关闭');
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
   output.textContent = passes.join('\n') + '\nFAIL ' + (error.stack || error.message);

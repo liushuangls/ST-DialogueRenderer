@@ -1,9 +1,9 @@
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.17.0";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.17.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.17.0";
-import { escapeText, icon } from "./panel-view.js?v=2.17.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.17.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.17.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.18.0";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.18.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.18.0";
+import { escapeText, icon } from "./panel-view.js?v=2.18.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.18.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.18.0";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -17,6 +17,7 @@ function moduleHTML(module) {
     </div>
     <div class="bam-module-content" id="bam-module-${id}" hidden>
       <div class="bam-module-preview" aria-label="${name}预览"></div>
+      ${id === 'post' ? '<small class="bam-profile-tip">点帖子头像查看当前聊天里的人物主页。点主页头像换图，点横幅上的相机上传图片。</small>' : ''}
       ${id === 'think' ? `<label class="bam-toggle bam-mask-setting">
         <span class="bam-grow"><strong>心声遮罩</strong><small>点气泡查看，再点收起。关闭后直接显示。</small></span>
         <input id="bd-thought-mask" role="switch" type="checkbox" aria-label="心声遮罩">

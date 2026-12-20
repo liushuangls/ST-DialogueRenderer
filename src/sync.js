@@ -1,11 +1,11 @@
-import { SOURCE_STORE, PORTRAIT_STORES, bindingTombstone, dropPortraitSource, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, pruneUnusedSource } from "./portrait-sources.js?v=2.17.0";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.17.0";
-import { STYLE_DEFAULTS, STYLE_CONFIG_KEYS, writeStyleSnapshot } from "./config.js?v=2.17.0";
-import { STICKER_SCOPE, AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, storageCharIdFromSyncScope, getCurrentCharacterSyncScope, getAvatarSyncScopeForCharId, getCurrentContext } from "./context.js?v=2.17.0";
-import { STORE_AVATARS, STORE_CONFIG, STORE_MOOD_AVATARS, STORE_LOCAL_FONTS } from "./storage.js?v=2.17.0";
-import { LOCAL_FONT_MAX_SIZE } from "./fonts.js?v=2.17.0";
+import { SOURCE_STORE, PORTRAIT_STORES, bindingTombstone, dropPortraitSource, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, pruneUnusedSource } from "./portrait-sources.js?v=2.18.0";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.18.0";
+import { STYLE_DEFAULTS, STYLE_CONFIG_KEYS, writeStyleSnapshot } from "./config.js?v=2.18.0";
+import { BANNER_SCOPE, STICKER_SCOPE, AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, storageCharIdFromSyncScope, getCurrentCharacterSyncScope, getAvatarSyncScopeForCharId, getCurrentContext } from "./context.js?v=2.18.0";
+import { STORE_AVATARS, STORE_CONFIG, STORE_MOOD_AVATARS, STORE_LOCAL_FONTS } from "./storage.js?v=2.18.0";
+import { LOCAL_FONT_MAX_SIZE } from "./fonts.js?v=2.18.0";
 
-import { POOL_LAYOUT_KEY, poolSettingNewer } from "./pool-groups.js?v=2.17.0";
+import { POOL_LAYOUT_KEY, poolSettingNewer } from "./pool-groups.js?v=2.18.0";
 
 const AVATAR_SYNC_SCHEMA = 'bubble-dialogue-avatar-v8';
 const AVATAR_SYNC_PREFIX = 'bdv8';
@@ -578,7 +578,7 @@ class AvatarSync {
 
   async _applyManifest(scope, manifest) {
     const currentScope = getCurrentCharacterSyncScope();
-    const localCharId = scope === 'global' || scope === AVATAR_POOL_SCOPE || scope === STICKER_SCOPE || scope === currentScope ? storageCharIdFromSyncScope(scope) : '';
+    const localCharId = scope === 'global' || scope === AVATAR_POOL_SCOPE || scope === STICKER_SCOPE || scope === BANNER_SCOPE || scope === currentScope ? storageCharIdFromSyncScope(scope) : '';
     if (!localCharId) return;
 
     if (scope === AVATAR_POOL_SCOPE) {
@@ -666,7 +666,7 @@ class AvatarSync {
     if (this.refreshPromise && !force) return this.refreshPromise;
     const run = async () => {
       await this.db.init();
-      const scopes = [AVATAR_POOL_SCOPE, STICKER_SCOPE, 'global', getCurrentCharacterSyncScope()].filter(Boolean);
+      const scopes = [AVATAR_POOL_SCOPE, STICKER_SCOPE, BANNER_SCOPE, 'global', getCurrentCharacterSyncScope()].filter(Boolean);
       const uniqueScopes = [...new Set(scopes)];
       this._setStatus('syncing', '正在读取头像同步清单…');
       for (const scope of uniqueScopes) {

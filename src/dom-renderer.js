@@ -1,11 +1,12 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.17.0";
-import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.17.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.17.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.18.0";
+import { parseDialogueLine, isDialogueCandidate } from "./protocol.js?v=2.18.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.18.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.17.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.17.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.18.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.18.0";
+import { appendProfileDetail, bindBanner, profileCard, profileKey } from "./social-profile.js?v=2.18.0";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.17.0";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.18.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -181,9 +182,13 @@ export function setDialogueAvatar({ avatar, placeholder }, url) {
   } else if (image.getAttribute('src') !== url) image.src = url;
 }
 
-function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
+function inlineContent(doc, entry, line) {
   const range = entry.text && rangeFor(doc, line, entry.start, entry.end);
-  const content = range ? cloneInline(range) : entry.text;
+  return range ? cloneInline(range) : entry.text;
+}
+
+function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
+  const content = inlineContent(doc,entry,line);
   const name = entry.name && speakerName(entry.name, options.userName);
   const type = entry.type;
   if (type === 'sms' || type === 'email') {
@@ -208,6 +213,12 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
     row = createChatRow(doc, name, own);
     const update = chatContent(doc, entry, content, row, assets, isAlive, options);
     if (update) updates.push(update);
+  } else if (type === 'profile') {
+    row = createAvatar(doc,name);
+    row.node = profileCard(doc,entry,name,content,row.avatar);
+    if (options.bannerScope && options.onBannerChange) {
+      bindBanner(row.node,assets.db,profileKey(options.bannerScope,{...entry,name}),isAlive,options.onBannerChange,updates);
+    }
   } else if (type === 'phone') {
     row = createAvatar(doc, name);
     row.node = lockCard(doc, entry, content, name, row.avatar);
@@ -217,16 +228,18 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
     row = createAvatar(doc, name);
     row.node = (PARENT[type] ? socialDetail : socialCard)(doc, entry, name, content, row.avatar);
   }
-  if (options.onAvatar) {
+  const profile = options.onProfile && (type === 'post' || type === 'quote' || type === 'postreply');
+  if (options.onAvatar || profile) {
     const avatar = row.avatar;
     avatar.removeAttribute('aria-hidden');
     avatar.setAttribute('role','button');
-    avatar.setAttribute('aria-label','设置' + name + '的头像');
+    avatar.setAttribute('aria-label',profile ? '查看' + name + '的主页或设置头像' : '设置' + name + '的头像');
     avatar.tabIndex = 0;
     const open = event => {
       if (!isAlive()) return;
       event.preventDefault(); event.stopPropagation();
-      options.onAvatar(name);
+      if (profile) options.onProfile({name,platform:entry.platform,handle:entry.handle});
+      else options.onAvatar(name);
     };
     avatar.addEventListener('click',open);
     avatar.addEventListener('keydown', event => {
@@ -311,35 +324,41 @@ export function decorateMessage(root, assets, options = {}) {
     return span?.node === lastTextNode && span.from + end - span.start === lastTextNode.data.trimEnd().length;
   };
   let previous = null;
-  let parentType = null;
+  let parent = null;
   const blocks = candidates(root).map(original => {
     let before = original.previousSibling;
     while (before?.nodeType === 3 && !before.data.trim()) before = before.previousSibling;
     const adjacent = !!previous && before === previous;
-    if (!adjacent) parentType = null;
+    if (!adjacent) parent = null;
     previous = original;
     const lines = linesOf(original);
     const parsed = lines.map(line => {
       if (!isDialogueCandidate(line.text, settings)) {
-        if (line.text.trim()) parentType = null;
+        if (line.text.trim()) parent = null;
         return { kind: 'text' };
       }
       const start = line.text.indexOf('@');
       const span = line.spans.find(item => item.start <= start && start < item.end);
-      if (span?.node.parentElement?.closest('code,pre')) { parentType = null; return {kind:'text'}; }
+      if (span?.node.parentElement?.closest('code,pre')) { parent = null; return {kind:'text'}; }
       markerIndex++;
       const incomplete = streaming && isTail(line);
       let result = parseDialogueLine(line.text, { incomplete });
       if (result.kind === 'dialogue' && PARENT[result.type]) {
-        if (PARENT[result.type] !== parentType) result = {kind:incomplete ? 'incomplete' : 'invalid',
-          reason:result.type === 'newscomment' ? '热门评论需要紧跟新闻报道' : '互动行需要紧跟所属动态'};
-      } else parentType = result.type;
-      if (result.kind !== 'dialogue') parentType = null;
+        const owner = PARENT[result.type];
+        if (owner !== parent?.type) result = {kind:incomplete ? 'incomplete' : 'invalid',
+          reason:owner === 'news' ? '热门评论需要紧跟新闻报道' : owner === 'profile' ? '主页资料需要紧跟个人主页' : '互动行需要紧跟所属动态'};
+        else if (owner === 'post') result.platform = parent.platform;
+        else if (result.type === 'account') {
+          if (parent.hasAccount) result = {kind:incomplete ? 'incomplete' : 'invalid',reason:'每张主页只能附加一条账号信息'};
+          parent.hasAccount = true;
+        }
+      } else parent = result;
+      if (result.kind !== 'dialogue') parent = null;
       if (result.kind === 'invalid') diagnostics.push({ marker: markerIndex, reason: result.reason });
       if (result.kind === 'dialogue') count++;
       return result;
     });
-    if (!parsed.some(item => item.kind === 'dialogue')) parentType = null;
+    if (!parsed.some(item => item.kind === 'dialogue')) parent = null;
     return { original, lines, parsed, adjacent };
   });
   if (!count) return { dispose() {}, updateStyles() {}, updateAssets() {}, diagnostics, count };
@@ -373,6 +392,10 @@ export function decorateMessage(root, assets, options = {}) {
         const entry = parsed[index];
         if (entry.kind === 'dialogue') {
           narration = null;
+          if (PARENT[entry.type] === 'profile') {
+            appendProfileDetail(thread,entry,inlineContent(doc,entry,line));
+            return;
+          }
           const rendered = renderEntry(doc, entry, line, assets, () => alive, settings, assetUpdates);
           if (entry.room) {
             if (thread?.dataset.room !== entry.room) {
@@ -392,7 +415,7 @@ export function decorateMessage(root, assets, options = {}) {
           } else if (PARENT[entry.type]) {
             thread.append(rendered);
           } else {
-            thread = rendered.querySelector('.bd-reactions');
+            thread = entry.type === 'profile' ? rendered : rendered.querySelector('.bd-reactions');
             segment.append(rendered);
           }
         } else if (line.text.trim()) {
