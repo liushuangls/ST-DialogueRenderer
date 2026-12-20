@@ -1,7 +1,7 @@
-import { createExtension } from "../src/extension.js?v=2.19.0";
-import { MODULES } from "../src/modules.js?v=2.19.0";
-import { AvatarDB } from "../src/storage.js?v=2.19.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.19.0";
+import { createExtension } from "../src/extension.js?v=2.20.0";
+import { MODULES } from "../src/modules.js?v=2.20.0";
+import { AvatarDB } from "../src/storage.js?v=2.20.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.20.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -465,13 +465,16 @@ try {
   const stickers = document.getElementById('bam-stickers');
   stickers.open = true;
   const puppySwitches = stickers.querySelectorAll('[data-pack]');
-  check(puppySwitches.length === 2 && [...puppySwitches].every(sw=>sw.checked), 'puppy pack defaults');
+  check(puppySwitches.length === 4 && [...puppySwitches].every(sw=>sw.checked), 'puppy pack defaults');
+  const puppyCount=()=>stickers.querySelector('.bam-puppy-count').textContent;
+  check(puppyCount()==='已启用 96 / 96 张','enabled puppy count');
   check(!stickers.querySelector('img'), 'gallery should wait for explicit preview');
   for (const trigger of stickers.querySelectorAll('.bam-puppy-pack button')) {
     trigger.click();
     const gallery = document.getElementById(trigger.getAttribute('aria-controls'));
     check(gallery.querySelectorAll('div').length === 24 && fits(gallery),'puppy gallery size and width');
     trigger.click();
+    check(!gallery.childElementCount,'collapsed gallery should release its animations');
   }
   const chatPreview = modules.querySelector('[data-module=chat] .bam-module-preview');
   const inline = chatPreview.querySelector('.bd-chat-text');
@@ -519,6 +522,16 @@ try {
   check(prompts.get('dialogue-renderer/online-chat').includes('开心'), 'sibling pack must stay enabled');
   puppySwitches[1].click();
   await until(()=>prompts.get('dialogue-renderer/online-chat').includes('贴贴'));
+  for (const [index,action] of [[2,'心虚'],[3,'看烟花']]) {
+    const chatPrompt=()=>prompts.get('dialogue-renderer/online-chat');
+    check(chatPrompt().includes(action),'expanded puppy pack not injected');
+    puppySwitches[index].click();
+    await until(()=>!chatPrompt().includes(action) && puppyCount()==='已启用 72 / 96 张');
+    check(chatPrompt().includes('贴贴') && chatPrompt().includes('春天'),'changing a pack affected custom or existing stickers');
+    puppySwitches[index].click();
+    await until(()=>chatPrompt().includes(action) && puppyCount()==='已启用 96 / 96 张');
+  }
+  passes.push('PASS 线条小狗四组 96 张、按需展开、收起释放和独立注入');
   manager.close();
   const sampleChat = addMessage('@sticker:小雪|小雪|春天\n@chat:小雪|我|收到');
   await until(()=>sampleChat.querySelector('.bd-sticker-image'));

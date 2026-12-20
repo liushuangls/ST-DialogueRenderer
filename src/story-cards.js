@@ -1,5 +1,5 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.19.0";
-import { STICKER_SCOPE } from "./context.js?v=2.19.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.20.0";
+import { STICKER_SCOPE } from "./context.js?v=2.20.0";
 
 const drawings = {
   video:'M3 5h12v14H3zM15 10l6-4v12l-6-4z',

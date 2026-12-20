@@ -110,18 +110,20 @@ https://github.com/liushuangls/ST-DialogueRenderer
 
 ### 线条小狗和自定义贴图
 
-在「渲染设置 → 渲染模块 → 在线聊天 → 表情包管理」中，点「日常」或「互动」可以预览各组的 24 张贴图。这两个开关默认开启，可独立关闭，不影响原生 Emoji 和上传图片。
+在「渲染设置 → 渲染模块 → 在线聊天 → 表情包管理」中，线条小狗共 96 张，分为「日常」「互动」「反应」「陪伴」四组，每组 24 张。点组名预览，收起时释放该组预览图片。分组可独立开关，面板显示已启用的总张数，不影响原生 Emoji 和上传图片。新组默认开启。若升级前已关闭全部内置贴图，升级后仍保持关闭。
 
 ```text
 @sticker:摄影社|小雪|线条小狗:晚安
 @sticker:摄影社|我|线条小狗:抱抱
+@sticker:摄影社|林雪|线条小狗:偷看
+@sticker:摄影社|我|线条小狗:看烟花
 ```
 
-图片在查看预览或显示相应消息时从 SigStick 的公开图源联网加载。关掉分组或图片加载失败时，消息里会显示动作名。48 张选自线条小狗的 [Maltese 2](https://www.sigstick.com/pack/fbgnIh4djIR6ept2tMeg)、[日常 6](https://www.sigstick.com/pack/cHudZvL2eLgaDdcpMmu1)、[日常 7](https://www.sigstick.com/pack/02mKliStfHk8ojVP6c13)、[情侣 9](https://www.sigstick.com/pack/I67aPIPzH4myv1kLgP9U) 和 [情侣 11](https://www.sigstick.com/pack/t6942cfnODrRel8smiqZ)。原作来自 Moonlab，扩展不打包这些图片。
+图片在查看预览或显示相应消息时从 SigStick 的公开图源联网加载。关掉分组或图片加载失败时，消息里会显示动作名。贴图选自线条小狗的 [Maltese 2](https://www.sigstick.com/pack/fbgnIh4djIR6ept2tMeg)、[日常 6](https://www.sigstick.com/pack/cHudZvL2eLgaDdcpMmu1)、[日常 7](https://www.sigstick.com/pack/02mKliStfHk8ojVP6c13)、[情侣 9](https://www.sigstick.com/pack/I67aPIPzH4myv1kLgP9U)、[情侣 11](https://www.sigstick.com/pack/t6942cfnODrRel8smiqZ)、[Baby Maltese 1](https://www.sigstick.com/pack/97FNllSuqHuzTlZzCRFE-baby-maltese-1)、[Baby Maltese 2](https://www.sigstick.com/pack/IokTFPN3LMgs8PaAUxhH-baby-maltese-2)、[情侣 5](https://www.sigstick.com/pack/5Hirxiqgm7fUhl6I5wJs-couple-doggy-5-%28maltese%29) 和 [冬日故事](https://www.sigstick.com/pack/tbcwrBx3ytbkcnjjKOjX-線條小狗冬日故事)。原作来自 Moonlab，扩展不打包这些图片。
 
 同一面板可批量上传和删除自定义图片。文件名去掉后缀后用作表情名，拉丁字母转为小写。上传 `晚安.webp` 后使用 `@sticker:摄影社|小雪|晚安`，与线条小狗的「晚安」分开匹配。
 
-默认聊天提示词只附加已开启分组的动作名和最多 40 个上传名称。两组都关闭且没有上传时，省略贴图规则。自定义提示词按原文使用。
+默认聊天提示词只附加已开启分组的动作名和最多 40 个上传名称。所有分组都关闭且没有上传时，省略贴图规则。自定义提示词按原文使用。
 
 ## 语音与视频通话
 
@@ -236,7 +238,7 @@ https://github.com/liushuangls/ST-DialogueRenderer
 ## 设置
 
 - **启用渲染** 控制所有模块和提示词注入。关闭后保留模块偏好，恢复原始消息。
-- **渲染设置 → 渲染模块** 点击名称预览或编辑规则，右侧开关即时生效。十三个渲染模块和线条小狗的两个分组默认开启。升级保留已保存的开关和自定义提示词。台词和心声均开启且未自定义独立提示词时，共用「提示词」页的模板。关闭其中之一或单独保存任何一项提示词后，分别使用各模块的规则。两项都恢复默认并开启，就会重新采用合并模板。
+- **渲染设置 → 渲染模块** 点击名称预览或编辑规则，右侧开关即时生效。十三个渲染模块和线条小狗的四个分组默认开启。升级保留已保存的开关和自定义提示词。台词和心声均开启且未自定义独立提示词时，共用「提示词」页的模板。关闭其中之一或单独保存任何一项提示词后，分别使用各模块的规则。两项都恢复默认并开启，就会重新采用合并模板。
 - **最近 AI 回复数量**：默认 3，可填 1–100。只计实际 AI 回复，用户、系统和工具消息不占名额。
 - **角色头像** 点击正文人物头像直接选图、上传或编辑别名。「聊天人物与批量分配」自动列出当前对话中的人物。勾选多个人物，选择来源分组即可批量指定。优先分配不同头像，保留已有指定和正在使用的全局头像。
 - **正文美化预览**：白天沿用酒馆背景，黑夜使用深色底。两种配色各有配套字色与 1px 淡描边，思考折叠栏始终沿用自己的背景。轻气泡左下方显示头像，姓名居中排在头像上方。台词按原文显示标点，心声使用斜体。未指定头像时，按当前角色卡和姓名从本卡的默认组自动匹配。默认使用黑体，旁白 17px、台词 15px，行高均为 1.85。调整正文字号时，台词比正文小 2px。头像尺寸、形状和压缩设置收在「头像与图片」。编辑时实时预览，保存生效。

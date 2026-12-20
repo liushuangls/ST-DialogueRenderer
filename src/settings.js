@@ -1,10 +1,10 @@
-import { MODULES, moduleEnabled } from "./modules.js?v=2.19.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.19.0";
+import { MODULES, moduleEnabled } from "./modules.js?v=2.20.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.20.0";
 
 export const SETTINGS_KEY = 'dialogue_renderer';
 export const DEFAULT_SETTINGS = Object.freeze({
   masterEnabled:true, enabled:true, thoughtEnabled:true, thoughtMaskEnabled:true, onlineEnabled:true,
-  puppyDailyEnabled:true, puppySocialEnabled:true,
+  ...Object.fromEntries(PUPPY_GROUPS.map(({key}) => [key,true])),
   callsEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true,
   trendsEnabled:true, lettersEnabled:true, memosEnabled:true, mailEnabled:true, newsEnabled:true, recentAiCount:3,
 });
@@ -15,9 +15,14 @@ export function renderingEnabled(settings) {
 
 export function readSettings(value) {
   const settings = { ...DEFAULT_SETTINGS };
+  // An existing installation may have explicitly opted out of all built-in packs.
+  if (value?.puppyDailyEnabled === false && value?.puppySocialEnabled === false) {
+    settings.puppyReactionEnabled = false;
+    settings.puppyCompanyEnabled = false;
+  }
   for (const {key,name} of [...MODULES, ...PUPPY_GROUPS, {key:'masterEnabled', name:'渲染总'},
     {key:'thoughtMaskEnabled', name:'心声遮罩'}]) {
-    const fallback = key === 'thoughtEnabled' ? settings.enabled : DEFAULT_SETTINGS[key];
+    const fallback = key === 'thoughtEnabled' ? settings.enabled : settings[key];
     settings[key] = value?.[key] ?? fallback;
     if (typeof settings[key] !== 'boolean') throw new Error(name + '开关必须是布尔值');
   }

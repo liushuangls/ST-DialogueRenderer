@@ -1,16 +1,16 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.19.0";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.19.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.19.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.20.0";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.20.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.20.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.19.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.19.0";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.19.0";
-import { bindPicture } from "./personal-image.js?v=2.19.0";
-import { callScreen } from "./call-screen.js?v=2.19.0";
-import { attachment, receipt } from "./chat-extras.js?v=2.19.0";
-import { contactCard, friendCard } from "./contacts.js?v=2.19.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.20.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.20.0";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.20.0";
+import { bindPicture } from "./personal-image.js?v=2.20.0";
+import { callScreen } from "./call-screen.js?v=2.20.0";
+import { attachment, receipt } from "./chat-extras.js?v=2.20.0";
+import { contactCard, friendCard } from "./contacts.js?v=2.20.0";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.19.0";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.20.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';

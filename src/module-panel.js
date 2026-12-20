@@ -1,9 +1,9 @@
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.19.0";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.19.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.19.0";
-import { escapeText, icon } from "./panel-view.js?v=2.19.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.19.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.19.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.20.0";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.20.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.20.0";
+import { escapeText, icon } from "./panel-view.js?v=2.20.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.20.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.20.0";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -26,7 +26,7 @@ function moduleHTML(module) {
       </label>` : ''}
       ${id === 'chat' ? `<details id="bam-stickers" class="bam-options"><summary>表情包管理</summary>
         <div class="bam-puppies">
-          <strong>线条小狗</strong>
+          <div class="bam-line"><strong class="bam-grow">线条小狗</strong><small class="bam-puppy-count"></small></div>
           <small>动图按需联网加载。点分组查看，开关控制显示与默认提示词。</small>
           ${PUPPY_GROUPS.map(pack => `<div class="bam-puppy-pack">
             <div class="bam-line">
@@ -59,6 +59,13 @@ function bindStickers(root, panel) {
   const files = root.querySelector('input[type=file]');
   const status = root.querySelector('[role=status]');
   const report = error => { status.textContent = error.message; };
+  const total = PUPPY_GROUPS.reduce((sum,group)=>sum+group.items.length,0);
+  function updateCount() {
+    const settings = panel.getSettings();
+    const count = PUPPY_GROUPS.reduce((sum,group)=>sum+(settings[group.key] ? group.items.length : 0),0);
+    root.querySelector('.bam-puppy-count').textContent = '已启用 ' + count + ' / ' + total + ' 张';
+  }
+  updateCount();
   for (const group of PUPPY_GROUPS) {
     const toggle = root.querySelector('[data-pack="' + group.key + '"]');
     const button = toggle.parentElement.querySelector('button');
@@ -72,12 +79,16 @@ function bindStickers(root, panel) {
       finally {
         toggle.checked = panel.getSettings()[group.key];
         toggle.disabled = false;
+        updateCount();
       }
     });
     button.addEventListener('click', () => {
       gallery.hidden = !gallery.hidden;
       button.setAttribute('aria-expanded', String(!gallery.hidden));
-      if (gallery.hidden || gallery.childElementCount) return;
+      if (gallery.hidden) {
+        gallery.replaceChildren();
+        return;
+      }
       for (const item of group.items) {
         const tile = panel.document.createElement('div');
         const caption = panel.document.createElement('small');

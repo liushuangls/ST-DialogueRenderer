@@ -1,11 +1,11 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.19.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.19.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.19.0";
-import { MODULES } from "./modules.js?v=2.19.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.19.0";
-import { findProfile } from "./social-profile.js?v=2.19.0";
-import { contactHistory } from "./contacts.js?v=2.19.0";
-import { icon } from "./story-cards.js?v=2.19.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.20.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.20.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.20.0";
+import { MODULES } from "./modules.js?v=2.20.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.20.0";
+import { findProfile } from "./social-profile.js?v=2.20.0";
+import { contactHistory } from "./contacts.js?v=2.20.0";
+import { icon } from "./story-cards.js?v=2.20.0";
 
 export class DialogueController {
   constructor({ getContext, assets, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
