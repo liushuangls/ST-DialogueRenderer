@@ -1,5 +1,5 @@
-import { GLOBAL_CHAR_ID } from "./context.js?v=2.24.0";
-import { parseDialogueLine } from "./protocol.js?v=2.24.0";
+import { GLOBAL_CHAR_ID } from "./context.js?v=2.24.1";
+import { parseDialogueLine } from "./protocol.js?v=2.24.1";
 
 export const nameKey = value => value.trim().normalize('NFKC').toLowerCase();
 

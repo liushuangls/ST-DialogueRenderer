@@ -147,7 +147,8 @@ export function registerImages(router,readSecret,options={}) {
     const input = parseInput(req.body || {},state.references);
     if (input.participants.length !== 1 || input.references.length > 1) throw new RequestError(400,'头像只支持单人');
     input.size = '1024x1024';
-    input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领，不加文字或边框。\n'+input.description;
+    input.transparent = true;
+    input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
     let bytes;
     try { bytes = await render(provider,connection,input); }
     catch (error) { throw new RequestError(502,failure(error)); }

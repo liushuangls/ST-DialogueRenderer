@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.24.0";
-import { registerImages } from "../server/index.mjs?v=2.24.0";
+import { toWebP } from "../server/webp.mjs?v=2.24.1";
+import { registerImages } from "../server/index.mjs?v=2.24.1";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -18,7 +18,7 @@ const png=await readFile(new URL('../assets/portraits/s01.png',import.meta.url))
 const b64=png.toString('base64');
 const webp=await toWebP(png,'image/png');
 
-async function fixture(t) {
+async function fixture(t,output=b64) {
   const dir=await mkdtemp(join(tmpdir(),'huijing-test-'));
   const upstream=[];
   const server=createServer(async(req,res)=>{
@@ -30,7 +30,7 @@ async function fixture(t) {
     if (data.includes('限流')) {
       res.writeHead(429);
       res.end('private upstream details');
-    } else res.end(JSON.stringify({data:[{b64_json:b64}]}));
+    } else res.end(JSON.stringify({data:[{b64_json:output}]}));
   });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -61,7 +61,7 @@ async function fixture(t) {
         network.push({url,options});
         if (url.includes('fail.example')) return new Response('secret upstream response',{status:401});
         if (url.endsWith('/models')) return Response.json({data:[{id:'test-image'},{id:'gpt-text'}]});
-        return Response.json({data:[{b64_json:b64}]});
+        return Response.json({data:[{b64_json:output}]});
       },
     });
     return async (account,route,body={})=>{
@@ -140,6 +140,7 @@ test('multipart generation preserves reference order, and failed redraw keeps or
   const ready=await result();
   assert.equal(upstream[0].url,'/v1/images/edits');
   const text=upstream[0].data.toString();
+  assert.doesNotMatch(text,/name="(background|output_format)"/);
   assert.equal(text.match(/name="image\[\]"/g).length,2);
   assert.match(text,/参考图 1 对应「甲」.*\r?\n参考图 2 对应「乙」/);
   await send('generate',{...payload,replace:ready.version,description:'限流'});
@@ -235,7 +236,10 @@ test('a new account can configure its provider with no existing connection file'
 });
 
 test('avatar previews use the selected provider, enforce generation mode and return WebP without saving story files',async t=>{
-  const {send,upstream,dir}=await fixture(t);
+  const portrait=PNG.sync.read(png);
+  portrait.data[3]=0;
+  portrait.data[7]=112;
+  const {send,upstream,dir}=await fixture(t,PNG.sync.write(portrait).toString('base64'));
   const input={description:'短发，穿米白色夹克',participants:['林雪'],references:[]};
   assert.equal((await send('avatar',input)).code,409);
   assert.equal(upstream.length,0);
@@ -243,15 +247,22 @@ test('avatar previews use the selected provider, enforce generation mode and ret
   assert.equal((await send('avatar',{...input,participants:[]})).code,400);
   const preview=await send('avatar',input);
   assert.equal(preview.mime,'image/webp');
-  assert.deepEqual(preview.body,webp);
+  await init(await WebAssembly.compile(await readFile(new URL(import.meta.resolve('@jsquash/webp/codec/dec/webp_dec.wasm')))));
+  const decoded=await decodeWebP(new Uint8Array(preview.body).buffer);
+  assert.deepEqual([decoded.data[3],decoded.data[7],decoded.data[11]],[0,112,255]);
   const data=JSON.parse(upstream[0].data);
   assert.equal(data.size,'1024x1024');
+  assert.equal(data.background,'transparent');
+  assert.equal(data.output_format,'png');
+  assert.match(data.prompt,/背景完全透明/);
   assert.equal(data.model,prefs.model);
   assert.match(data.prompt,/短发，穿米白色夹克/);
   const references=[{name:'林雪',data:b64}];
   await send('settings',{save:{...prefs,mode:'auto'}});
   const next=await send('avatar',{...input,references});
-  assert.deepEqual(next.body,webp);
+  assert.deepEqual(next.body,preview.body);
+  assert.match(upstream[1].data.toString(),/name="background"\r?\n\r?\ntransparent/);
+  assert.match(upstream[1].data.toString(),/name="output_format"\r?\n\r?\npng/);
   assert.equal(upstream[1].url,'/v1/images/edits');
   assert.match(upstream[1].data.toString(),/name="size"\r?\n\r?\n1024x1024/);
   assert.match(upstream[1].data.toString(),/参考图 1 对应「林雪」/);

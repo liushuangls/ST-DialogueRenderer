@@ -1,6 +1,6 @@
-import { GLOBAL_CHAR_ID, getCurrentCharId } from "./context.js?v=2.24.0";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.24.0";
-import { icon } from "./panel-view.js?v=2.24.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId } from "./context.js?v=2.24.1";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.24.1";
+import { icon } from "./panel-view.js?v=2.24.1";
 
 export function openPortraitTool(panel,trigger,mode,name) {
   if (panel.portraitTool) return;
@@ -58,7 +58,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
   const status = find('.bam-tool-status');
   input.value = name || panel.roles.current() || '';
   input.readOnly = !!name;
-  if (generating) find('.bam-tool-model').textContent = service.config.model+' · 每次生成一张方形头像，可能消耗额度。确认前不会更换头像。';
+  if (generating) find('.bam-tool-model').textContent = service.config.model+' · 默认生成 1024 × 1024 透明背景头像，可能消耗额度。确认前不会更换头像。';
   let source;
   let draft;
   let request;
