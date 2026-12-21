@@ -8,65 +8,155 @@ export function bindImagePanel(root,panel,onDirty) {
       <label><input type="radio" name="bam-image-mode" value="auto">自动</label>
     </div>
     <small class="bam-image-hint"></small>
+    <details class="bam-image-api bam-options">
+      <summary>生图 API 配置<small class="bam-image-source"></small></summary>
+      <div class="bam-image-fields">
+        <label>接口地址（Base URL）<input type="text" id="bam-image-base" autocomplete="off" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://example.com/v1"></label>
+        <label>API Key<input type="password" id="bam-image-key" autocomplete="new-password" autocapitalize="none" spellcheck="false"></label>
+        <small class="bam-key-note"></small>
+        <div class="bam-line">
+          <button type="button" class="bam-test-images">测试连接</button>
+          <button type="button" class="bam-restore-images">恢复酒馆连接</button>
+        </div>
+        <small class="bam-image-test-status" role="status"></small>
+        <label>可用模型<textarea id="bam-image-models" rows="3" spellcheck="false" autocapitalize="none" placeholder="每行一个模型 ID"></textarea></label>
+        <small>测试只读取模型列表，不会出图。也可手动编辑，每行一个模型。点下方「保存设置」后生效。</small>
+      </div>
+    </details>
     <div class="bam-image-connection">
       <label>模型<select id="bam-image-model"></select></label>
       <label class="bam-toggle"><span class="bam-grow">用指定头像作参考<small>只发送出镜角色已指定的头像。没有参考图时按描述绘制。</small></span>
         <input id="bam-image-references" type="checkbox" role="switch" aria-label="用指定头像作参考"></label>
-      <small>请求由酒馆服务器转发，可能消耗额度。密钥由酒馆保管，图片以原尺寸高清 WebP 保存。关闭生图不会删除图片。</small>
+      <small>由酒馆服务器转发，可能消耗额度。图片以原尺寸高清 WebP 保存。</small>
     </div>
     <div class="bam-line">
       <button type="button" class="bam-reload-images">刷新</button>
-      <small class="bam-grow" role="status"></small>
+      <small class="bam-grow bam-image-status" role="status"></small>
       <button type="button" class="bam-primary">保存设置</button>
     </div>`;
-  const model = root.querySelector('#bam-image-model');
-  const references = root.querySelector('#bam-image-references');
-  const status = root.querySelector('[role=status]');
+  const field = id=>root.querySelector('#bam-image-'+id);
+  const model = field('model');
+  const models = field('models');
+  const base = field('base');
+  const key = field('key');
+  const references = field('references');
+  const api = root.querySelector('.bam-image-api');
+  const test = root.querySelector('.bam-test-images');
+  const reset = root.querySelector('.bam-restore-images');
+  const note = root.querySelector('.bam-image-test-status');
+  const status = root.querySelector('.bam-image-status');
   const save = root.querySelector('.bam-primary');
   const reload = root.querySelector('.bam-reload-images');
   const mode = ()=>root.querySelector('input[type=radio]:checked').value;
   const hints = {off:'只显示图片描述，不请求生图服务。',manual:'在图片描述下点「生成图片」时才发送请求。',
     auto:'仅自动生成新收到的 AI 回复配图。历史图片仍可手动生成。'};
-  function update() {
-    const config = service.config;
-    root.querySelector('.bam-image-hint').textContent = hints[mode()];
-    root.querySelector('.bam-image-connection').hidden = mode() === 'off';
-    const changed = mode() !== config.mode || model.value !== config.model || references.checked !== config.references;
-    root.classList.toggle('bam-dirty',changed);
-    save.disabled = !changed || !!service.error;
-    status.textContent = service.error || (changed ? '未保存' : config.provider+' · 服务端已连接');
-    onDirty();
-  }
-  function populate() {
-    const config = service.config;
-    for (const radio of root.querySelectorAll('[type=radio]')) {
-      radio.checked = radio.value === config.mode;
-      radio.disabled = !!service.error;
-    }
+  let config;
+  let busy = false;
+  const list = ()=>[...new Set(models.value.split(/[\n,，]/).map(s=>s.trim()).filter(Boolean))];
+  const baseChanged = ()=>base.value.trim().replace(/\/+$/,'') !== config.api?.base;
+  const apiChanged = ()=>!!config.api && (baseChanged() || !!key.value.trim() || list().join('\n') !== config.models.join('\n'));
+  function choices(names,selected) {
     model.replaceChildren();
-    for (const name of config.models) {
+    for (const name of names) {
       const option = panel.document.createElement('option');
       option.value = option.textContent = name;
       model.append(option);
     }
-    model.value = config.model;
+    if (names.includes(selected)) model.value = selected;
+  }
+  function update() {
+    root.querySelector('.bam-image-hint').textContent = hints[mode()];
+    root.querySelector('.bam-image-connection').hidden = mode() === 'off';
+    const needsKey = !config.api?.hasKey || baseChanged();
+    key.placeholder = needsKey ? '请填写接口密钥' : '已保存，留空不修改';
+    root.querySelector('.bam-key-note').textContent = config.api?.hasKey && baseChanged()
+      ? '地址已更改，请重新填写对应的密钥。' : '密钥仅保存在酒馆服务器。替换密钥只影响绘境。';
+    const changed = apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references;
+    root.classList.toggle('bam-dirty',changed);
+    for (const input of root.querySelectorAll('input,textarea,select,button')) input.disabled = busy || !!service.error;
+    reload.disabled = busy;
+    save.disabled ||= !changed;
+    status.textContent = service.error || (changed ? '未保存' : config.api?.hasKey === false ? '请先配置生图 API' : config.provider+' · 服务端已连接');
+    onDirty();
+  }
+  function populate() {
+    config = service.config;
+    for (const radio of root.querySelectorAll('[type=radio]')) radio.checked = radio.value === config.mode;
+    models.value = config.models.join('\n');
+    choices(config.models,config.model);
     references.checked = config.references;
+    api.hidden = !config.api;
+    base.value = config.api?.base || '';
+    key.value = '';
+    reset.hidden = !config.api?.canRestore;
+    root.querySelector('.bam-image-source').textContent = !config.api?.hasKey ? '待配置'
+      : config.api.source === 'host' ? '酒馆密钥' : '绘境专用密钥';
+    if (config.api && !config.api.hasKey) api.open = true;
+    note.textContent = '';
     update();
   }
-  root.addEventListener('change',update);
+  function edited(event) {
+    if (event.target === models) choices(list(),model.value);
+    if (api.contains(event.target)) note.textContent = '';
+    update();
+  }
+  root.addEventListener('input',edited);
+  root.addEventListener('change',edited);
+  function draft() {
+    const value = {base:base.value.trim()};
+    if (key.value.trim()) value.key = key.value.trim();
+    return value;
+  }
   async function commit(prefs) {
-    save.disabled = reload.disabled = true;
+    if (busy) return;
+    busy = true;
+    update();
+    let message;
     try {
       const changed = await service.refresh(prefs);
       populate();
       panel.onImagesChanged(changed);
-      if (prefs) status.textContent = '已保存到服务器';
+      if (prefs) message = prefs.restore ? '已恢复酒馆连接' : '已保存到服务器';
     } catch (error) {
-      status.textContent = error.message;
-      save.disabled = false;
-    } finally { reload.disabled = false; }
+      message = error.message;
+    } finally {
+      busy = false;
+      update();
+      if (message) status.textContent = message;
+    }
   }
-  reload.addEventListener('click',()=>void commit());
-  save.addEventListener('click',()=>void commit({mode:mode(),model:model.value,references:references.checked}));
+  test.addEventListener('click',async()=>{
+    if (busy) return;
+    busy = true;
+    update();
+    note.textContent = '正在读取模型列表…';
+    try {
+      const result = await service.post('test',{...draft(),revision:config.api.revision},AbortSignal.timeout(15000));
+      if (result.models.length) {
+        const found = new Set(result.models);
+        const current = list();
+        const names = [...current.filter(id=>found.has(id)),...result.models.filter(id=>!current.includes(id))];
+        models.value = names.join('\n');
+        choices(names,model.value);
+        note.textContent = '连接成功，已读取 '+names.length+' 个图片模型。';
+      } else note.textContent = '连接成功，未识别出图片模型，请手动填写。';
+    } catch (error) {
+      note.textContent = error.message;
+    } finally { busy = false; update(); }
+  });
+  reload.addEventListener('click',()=>{
+    if (root.classList.contains('bam-dirty') && !panel.document.defaultView.confirm('放弃未保存的生图设置并刷新？')) return;
+    void commit();
+  });
+  reset.addEventListener('click',()=>{
+    if (panel.document.defaultView.confirm('恢复服务器原有连接和模型列表？绘境专用密钥会被移除。')) {
+      void commit({mode:config.mode,model:config.model,references:config.references,restore:true,revision:config.api.revision});
+    }
+  });
+  save.addEventListener('click',()=>{
+    const prefs = {mode:mode(),model:model.value,references:references.checked,revision:config.api?.revision};
+    if (apiChanged()) prefs.api = {...draft(),models:list()};
+    void commit(prefs);
+  });
   populate();
 }

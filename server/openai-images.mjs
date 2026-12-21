@@ -1,7 +1,14 @@
 // Connection details are supplied exclusively by the account's server-side configuration.
 export const openaiImages = {
   label:'OpenAI 兼容',
-  async generate({base,key,model}, {participants,description,references}, signal) {
+  async models({base,key,request},signal) {
+    const response = await request(base+'/models',{headers:{Authorization:'Bearer '+key},redirect:'error',signal,size:4194304});
+    if (!response.ok) throw new Error('模型列表请求失败',{cause:response.status});
+    const data = await response.json();
+    if (!Array.isArray(data?.data)) throw new Error('模型列表格式无效');
+    return data.data.map(item=>item?.id);
+  },
+  async generate({base,key,model,request=fetch}, {participants,description,references}, signal) {
     const prompt = [
       ...references.map(({name},i)=>'参考图 '+(i+1)+' 对应「'+name+'」。保持此人的五官、脸型、发型和外貌特征，勿混淆不同人物。'),
       participants.length ? '出镜人物为'+participants.join('、')+'。' : '',
@@ -21,9 +28,10 @@ export const openaiImages = {
       body = JSON.stringify({model,prompt});
     }
     const url = base + (references.length ? '/images/edits' : '/images/generations');
-    const response = await fetch(url,{method:'POST',headers,body,signal,redirect:'error'});
+    const response = await request(url,{method:'POST',headers,body,signal,redirect:'error'});
     if (!response.ok) {
-      await response.body?.cancel();
+      await response.body?.cancel?.();
+      response.body?.destroy?.();
       throw new Error('上游请求失败',{cause:response.status});
     }
     const data = await response.json();

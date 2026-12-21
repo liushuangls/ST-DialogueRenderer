@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.22.0";
-import { createExtension } from "../src/extension.js?v=2.22.0";
-import { MODULES } from "../src/modules.js?v=2.22.0";
-import { AvatarDB } from "../src/storage.js?v=2.22.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.22.0";
+import { imageHost } from "./image-host.js?v=2.23.0";
+import { createExtension } from "../src/extension.js?v=2.23.0";
+import { MODULES } from "../src/modules.js?v=2.23.0";
+import { AvatarDB } from "../src/storage.js?v=2.23.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.23.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -507,6 +507,12 @@ try {
   imageSettings.querySelector('[value=manual]').click();
   check(fits(imageSettings) && imageSettings.querySelector('#bam-image-model').offsetWidth > 100,'image settings overflow');
   imageSettings.querySelector('[value=off]').click();
+  const imageApi=imageSettings.querySelector('.bam-image-api');
+  imageApi.open=true;
+  check(fits(imageApi) && imageApi.querySelector('#bam-image-base').offsetWidth > 100,'API fields overflow');
+  check(imageApi.querySelector('input[type=password]').value==='' && !imageApi.querySelector('.bam-test-images').disabled,'write-only secret');
+  check(imageApi.querySelector('#bam-image-models').value.includes('sunburst'),'models not initialized');
+  imageApi.open=false;
   passes.push('PASS 剧情图片、聊天发图与本机生图设置');
   check(chatCards.querySelector('.bd-map').offsetHeight>50 && chatCards.querySelector('.bd-typing-dots'),'map and typing');
   check(example('chat','好友').querySelector('.bd-receipt-failed'),'blocked message');

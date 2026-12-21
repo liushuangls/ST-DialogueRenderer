@@ -119,3 +119,17 @@
 @media(max-width:640px) {
   #bam-panel .bam-image-connection :is(input:not([type=checkbox]),select) { font-size:16px }
 }
+#bam-panel .bam-image-settings .bam-image-api {
+  padding:0 12px; border:1px solid var(--line); border-radius:11px; min-width:0;
+}
+#bam-panel .bam-image-api .bam-image-source { margin-left:auto; font-size:12px; color:var(--accent) }
+#bam-panel .bam-image-api .bam-image-fields { display:grid; gap:10px; padding-bottom:12px; grid-template-columns:minmax(0,1fr) }
+#bam-panel .bam-image-fields label { display:grid; gap:5px; font-size:13px; font-weight:550 }
+#bam-panel .bam-image-fields .bam-line { justify-content:flex-start; gap:6px }
+#bam-panel .bam-image-fields .bam-line button { padding-inline:10px }
+#bam-panel .bam-image-fields .bam-image-test-status:empty { display:none }
+#bam-panel .bam-image-fields .bam-image-test-status { color:var(--accent) }
+#bam-panel .bam-image-fields textarea { height:6.8em; min-height:5em; margin:0; font-family:ui-monospace,monospace }
+@media(max-width:640px) {
+  #bam-panel .bam-image-fields input:is([type=text],[type=password]) { font-size:16px }
+}

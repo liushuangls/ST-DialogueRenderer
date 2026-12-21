@@ -1,20 +1,20 @@
-import { imageHost } from "./image-host.js?v=2.22.0";
-import { contentId } from "../src/portrait-sources.js?v=2.22.0";
+import { imageHost } from "./image-host.js?v=2.23.0";
+import { contentId } from "../src/portrait-sources.js?v=2.23.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.22.0";
-import { AvatarDB } from "../src/storage.js?v=2.22.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.22.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.22.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.22.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.22.0";
-import { createExtension } from "../src/extension.js?v=2.22.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.22.0";
+import { ImageService } from "../src/image-service.js?v=2.23.0";
+import { AvatarDB } from "../src/storage.js?v=2.23.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.23.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.23.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.23.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.23.0";
+import { createExtension } from "../src/extension.js?v=2.23.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.23.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.22.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.22.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.23.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.23.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -664,7 +664,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.22.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.23.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -700,7 +700,7 @@ test('manual images only call the authenticated host, retry errors and restore s
     panel.querySelector('[value=manual]').click();
     panel.querySelector('.bam-primary').click();
     await tick();
-    assert.equal(panel.querySelector('input[type=password], #bam-image-key, #bam-image-base'),null);
+    assert.equal(panel.querySelector('#bam-image-key').value,'');
     assert.equal(calls.length,0);
     assert.doesNotMatch(JSON.stringify(f.context.extensionSettings),/fixture-only/);
     assert.doesNotMatch(JSON.stringify(await f.db.getAllConfig()),/fixture-only/);
@@ -834,5 +834,42 @@ test('legacy local credential is removed without upload, pictures migrate only a
     assert.equal(host.requests[0].body.data,pngData);
     assert.doesNotMatch(JSON.stringify(host.requests),/must-not-leave/);
     assert.equal(await f.db.readStoryImage(key),null);
+  } finally { host.restore(); await f.close(); }
+});
+
+test('image API form keeps edits out of prompts and local settings, tests without generating and clears the saved secret',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  try {
+    const doc=f.dom.window.document;
+    await f.app.openManager({tab:'modules'});
+    const panel=doc.querySelector('.bam-image-settings');
+    const key=panel.querySelector('#bam-image-key');
+    const base=panel.querySelector('#bam-image-base');
+    const models=panel.querySelector('#bam-image-models');
+    const prompt=doc.querySelector('[data-module=image] .bam-template textarea');
+    assert.match(prompt.value,/@image:/);
+    assert.equal(base.value,host.settings.api.base);
+    assert.equal(key.value,'');
+    assert.notEqual(models.value,prompt.value);
+    base.value='https://example.org/v1';
+    base.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+    assert.match(panel.querySelector('.bam-key-note').textContent,/重新填写/);
+    key.value='test-only-key';
+    panel.querySelector('.bam-test-images').click();
+    await tick();
+    assert.equal(host.requests.length,0);
+    assert.equal(host.checks.length,1);
+    assert.equal(host.settings.api.source,'host');
+    assert.match(models.value,/flare/);
+    assert.equal(panel.querySelector('#bam-image-model').options.length,2);
+    panel.querySelector('.bam-primary').click();
+    await tick();
+    assert.equal(host.settings.api.source,'custom');
+    assert.equal(key.value,'');
+    assert.equal(panel.querySelector('.bam-restore-images').hidden,false);
+    assert.doesNotMatch(JSON.stringify([f.context.extensionSettings,await f.db.getAllConfig(),...f.prompts.values(),panel.innerHTML]),/test-only-key/);
+    assert.match(prompt.value,/@image:/);
+    assert.equal(panel.classList.contains('bam-dirty'),false);
   } finally { host.restore(); await f.close(); }
 });

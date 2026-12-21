@@ -1,5 +1,5 @@
-import { contentId } from "./portrait-sources.js?v=2.22.0";
-import { speakerName } from "./role-rules.js?v=2.22.0";
+import { contentId } from "./portrait-sources.js?v=2.23.0";
+import { speakerName } from "./role-rules.js?v=2.23.0";
 
 const prefix = '/api/plugins/huijing-images';
 const off = {mode:'off',references:true,model:'',models:[],provider:''};

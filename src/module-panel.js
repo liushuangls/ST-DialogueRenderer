@@ -1,10 +1,10 @@
-import { bindImagePanel } from "./image-panel.js?v=2.22.0";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.22.0";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.22.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.22.0";
-import { escapeText, icon } from "./panel-view.js?v=2.22.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.22.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.22.0";
+import { bindImagePanel } from "./image-panel.js?v=2.23.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.23.0";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.23.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.23.0";
+import { escapeText, icon } from "./panel-view.js?v=2.23.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.23.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.23.0";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -183,7 +183,7 @@ export function bindModules(panel) {
     const content = card.querySelector('.bam-module-content');
     const template = card.querySelector('.bam-template');
     const note = template.querySelector('[role=status]');
-    const editor = card.querySelector('textarea');
+    const editor = template.querySelector('textarea');
     const save = card.querySelector('.bam-save-module');
     const value = () => panel.getSettings().modulePrompts[module.id] ?? module.prompt;
     editor.value = value();

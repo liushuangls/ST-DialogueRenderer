@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.22.0";
-import { registerImages } from "../server/index.mjs?v=2.22.0";
+import { toWebP } from "../server/webp.mjs?v=2.23.0";
+import { registerImages } from "../server/index.mjs?v=2.23.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -42,10 +42,28 @@ async function fixture(t) {
     await mkdir(folder,{recursive:true});
     await writeFile(join(folder,'connection.json'),JSON.stringify(connection));
   }
+  const stored=new Map();
+  const network=[];
   const mount=()=>{
     const routes=new Map();
     const add=(path,fn)=>routes.set(path,fn);
-    registerImages({post:add,get:add},(dirs,key,sid)=>key===connection.secretKey && sid===connection.secretId?'private-token':'');
+    registerImages({post:add,get:add},(dirs,key,sid)=>key===connection.secretKey && sid===connection.secretId
+      ?'private-token':stored.get(dirs.root+key+sid),{
+      vault:dirs=>({
+        writeSecret(key,value){
+          const id='secret-'+(stored.size+1);
+          stored.set(dirs.root+key+id,value);
+          return id;
+        },
+        deleteSecret(key,id){stored.delete(dirs.root+key+id);},
+      }),
+      publicRequest:async(url,options)=>{
+        network.push({url,options});
+        if (url.includes('fail.example')) return new Response('secret upstream response',{status:401});
+        if (url.endsWith('/models')) return Response.json({data:[{id:'test-image'},{id:'gpt-text'}]});
+        return Response.json({data:[{b64_json:b64}]});
+      },
+    });
     return async (account,route,body={})=>{
       const req={user:account?{directories:{root:join(dir,account)}}:null,params:{id:body.id},body};
       const res={code:200,set(){},status(code){this.code=code;return this;},type(mime){this.mime=mime;return this;},
@@ -64,15 +82,19 @@ async function fixture(t) {
     }
     throw new Error('job did not finish');
   };
-  return {api,send,result,upstream,dir,mount};
+  return {api,send,result,upstream,dir,mount,network,stored};
 }
 
-test('server settings are account scoped, only accept preferences and never return the connection',async t=>{
+test('server settings expose only display metadata and ignore unscoped connection fields',async t=>{
   const {api,send,dir}=await fixture(t);
   assert.equal((await api(null,'settings')).code,401);
   assert.equal((await send('generate',payload)).code,409);
   const saved=(await send('settings',{save:{...prefs,base:'https://invalid.example',key:'untrusted'}})).body;
-  assert.deepEqual(saved,{...prefs,provider:'OpenAI 兼容',models:[prefs.model]});
+  const {api:metadata,...other}=saved;
+  assert.deepEqual(other,{...prefs,provider:'OpenAI 兼容',models:[prefs.model]});
+  assert.equal(metadata.source,'host');
+  assert.equal(metadata.hasKey,true);
+  assert.doesNotMatch(JSON.stringify(saved),/fixture-id|private-token|untrusted|invalid.example/);
   assert.equal((await api('two','settings')).body.mode,'off');
   assert.equal((await api('one','settings')).body.mode,'manual');
   const disk=JSON.parse(await readFile(join(dir,'one','huijing-images','settings.json'),'utf8'));
@@ -151,4 +173,63 @@ test('saved WebP preserves dimensions and transparent pixels and existing WebP i
   const jpg=jpeg.encode(source,92).data;
   const converted=await toWebP(jpg,'image/jpeg');
   assert.equal(converted.toString('ascii',8,12),'WEBP');
+});
+
+test('test models without paying for a generation, reject address changes with old keys, bind a dedicated secret and restore',async t=>{
+  const {api,send,dir,network,stored,mount,upstream,result}=await fixture(t);
+  const config=(await send('settings',{})).body;
+  const {revision}=config.api;
+  const base='https://images.example';
+  const draft={base,models:['test-image'],key:'fixture-new-key'};
+  assert.equal((await send('test',{revision,base})).code,400);
+  assert.equal((await send('settings',{save:{...prefs,revision,api:{base,models:[prefs.model]}}})).code,400);
+  for (const address of ['http://localhost','file:///root/file','https://other:token@example.org/','https://example.org/v1?key=123']) {
+    assert.equal((await send('test',{revision,...draft,base:address})).code,400);
+  }
+  assert.equal(network.length,0);
+  const checked=await send('test',{...draft,revision});
+  assert.deepEqual(checked.body,{models:['test-image']});
+  assert.equal(network[0].url,'https://images.example/v1/models');
+  assert.equal(network[0].options.redirect,'error');
+  assert.equal(network[0].options.headers.Authorization,'Bearer fixture-new-key');
+  assert.equal(stored.size,0);
+  const broken=await send('test',{...draft,revision,base:'https://fail.example'});
+  assert.equal(broken.code,502);
+  assert.doesNotMatch(broken.body.error,/secret upstream|fixture-new-key/);
+  const next=await send('settings',{save:{...prefs,revision,model:'test-image',api:draft}});
+  assert.equal(next.code,200);
+  assert.equal(next.body.api.base,base+'/v1');
+  assert.equal(next.body.api.source,'custom');
+  assert.equal(next.body.api.canRestore,true);
+  assert.equal(stored.size,1);
+  assert.doesNotMatch(JSON.stringify(next.body),/fixture-new-key|secret-1|private-token/);
+  assert.doesNotMatch(await readFile(join(dir,'one','huijing-images','settings.json'),'utf8'),/fixture-new-key|private-token/);
+  assert.equal((await api('two','settings')).body.api.source,'host');
+  const client2=mount();
+  assert.deepEqual((await client2('one','settings')).body,next.body);
+  assert.equal((await send('settings',{save:{...prefs,revision,api:draft}})).code,409);
+  await send('generate',payload);
+  assert.equal((await result()).state,'ready');
+  assert.equal(upstream.length,0);
+  assert.equal(network.at(-1).url,base+'/v1/images/generations');
+  assert.equal(network.at(-1).options.headers.Authorization,'Bearer fixture-new-key');
+  const changed=await send('settings',{save:{...prefs,revision:next.body.api.revision,api:{base,models:[prefs.model]}}});
+  assert.equal(changed.body.api.hasKey,true);
+  assert.equal(stored.size,1);
+  const reverted=await send('settings',{save:{...prefs,revision:changed.body.api.revision,restore:true}});
+  assert.equal(reverted.body.api.source,'host');
+  assert.equal(stored.size,0);
+  assert.equal(reverted.body.api.base,config.api.base);
+});
+
+test('a new account can configure its provider with no existing connection file',async t=>{
+  const {api,stored}=await fixture(t);
+  const state=(await api('new','settings')).body;
+  assert.equal(state.mode,'off');
+  assert.equal(state.api.hasKey,false);
+  const response=await api('new','settings',{save:{...prefs,revision:state.api.revision,
+    api:{base:'https://new.example/v1/images/generations',models:[prefs.model],key:'new-key'}}});
+  assert.equal(response.body.api.base,'https://new.example/v1');
+  assert.equal(response.body.api.hasKey,true);
+  assert.equal(stored.size,1);
 });

@@ -3,16 +3,9 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { toWebP } from './webp.mjs';
-import { openaiImages } from './openai-images.mjs';
+import { imageConnections, RequestError } from './connection.mjs';
 
 export const info = {id:'huijing-images',name:'绘境 · 剧情图片',description:'按酒馆账号转发生图请求、保存图片和共享生图设置'};
-const providers = new Map([['openai',openaiImages]]);
-const modes = ['off','manual','auto'];
-
-class RequestError extends Error {
-  constructor(status,message) { super(message); this.status = status; }
-}
-
 async function readJSON(path) {
   try { return JSON.parse(await readFile(path,'utf8')); }
   catch (error) {
@@ -71,35 +64,6 @@ function parseInput(body,allowReferences) {
   return {description,participants,references:images};
 }
 
-// Only these fields may be read or changed by a browser. Never merge req.body into a connection.
-function preferences(input,models) {
-  if (!modes.includes(input?.mode) || typeof input.references !== 'boolean' || !models.includes(input.model)) {
-    throw new RequestError(400,'生图设置或模型无效，请重新加载');
-  }
-  return {mode:input.mode,references:input.references,model:input.model};
-}
-
-async function settings(scope,readSecret) {
-  const config = await readJSON(join(scope.dir,'connection.json'));
-  const provider = providers.get(config?.provider);
-  const models = config?.models;
-  if (!provider || !Array.isArray(models) || !models.length
-    || models.some(m=>typeof m !== 'string' || !/^[\w.-]{1,128}$/.test(m))
-    || typeof config.secretKey !== 'string' || !config.secretKey || typeof config.secretId !== 'string' || !config.secretId) {
-    throw new RequestError(503,'请在服务端配置绘境生图连接');
-  }
-  const url = new URL(config.base);
-  if (!['https:','http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-    throw new RequestError(503,'请检查服务端接口地址');
-  }
-  const key = readSecret(scope.directories,config.secretKey,config.secretId);
-  if (!key) throw new RequestError(503,'酒馆中找不到绑定的生图密钥，请检查服务端配置');
-  const saved = await readJSON(join(scope.dir,'settings.json'));
-  const prefs = preferences(saved ?? {mode:'off',references:true,model:models[0]},models);
-  return {provider,connection:{base:url.href.replace(/\/+$/,''),key,model:prefs.model},
-    public:{...prefs,provider:provider.label,models}};
-}
-
 function failure(error) {
   if (error instanceof RequestError) return error.message;
   if (error.name === 'TimeoutError') return '生图超时，请稍后重试';
@@ -108,7 +72,8 @@ function failure(error) {
 }
 
 // Authentication and CSRF checks are performed by Luker before mounting the router.
-export function registerImages(router,readSecret) {
+export function registerImages(router,readSecret,options={}) {
+  const connections = imageConnections({readJSON,atomicWrite,readSecret,...options});
   const running = new Map();
   const failures = new Map();
   function route(method,path,handle) {
@@ -126,13 +91,10 @@ export function registerImages(router,readSecret) {
     });
   }
   route('post','/settings',async(scope,req,res)=>{
-    const {public:state} = await settings(scope,readSecret);
-    if (req.body?.save) {
-      const next = preferences(req.body.save,state.models);
-      await atomicWrite(join(scope.dir,'settings.json'),JSON.stringify(next));
-      Object.assign(state,next);
-    }
-    res.json(state);
+    res.json(req.body?.save ? await connections.save(scope,req.body.save) : (await connections.load(scope)).public);
+  });
+  route('post','/test',async(scope,req,res)=>{
+    res.json(await connections.test(scope,req.body));
   });
   route('get','/file/:id',async(scope,req,res)=>{
     const path = picturePath(scope.dir,req.params.id);
@@ -185,7 +147,7 @@ export function registerImages(router,readSecret) {
     const body = req.body;
     const path = picturePath(scope.dir,body?.id);
     if (running.has(path)) return res.status(202).json({state:'pending'});
-    const {provider,connection,public:state} = await settings(scope,readSecret);
+    const {provider,connection,public:state} = await connections.generation(scope);
     if (state.mode === 'off' || (body.automatic && state.mode !== 'auto')) throw new RequestError(409,'生图模式已变更，请刷新');
     const input = parseInput(body,state.references);
     const current = await result(path);
@@ -203,6 +165,11 @@ export function registerImages(router,readSecret) {
 }
 
 export async function init(router) {
-  const {readSecret} = await import(pathToFileURL(resolve('src/endpoints/secrets.js')).href);
-  registerImages(router,readSecret);
+  const {readSecret,SecretManager} = await import(pathToFileURL(resolve('src/endpoints/secrets.js')).href);
+  const {getUntrustedRequestAgent} = await import(pathToFileURL(resolve('src/private-request-filter.js')).href);
+  const {default:nodeFetch} = await import('node-fetch');
+  registerImages(router,readSecret,{
+    vault:directories=>new SecretManager(directories),
+    publicRequest:(url,options)=>nodeFetch(url,{...options,agent:getUntrustedRequestAgent()}),
+  });
 }

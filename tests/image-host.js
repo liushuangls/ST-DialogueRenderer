@@ -1,15 +1,29 @@
-// Mock the private, same-origin host route. The browser never gets an upstream URL or secret.
+// Mock the private, same-origin host route. Test connections without using a real server credential.
 export function imageHost(context,generate) {
   const requests=[];
   const pictures=new Map();
-  const settings={mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true};
+  const checks=[];
+  const preset={base:'http://cli-proxy-api:8317/v1',source:'host',hasKey:true,revision:'abc',canRestore:false};
+  const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true};
   context.getRequestHeaders=()=>({'Content-Type':'application/json','X-CSRF-Token':'test-csrf'});
   const previous=globalThis.fetch;
   globalThis.fetch=async (url,options)=>{
     if (!String(url).startsWith('/api/plugins/huijing-images/')) return previous(url,options);
     const body=JSON.parse(options.body);
     const id=body.id;
-    if (url.endsWith('/settings')) return Response.json(Object.assign(settings,body.save));
+    if (url.endsWith('/test')) {
+      checks.push(body);
+      return Response.json({models:['gpt-image-2.6-sunburst','gpt-image-2.6-flare']});
+    }
+    if (url.endsWith('/settings')) {
+      const {api,restore,revision,...prefs}=body.save || {};
+      if (api) {
+        settings.models=api.models;
+        settings.api={base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true};
+      }
+      if (restore) settings.api={...preset};
+      return Response.json(Object.assign(settings,prefs));
+    }
     if (url.endsWith('/status')) return Response.json(pictures.get(id) || {state:'empty'});
     if (url.endsWith('/generate') || url.endsWith('/import')) {
       requests.push({url,options,body});
@@ -21,5 +35,5 @@ export function imageHost(context,generate) {
     }
     throw new Error('unknown image route');
   };
-  return {requests,settings,pictures,restore:()=>{globalThis.fetch=previous;}};
+  return {requests,checks,settings,pictures,restore:()=>{globalThis.fetch=previous;}};
 }
