@@ -1,4 +1,4 @@
-import { button, icon, node } from "./story-cards.js?v=2.26.3";
+import { button, icon, node } from "./story-cards.js?v=2.26.4";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');

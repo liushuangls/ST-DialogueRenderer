@@ -1,7 +1,7 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.26.3";
-import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.26.3";
-import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.26.3";
-import { escapeText, icon } from "./panel-view.js?v=2.26.3";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.26.4";
+import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.26.4";
+import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.26.4";
+import { escapeText, icon } from "./panel-view.js?v=2.26.4";
 
 export async function assignFromGroup(db, scope, group, names, useGlobal, progress) {
   if (!group?.items.length) throw new Error('这个分组没有可用头像');

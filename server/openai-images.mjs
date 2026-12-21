@@ -10,7 +10,8 @@ export const openaiImages = {
   },
   prompt({participants,description,references}) {
     return [
-      ...references.map(({name},i)=>'参考图 '+(i+1)+' 对应「'+name+'」。保持此人的五官、脸型、发型和外貌特征，勿混淆不同人物。'),
+      ...references.map(({name},i)=>'参考图 '+(i+1)+' 对应「'+name+'」，保持其五官、脸型和核心外貌特征一致。'),
+      references.length ? '服装、发型、表情、姿态及场景以本次画面描述为准，避免照搬参考图的构图和背景。多人出镜时严格区分各自的外貌特征。' : '',
       participants.length ? '出镜人物为'+participants.join('、')+'。' : '',
       description,
     ].filter(Boolean).join('\n');

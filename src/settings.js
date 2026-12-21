@@ -1,5 +1,5 @@
-import { MODULES, moduleEnabled } from "./modules.js?v=2.26.3";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.26.3";
+import { MODULES, moduleEnabled } from "./modules.js?v=2.26.4";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.26.4";
 
 export const SETTINGS_KEY = 'dialogue_renderer';
 export const DEFAULT_SETTINGS = Object.freeze({

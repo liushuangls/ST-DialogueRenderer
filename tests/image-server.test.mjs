@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.26.3";
-import { registerImages } from "../server/index.mjs?v=2.26.3";
+import { toWebP } from "../server/webp.mjs?v=2.26.4";
+import { registerImages } from "../server/index.mjs?v=2.26.4";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -143,6 +143,12 @@ test('multipart generation preserves reference order, and failed redraw keeps or
   assert.doesNotMatch(text,/name="(background|output_format)"/);
   assert.equal(text.match(/name="image\[\]"/g).length,2);
   assert.match(text,/参考图 1 对应「甲」.*\r?\n参考图 2 对应「乙」/);
+  assert.equal(text.match(/保持其五官、脸型和核心外貌特征一致/g).length,2);
+  assert.equal(text.match(/服装、发型、表情、姿态及场景以本次画面描述为准/g).length,1);
+  assert.match(text,/避免照搬参考图的构图和背景。多人出镜时严格区分各自的外貌特征/);
+  const [saved]=(await send('gallery')).body.items;
+  assert.ok(text.replaceAll('\r\n','\n').includes(saved.prompt));
+  assert.ok(saved.prompt.endsWith('出镜人物为甲、乙。\n日出'));
   await send('generate',{...payload,replace:ready.version,description:'限流'});
   const failed=await result();
   assert.equal(failed.version,ready.version);
@@ -281,6 +287,7 @@ test('every successful avatar preview is saved separately before adoption, even 
   assert.equal(data.background,'transparent');
   assert.equal(data.output_format,'png');
   assert.match(data.prompt,/背景完全透明/);
+  assert.doesNotMatch(data.prompt,/参考图|核心外貌特征/);
   assert.equal(first.prompt,data.prompt);
   assert.equal(data.model,prefs.model);
   assert.match(data.prompt,/短发，穿米白色夹克/);
@@ -309,7 +316,10 @@ test('every successful avatar preview is saved separately before adoption, even 
   const second=items.find(i=>i.id===nextId);
   assert.equal(second.type,'avatar');
   assert.equal(second.card,'global');
-  assert.match(second.prompt,/参考图 1 对应「林雪」/);
+  assert.match(second.prompt,/参考图 1 对应「林雪」，保持其五官、脸型和核心外貌特征一致/);
+  assert.match(second.prompt,/服装、发型、表情、姿态及场景以本次画面描述为准/);
+  assert.ok(second.prompt.endsWith(input.description));
+  assert.ok(upstream[1].data.toString().replaceAll('\r\n','\n').includes(second.prompt));
   assert.doesNotMatch(JSON.stringify(items),/private-token|iVBOR/);
   assert.deepEqual((await afterRestart('two','gallery')).body.items,[]);
   assert.equal((await afterRestart('two','file/:id',{id:nextId})).code,404);

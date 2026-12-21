@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.26.3";
-import { imageHost } from "./image-host.js?v=2.26.3";
-import { contentId } from "../src/portrait-sources.js?v=2.26.3";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.26.4";
+import { imageHost } from "./image-host.js?v=2.26.4";
+import { contentId } from "../src/portrait-sources.js?v=2.26.4";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.26.3";
-import { AvatarDB } from "../src/storage.js?v=2.26.3";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.26.3";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.26.3";
-import { parseDialogueLine } from "../src/protocol.js?v=2.26.3";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.3";
-import { createExtension } from "../src/extension.js?v=2.26.3";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.26.3";
+import { ImageService } from "../src/image-service.js?v=2.26.4";
+import { AvatarDB } from "../src/storage.js?v=2.26.4";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.26.4";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.26.4";
+import { parseDialogueLine } from "../src/protocol.js?v=2.26.4";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.4";
+import { createExtension } from "../src/extension.js?v=2.26.4";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.26.4";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.26.3";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.26.3";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.26.4";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.26.4";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -105,10 +105,13 @@ test('default injection covers every record with parseable fields and keeps disa
     assert.equal(slot('think'),'');
     assert.match(slot('say'),/@think:/);
     assert.match(slot('chat'),/原生 Emoji/);
-    assert.match(slot('image'),/主动.*关键情节配图/);
-    assert.match(slot('image'),/日常.*人物魅力.*配图.*眼神.*互动细节/);
-    assert.match(slot('image'),/简短闲聊.*可省略.*避免重复/);
-    assert.match(slot('image'),/不同场景.*分别配图/);
+    assert.match(slot('image'),/主动地配图/);
+    assert.match(slot('image'),/独特魅力.*日常.*反差感/);
+    assert.match(slot('image'),/不同场景.*分别配图.*避免重复.*不为配图刻意改变剧情/);
+    assert.match(slot('image'),/画面描述应独立、具体/);
+    assert.match(slot('image'),/景别、视角、构图、光影和色调/);
+    assert.match(slot('image'),/多人同框.*位置.*视线.*互动关系/);
+    assert.match(slot('image'),/造型.*服装.*时间.*环境连续一致/);
     assert.doesNotMatch(slot('image'),/最有画面感的一刻|[一1]\s*张|算在内/);
     const seen = new Set();
     for (const line of records()) {
@@ -680,7 +683,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.26.3");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.26.4");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
