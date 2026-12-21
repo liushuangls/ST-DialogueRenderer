@@ -1,14 +1,14 @@
-import { ImageService } from "./image-service.js?v=2.21.0";
-import { AvatarDB } from "./storage.js?v=2.21.0";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.21.0";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.21.0";
-import { buildInjectionPrompt } from "./protocol.js?v=2.21.0";
-import { RenderAssets } from "./assets.js?v=2.21.0";
-import { DialogueController } from "./controller.js?v=2.21.0";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.21.0";
+import { ImageService } from "./image-service.js?v=2.22.0";
+import { AvatarDB } from "./storage.js?v=2.22.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.22.0";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.22.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.22.0";
+import { RenderAssets } from "./assets.js?v=2.22.0";
+import { DialogueController } from "./controller.js?v=2.22.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.22.0";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.21.0";
-import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.21.0";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.22.0";
+import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.22.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -36,7 +36,7 @@ export function createExtension({ getContext, document = globalThis.document,
     if (panel?.isOpen) await panel.onGlobalStyleApplied();
   }) : null;
   const assets = new RenderAssets(db, { onError: report });
-  const imageService = new ImageService(db,assets,context.accountStorage);
+  const imageService = new ImageService(db,assets,getContext);
   const ready = db.init().then(() => Promise.all([assets.refresh(),imageService.init()]));
   const controller = new DialogueController({ getContext, assets, imageService, document, ready, onError: report, chatSurface,
     onAvatar: name => openManager({speaker:name}).catch(report),
@@ -104,14 +104,21 @@ export function createExtension({ getContext, document = globalThis.document,
     await assets.syncFonts(document);
   }
 
+  async function refreshImages() {
+    await ready;
+    if (disposed) return;
+    const changed = await imageService.refresh();
+    if (!disposed) controller.refreshImages(changed);
+  }
+
   async function openManager(options) {
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.21.0").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.22.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
-          imageService, onImagesChanged:()=>controller.refreshImages(),
+          imageService, onImagesChanged:changed=>controller.refreshImages(changed),
           getSettings: () => settings, updateSettings:setSettings, getReadingSettings: () => assets.settings,
           resolvePreviewAvatar: (name, mood) => assets.resolve(name, mood),
           onPreview: previewStyles, onClose: () => previewStyles(null), onRefresh: refresh,
@@ -121,6 +128,7 @@ export function createExtension({ getContext, document = globalThis.document,
       }).catch(error => { panelPromise = null; throw error; });
     }
     const manager = await panelPromise;
+    if (options?.tab === 'modules') await refreshImages();
     await manager.open(options);
     return manager;
   }
@@ -198,6 +206,7 @@ export function createExtension({ getContext, document = globalThis.document,
       if (disposed) return;
       try {
         mountControls();
+        refreshImages().catch(report);
         await ready;
         if (disposed) return;
         await syncPrompt();
@@ -220,7 +229,9 @@ export function createExtension({ getContext, document = globalThis.document,
     context.eventSource.on(context.eventTypes.CHAT_CHANGED, chatChanged);
     listeners.push(() => context.eventSource.removeListener(context.eventTypes.CHAT_CHANGED, chatChanged));
     const resume = () => {
-      if (document.visibilityState === 'hidden' || disposed || !syncEnabled) return;
+      if (document.visibilityState === 'hidden' || disposed) return;
+      refreshImages().catch(report);
+      if (!syncEnabled) return;
       Promise.all([avatarSync.refreshCurrentScope({ publishLocal: true }), styleSync.refresh()]).then(refresh).catch(report);
     };
     document.addEventListener('visibilitychange', resume);

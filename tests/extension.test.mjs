@@ -1,18 +1,20 @@
+import { imageHost } from "./image-host.js?v=2.22.0";
+import { contentId } from "../src/portrait-sources.js?v=2.22.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.21.0";
-import { AvatarDB } from "../src/storage.js?v=2.21.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.21.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.21.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.21.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.21.0";
-import { createExtension } from "../src/extension.js?v=2.21.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.21.0";
+import { ImageService } from "../src/image-service.js?v=2.22.0";
+import { AvatarDB } from "../src/storage.js?v=2.22.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.22.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.22.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.22.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.22.0";
+import { createExtension } from "../src/extension.js?v=2.22.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.22.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.21.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.21.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.22.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.22.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -662,7 +664,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.21.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.22.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -680,17 +682,9 @@ test('batch assignment skips manual and shared portraits, reuses uploaded source
 });
 
 const pngData = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-const pngResponse = () => Response.json({data:[{b64_json:pngData}]});
-const connection = {provider:'openai',base:'https://images.example.test',model:'gpt-image-2.6-sunburst',key:'fixture-only',references:true};
-
-test('manual images use a local connection, retry errors and restore cached pictures without sending requests',async()=>{
+test('manual images only call the authenticated host, retry errors and restore shared pictures',async()=>{
   const f=await fixture();
-  const original=globalThis.fetch;
-  const calls=[];
-  globalThis.fetch=async (url,init)=>{
-    calls.push({url,init});
-    return calls.length === 1 ? new Response('',{status:429}) : pngResponse();
-  };
+  const {requests:calls,restore}=imageHost(f.context,n=>n===1 ? Response.json({error:'额度不足（429）'},{status:429}) : null);
   try {
     const doc=f.dom.window.document;
     const body=doc.querySelector('.mes_text');
@@ -704,11 +698,9 @@ test('manual images use a local connection, retry errors and restore cached pict
     doc.querySelector('[data-module=image] .bam-module-open').click();
     const panel=doc.querySelector('.bam-image-settings');
     panel.querySelector('[value=manual]').click();
-    panel.querySelector('#bam-image-base').value=connection.base;
-    panel.querySelector('#bam-image-key').value=connection.key;
     panel.querySelector('.bam-primary').click();
     await tick();
-    assert.equal(panel.querySelector('#bam-image-key').value,'');
+    assert.equal(panel.querySelector('input[type=password], #bam-image-key, #bam-image-base'),null);
     assert.equal(calls.length,0);
     assert.doesNotMatch(JSON.stringify(f.context.extensionSettings),/fixture-only/);
     assert.doesNotMatch(JSON.stringify(await f.db.getAllConfig()),/fixture-only/);
@@ -718,9 +710,11 @@ test('manual images use a local connection, retry errors and restore cached pict
     action().click(); action().click();
     await tick();
     assert.equal(calls.length,1);
-    assert.equal(calls[0].url,connection.base+'/v1/images/generations');
-    assert.equal(calls[0].init.headers.Authorization,'Bearer fixture-only');
-    assert.deepEqual(JSON.parse(calls[0].init.body),{model:connection.model,prompt:'窗外细雨'});
+    assert.equal(calls[0].url,'/api/plugins/huijing-images/generate');
+    assert.equal(calls[0].options.headers['X-CSRF-Token'],'test-csrf');
+    assert.equal(calls[0].options.headers.Authorization,undefined);
+    assert.equal(calls[0].body.description,'窗外细雨');
+    assert.equal(calls[0].body.automatic,false);
     assert.match(body.querySelector('.bd-image-status').textContent,/429/);
     assert.equal(action().textContent,'重试');
     action().click(); await tick();
@@ -740,15 +734,13 @@ test('manual images use a local connection, retry errors and restore cached pict
     await f.app.setSettings({imagesEnabled:false});
     assert.equal(body.textContent,line);
     assert.doesNotMatch(f.prompts.get('dialogue-renderer/online-chat').text,/@image:/);
-  } finally { globalThis.fetch=original; await f.close(); }
+  } finally { restore(); await f.close(); }
 });
 
 test('auto mode only runs after a new complete reply, deduplicates requests and ignores history and previews',async()=>{
   const f=await fixture();
-  const original=globalThis.fetch;
-  const calls=[];
   let finish;
-  globalThis.fetch=(url,init)=>new Promise(resolve=>{calls.push({url,init});finish=()=>resolve(pngResponse());});
+  const {requests:calls,restore}=imageHost(f.context,()=>new Promise(resolve=>{finish=resolve;}));
   try {
     const body=f.dom.window.document.querySelector('.mes_text');
     const emit=(name,...args)=>{for (const fn of f.events.get(name)) fn(...args);};
@@ -756,7 +748,7 @@ test('auto mode only runs after a new complete reply, deduplicates requests and 
     const render=line=>{message.mes=line;body.innerHTML='<p>'+line+'</p>';};
     render('@image:-|旧照片');
     await tick();
-    await f.app.controller.imageService.save({...connection,mode:'auto'});
+    await f.app.controller.imageService.refresh({mode:'auto'});
     f.app.controller.refreshImages();
     await f.app.openManager({tab:'modules'});
     f.dom.window.document.querySelector('[data-module=image] .bam-module-open').click();
@@ -791,64 +783,56 @@ test('auto mode only runs after a new complete reply, deduplicates requests and 
     f.context.streamingProcessor.isStopped=true;
     emit('received',0,'normal'); await tick();
     assert.equal(calls.length,1);
-  } finally { globalThis.fetch=original; await f.close(); }
+  } finally { restore(); await f.close(); }
 });
 
-test('only assigned cast images go to edits, connection secrets stay with their provider and origin',async()=>{
+test('images send only assigned cast references and share an account-independent message hash across devices',async()=>{
   const f=await fixture();
-  const original=globalThis.fetch;
-  const calls=[];
-  globalThis.fetch=async (url,init)=>{
-    if (url.startsWith('blob:')) return original(url,init);
-    calls.push({url,init});
-    return pngResponse();
-  };
+  const host=imageHost(f.context);
   try {
     const service=f.app.controller.imageService;
-    await assert.rejects(service.save({...connection,provider:'other',mode:'manual'}),/不支持/);
-    await assert.rejects(service.save({...connection,mode:'auto',base:'https://images.example.test?key=secret'}),/地址/);
-    await service.save({...connection,mode:'manual'});
+    await service.refresh({mode:'manual'});
     await f.db.add(getCurrentCharId(),'林雪',new Blob(['ref1'],{type:'image/png'}));
     await f.db.add(getCurrentCharId(),'测试用户',new Blob(['ref2'],{type:'image/webp'}));
-    const picture=service.picture(['session1'],parseDialogueLine('@image:摄影社|小苏|林雪、我、路人|两人向路人问路'),'测试用户');
-    await Promise.all([picture.generate(),picture.generate()]);
-    assert.equal(calls.length,1);
-    const request=calls[0];
-    assert.equal(request.url,connection.base+'/v1/images/edits');
-    const files=request.init.body.getAll('image[]');
-    assert.deepEqual(await Promise.all(files.map(file=>file.text())),['ref1','ref2']);
-    assert.match(request.init.body.get('prompt'),/参考图 1 对应「林雪」.*\n参考图 2 对应「测试用户」/);
-    assert.doesNotMatch(request.init.body.get('prompt'),/小苏/);
-    await service.save({...connection,mode:'manual',base:'https://test.invalid/v1',key:'',references:false});
-    await picture.generate(true);
-    assert.equal(calls[1].init.headers.Authorization,undefined);
-    assert.equal(calls[1].url,'https://test.invalid/v1/images/generations');
-    await service.reset();
-    assert.equal(service.config.mode,'off');
-  } finally { globalThis.fetch=original; await f.close(); }
+    const entry=parseDialogueLine('@image:摄影社|小苏|林雪、我、路人|两人向路人问路');
+    const picture=service.picture(['session1'],entry,'测试用户');
+    const [image]=await Promise.all([picture.generate(),picture.generate()]);
+    assert.equal(host.requests.length,1);
+    const {body}=host.requests[0];
+    assert.deepEqual(body.references.map(r=>[r.name,atob(r.data)]),[['林雪','ref1'],['测试用户','ref2']]);
+    assert.doesNotMatch(JSON.stringify(body),/小苏/);
+    const second=new ImageService(f.db,f.app.assets,()=>f.context);
+    await second.init();
+    await second.refresh();
+    assert.deepEqual(await second.picture(['session1'],entry,'测试用户').load(),image);
+    assert.equal(second.config.mode,'manual');
+    assert.equal(host.requests.length,1);
+    await service.refresh({references:false});
+    await picture.generate(image.version);
+    assert.deepEqual(host.requests[1].body.references,[]);
+  } finally { host.restore(); await f.close(); }
 });
 
-test('saved image connections are browser-local and isolated across host accounts',async()=>{
+test('legacy local credential is removed without upload, pictures migrate only after server confirmation',async()=>{
   const f=await fixture();
+  const host=imageHost(f.context);
   try {
-    const account=()=>{
-      const store=new Map();
-      return {getItem:key=>store.get(key),setItem:(key,value)=>store.set(key,value),store};
-    };
-    const one=account();
-    const two=account();
-    const load=async storage=>{
-      const service=new ImageService(f.db,f.app.assets,storage);
-      await service.init();
-      return service;
-    };
-    const first=await load(one);
-    await first.save({...connection,mode:'auto'});
-    assert.equal(one.store.size,1);
-    assert.doesNotMatch([...one.store.values()].join(''),/fixture-only|images.example/);
-    assert.equal((await load(one)).config.key,connection.key);
-    assert.equal((await load(two)).config.mode,'off');
-    await first.reset();
-    assert.equal((await load(one)).config.key,'');
-  } finally { await f.close(); }
+    const settings=['settings','device'];
+    const hash=await contentId(new Blob([JSON.stringify(['device',['test'],null,null,[],'旧风景'])]));
+    const key=['result',hash];
+    const old=f.db.db.transaction('story_images','readwrite').objectStore('story_images');
+    old.put({key:'must-not-leave'},settings);
+    old.put(new Blob([Buffer.from(pngData,'base64')]),key);
+    const service=new ImageService(f.db,f.app.assets,()=>({...f.context,accountStorage:{getItem:()=>'device'}}));
+    await service.init();
+    assert.equal(await f.db.readStoryImage(settings),null);
+    assert.equal(host.requests.length,0);
+    await service.refresh({mode:'manual'});
+    const image=await service.picture(['test'],parseDialogueLine('@image:-|旧风景'),'我').load();
+    assert.match(image.url,/^\/api\/plugins\/huijing-images\/file\//);
+    assert.equal(host.requests[0].url,'/api/plugins/huijing-images/import');
+    assert.equal(host.requests[0].body.data,pngData);
+    assert.doesNotMatch(JSON.stringify(host.requests),/must-not-leave/);
+    assert.equal(await f.db.readStoryImage(key),null);
+  } finally { host.restore(); await f.close(); }
 });

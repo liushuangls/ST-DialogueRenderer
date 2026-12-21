@@ -30,9 +30,11 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 `@image` 的短格式用于独立插图或附在相邻的 moment、post 和 news 卡片中，长格式还包含会话和发送者。附图不消耗互动行的归属。聊天发图同时受图片和在线聊天开关控制。旧 photo 行只在解析时映射为无指定出镜人的聊天图片。只有已挂载的正常消息有生图入口，预览、流式片段不绑定请求。
 
-`controller.js` 依据 MESSAGE_RECEIVED 标记新回复，在流式结束且当前消息和 swipe 仍匹配时触发一次。历史重挂载只读缓存。图片的状态、生成按钮和大图由 `story-image.js` 管理，视图销毁时撤销 Blob URL。`image-service.js` 按账号、聊天、回复、swipe 和图片内容计算缓存键，合并进行中的相同请求；切换服务、关闭生图或卸载时中止请求。IndexedDB v3 增加独立的 story_images 存储，存放本机连接和结果，不进入头像导出及同步。支持 accountStorage 的宿主仅在账号设置中保存分区标识。
+`controller.js` 依据 MESSAGE_RECEIVED 标记新回复，流式结束且消息和 swipe 仍匹配时触发一次。历史重挂载只读结果。视图在 `story-image.js` 中根据服务器版本更新图片。前台恢复时同步模式和成图，版本没变时不重建图片节点。`image-service.js` 只访问同源的 `/api/plugins/huijing-images`，按卡片或群组、会话、消息时间、swipe、出镜人和图片描述计算稳定标识。IndexedDB v3 的 story_images 只用于读取和移除旧记录。
 
-服务接收描述、出镜姓名和带姓名的参考图 Blob，返回单张图片 Blob。`openai-images.js` 负责 OpenAI 的地址、鉴权、请求格式、错误和返回值解析。增加服务时在 `imageProviders` 注册其标识、显示名、默认模型、地址提示、地址校验和 generate 实现。设置页从同一列表读取可用服务。切换地址或服务不会沿用旧密钥。
+`server/index.mjs` 在 Luker 登录与 CSRF 中间件后挂载路由，按 req.user.directories.root 隔离配置与文件。可信连接来自每个账号的 connection.json，密钥按绑定 ID 从宿主 readSecret 读取。客户端只读服务名、可用模型和偏好。服务端只允许更改生图模式、列出的模型和参考图开关。收到任务后返回 pending，浏览器轮询状态。任务在同一进程内按账号和图片编号去重，原子替换成图，重新生成需匹配上次读取的版本。浏览器断开后服务端继续工作，宿主本身重启会中断未完成的任务。
+
+`server/openai-images.mjs` 封装请求和返回值解析。提供方接收服务端连接、描述、出镜名单、参考图字节和 AbortSignal，返回图片字节。新增实现时在服务端 providers 注册，浏览器无需处理厂商凭证或请求格式。`server/webp.mjs` 用独立线程串行转码 PNG 和 JPEG，限制解码像素及内存，并直接保留已有 WebP。每张图片只保留一份成图，不把上游返回正文透传给浏览器。
 
 ## 模块
 

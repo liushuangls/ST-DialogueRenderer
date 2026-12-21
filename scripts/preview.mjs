@@ -8,6 +8,7 @@ const types = { '.png': 'image/png', '.webp': 'image/webp', '.html': 'text/html;
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
+    if (/^\/api\/plugins\/huijing-images\/file\/[a-f0-9]{64}$/.test(url.pathname)) url.pathname = '/assets/portraits/s04.png';
     const name = decodeURIComponent(url.pathname === '/' ? '/tests/browser.html' : url.pathname);
     if (name.split('/').some(part => part.startsWith('.'))) throw new Error('Invalid path');
     const file = path.join(root, name);

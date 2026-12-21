@@ -1,4 +1,4 @@
-import { button, icon, node } from "./story-cards.js?v=2.21.0";
+import { button, icon, node } from "./story-cards.js?v=2.22.0";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');
@@ -15,10 +15,10 @@ export function storyImage(doc,entry,content,options,isAlive) {
   const footer = node(doc,'div','bd-image-footer',status);
   footer.append(action);
   card.append(footer);
-  let url;
+  let version;
   let dialog;
   let busy = false;
-  let requested = false;
+  let reading;
   const close = () => {
     dialog?.close?.();
     dialog?.remove();
@@ -26,19 +26,18 @@ export function storyImage(doc,entry,content,options,isAlive) {
   };
   options.imageCleanups.push(()=>{
     close();
-    if (url) URL.revokeObjectURL(url);
+    reading?.abort();
   });
-  function show(blob) {
-    if (!blob) return;
+  function show(result) {
+    if (!result || version === result.version) return;
     close();
-    if (url) URL.revokeObjectURL(url);
-    url = URL.createObjectURL(blob);
+    version = result.version;
     const img = node(doc,'img','bd-image-result');
     img.alt = entry.text;
     img.addEventListener('error',()=>{
       if (isAlive() && img.isConnected) status.textContent = '图片无法显示，请重新生成';
     });
-    img.src = url;
+    img.src = result.url;
     const preview = button(doc,'bd-image-preview','查看大图',img);
     preview.addEventListener('click',e=>{
       e.stopPropagation();
@@ -56,22 +55,22 @@ export function storyImage(doc,entry,content,options,isAlive) {
   }
   function fail(error) {
     status.textContent = error.name === 'AbortError' ? '请求已取消或超时' :
-      error instanceof TypeError ? '连接失败，请检查接口地址及跨域设置' : error.message;
-    if (!url) {
+      error instanceof TypeError ? '无法连接酒馆服务端' : error.message;
+    if (!version) {
       action.textContent = '重试';
       action.setAttribute('aria-label','重试');
     }
   }
   async function generate(automatic) {
-    if (!isAlive() || busy || (automatic && url)) return;
-    requested = true;
+    if (!isAlive() || busy || (automatic && version)) return;
+    reading?.abort();
     action.disabled = busy = true;
     status.textContent = '生成中…';
     card.setAttribute('aria-busy','true');
     try {
-      const blob = await picture.generate(!!url);
+      const result = await picture.generate(version,automatic);
       if (!isAlive()) return;
-      show(blob);
+      show(result);
       status.textContent = '';
     } catch (error) {
       if (isAlive()) fail(error);
@@ -85,8 +84,17 @@ export function storyImage(doc,entry,content,options,isAlive) {
   }
   action.addEventListener('click',event=>{ event.stopPropagation(); void generate(false); });
   options.autoImages.push(()=>generate(true));
-  picture.load().then(blob=>{
-    if (isAlive() && !requested) show(blob);
-  }).catch(error=>{ if (isAlive() && !requested) fail(error); });
+  function refresh() {
+    if (!isAlive() || busy || reading) return;
+    reading = new AbortController();
+    const {signal} = reading;
+    picture.load(signal).then(result=>{
+      if (isAlive() && !signal.aborted && result) { show(result); status.textContent = ''; }
+    }).catch(error=>{
+      if (isAlive() && !signal.aborted) fail(error);
+    }).finally(()=>{reading = null;});
+  }
+  options.refreshImages.push(refresh);
+  refresh();
   return card;
 }

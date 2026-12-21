@@ -1,66 +1,76 @@
-import { contentId } from "./portrait-sources.js?v=2.21.0";
-import { speakerName } from "./role-rules.js?v=2.21.0";
-import { openaiImages } from "./openai-images.js?v=2.21.0";
+import { contentId } from "./portrait-sources.js?v=2.22.0";
+import { speakerName } from "./role-rules.js?v=2.22.0";
 
-export const imageProviders = [openaiImages];
-function providerFor(id) {
-  const provider = imageProviders.find(item=>item.id === id);
-  if (!provider) throw new Error('不支持的生图服务，请重新配置');
-  return provider;
+const prefix = '/api/plugins/huijing-images';
+const off = {mode:'off',references:true,model:'',models:[],provider:''};
+const offline = '未连接绘境服务端，当前仅显示图片描述';
+
+async function encode(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const parts = [];
+  for (let i=0;i<bytes.length;i+=32768) parts.push(String.fromCharCode(...bytes.subarray(i,i+32768)));
+  return btoa(parts.join(''));
 }
-const scopeKey = 'dialogue_renderer_image_scope';
-const defaults = { provider:openaiImages.id, mode:'off', base:'', model:openaiImages.defaultModel, key:'', references:true };
 
-async function reference(assets, name, signal) {
+async function reference(assets,name,signal) {
   const {avatar,poolId} = await assets.resolve(name,'');
-  // A randomly assigned icon is not evidence of the character's appearance.
   if (!avatar || poolId || /\/portraits\/s\d\d\.png(?:\?|$)/.test(avatar)) return null;
   const response = await fetch(avatar,{signal});
   if (!response.ok) throw new Error('读取「'+name+'」的参考图失败');
-  const blob = await response.blob();
-  return {name,blob};
+  return {name,data:await encode(await response.blob())};
 }
 
 export class ImageService {
-  constructor(db,assets,accountStorage) {
+  constructor(db,assets,getContext) {
     this.db = db;
     this.assets = assets;
-    this.accountStorage = accountStorage;
-    this.account = '';
-    this.config = {...defaults};
+    this.getContext = getContext;
+    this.config = off;
+    this.error = offline;
     this.pending = new Map();
+    this.revision = 0;
   }
 
   async init() {
-    // Only a namespace is kept in the host account. Secrets and preferences stay on this device.
-    if (this.accountStorage) {
-      this.account = this.accountStorage.getItem(scopeKey);
-      if (!this.account) return;
-    }
-    const saved = await this.db.readStoryImage(['settings',this.account]);
-    if (saved) this.config = saved;
+    // v2.21 stored a connection on the device. Remove its secret without transmitting it.
+    const storage = this.getContext().accountStorage;
+    this.legacyAccount = storage ? storage.getItem('dialogue_renderer_image_scope') : '';
+    if (this.legacyAccount != null) await this.db.deleteLegacyImage(['settings',this.legacyAccount]);
   }
 
-  async save({provider,mode,base,model,key,references}) {
-    const service = providerFor(provider);
-    if (!['off','manual','auto'].includes(mode)) throw new Error('未知生图模式');
-    const next = {provider,mode,model:model.trim(),references,key:key.trim(),
-      base:(base.trim() || mode !== 'off') ? service.normalizeBase(base) : ''};
-    if (mode !== 'off' && !next.model) throw new Error('请填写生图模型');
-    if (!next.key && provider === this.config.provider && next.base === this.config.base) next.key = this.config.key;
-    if (this.accountStorage && !this.account) {
-      this.account = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-      this.accountStorage.setItem(scopeKey,this.account);
+  async post(route,body,signal) {
+    const context = this.getContext();
+    if (!context.getRequestHeaders) throw new Error(offline);
+    const response = await fetch(prefix+'/'+route,{
+      method:'POST',headers:context.getRequestHeaders(),body:JSON.stringify(body),
+      credentials:'same-origin',redirect:'error',cache:'no-store',signal,
+    });
+    if (response.status === 404) throw new Error(offline);
+    const data = await response.json().catch(()=>null);
+    if (!response.ok || !data) throw new Error(data?.error || '绘境服务端请求失败（'+response.status+'）');
+    return data;
+  }
+
+  async refresh(save) {
+    const revision = ++this.revision;
+    let next;
+    try {
+      next = await this.post('settings',save ? {save} : {},AbortSignal.timeout(10000));
+      if (!['off','manual','auto'].includes(next.mode) || !Array.isArray(next.models)
+          || !next.models.includes(next.model)) throw new Error('绘境服务端配置无效');
+    } catch (error) {
+      if (save) throw error;
+      if (revision !== this.revision) return false;
+      this.error = error instanceof TypeError ? offline : error.message;
+      // Do not clear already displayed images when a device loses its connection.
+      return false;
     }
-    await this.db.writeStoryImage(['settings',this.account],next);
-    this.cancel();
+    if (revision !== this.revision) return false;
+    this.error = '';
+    const changed = this.config.mode !== next.mode;
     this.config = next;
-  }
-
-  async reset() {
-    await this.db.writeStoryImage(['settings',this.account],defaults);
-    this.cancel();
-    this.config = {...defaults};
+    if (next.mode === 'off') this.cancel();
+    return changed;
   }
 
   cancel() {
@@ -68,41 +78,53 @@ export class ImageService {
     this.pending.clear();
   }
 
-  // Include the source message and swipe, but not the transient DOM or display settings.
   picture(scope,entry,userName,isCurrent = ()=>true) {
     const participants = [...new Set(entry.participants.map(n=>speakerName(n,userName)))];
-    const key = JSON.stringify([this.account,scope,entry.room,entry.name,participants,entry.text]);
-    const cacheKey = contentId(new Blob([key])).then(hash=>['result',hash]);
-    const read = async () => this.db.readStoryImage(await cacheKey);
+    // All devices hash the same message identity. The server selects the authenticated account.
+    const identity = [scope,entry.room,entry.name,participants,entry.text];
+    const key = JSON.stringify(identity);
+    const hash = contentId(new Blob([key]));
+    const read = async (id,signal) => {
+      let state = await this.post('status',{id},signal);
+      if (state.state === 'empty' && this.legacyAccount != null && !state.error) {
+        const oldId = await contentId(new Blob([JSON.stringify([this.legacyAccount,...identity])]));
+        const old = await this.db.readStoryImage(['result',oldId]);
+        if (old) {
+          state = await this.post('import',{id,data:await encode(old)},signal);
+          if (state.imported) await this.db.deleteLegacyImage(['result',oldId]);
+        }
+      }
+      return state;
+    };
+    const run = async (generate,replace,automatic,signal)=>{
+      const id = await hash;
+      let state = await read(id,signal);
+      if (generate && state.state !== 'pending' && (state.state === 'empty' || state.version === replace)) {
+        if (!isCurrent()) throw new Error('已切换会话，请重试');
+        const references = this.config.references
+          ? (await Promise.all(participants.map(name=>reference(this.assets,name,signal)))).filter(Boolean) : [];
+        if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
+        state = await this.post('generate',{id,replace,automatic,description:entry.text,participants,references},signal);
+      }
+      while (state.state === 'pending') {
+        await new Promise(resolve=>setTimeout(resolve,1500));
+        signal.throwIfAborted();
+        state = await this.post('status',{id},signal);
+      }
+      if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);
+      if (state.state === 'empty' && !generate) return null;
+      if (state.state !== 'ready' || !/^\d+$/.test(state.version)) throw new Error('未能读取服务器上的图片，请重试');
+      return {url:prefix+'/file/'+id+'?v='+state.version,version:state.version};
+    };
     return {
-      load: () => this.pending.get(key)?.promise ?? read(),
-      generate: (replace=false) => {
+      load: signal => this.pending.get(key)?.promise ?? run(false,null,false,signal),
+      generate: (replace,automatic) => {
         if (this.pending.has(key)) return this.pending.get(key).promise;
-        const config = this.config;
-        if (config.mode === 'off') throw new Error('生图已关闭');
+        if (this.config.mode === 'off') throw new Error('生图已关闭');
         const controller = new AbortController();
-        const signal = controller.signal;
-        const run = async () => {
-          if (!replace) {
-            const saved = await read();
-            if (saved) return saved;
-          }
-          signal.throwIfAborted();
-          // A chat may have changed during the cache lookup. Never resolve another card's portraits.
-          if (!isCurrent()) throw new Error('已切换会话，请重试');
-          const timer = setTimeout(()=>controller.abort(),240000);
-          try {
-            const references = config.references
-              ? (await Promise.all(participants.map(name=>reference(this.assets,name,signal)))).filter(Boolean) : [];
-            signal.throwIfAborted();
-            const input = {participants,references,description:entry.text};
-            const blob = await providerFor(config.provider).generate(config,input,signal);
-            signal.throwIfAborted();
-            await this.db.writeStoryImage(await cacheKey,blob);
-            return blob;
-          } finally { clearTimeout(timer); }
-        };
-        const promise = run().finally(()=>{
+        const timer = setTimeout(()=>controller.abort(),270000);
+        const promise = run(true,replace,automatic,controller.signal).finally(()=>{
+          clearTimeout(timer);
           if (this.pending.get(key)?.controller === controller) this.pending.delete(key);
         });
         this.pending.set(key,{controller,promise});

@@ -1,7 +1,8 @@
-import { createExtension } from "../src/extension.js?v=2.21.0";
-import { MODULES } from "../src/modules.js?v=2.21.0";
-import { AvatarDB } from "../src/storage.js?v=2.21.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.21.0";
+import { imageHost } from "./image-host.js?v=2.22.0";
+import { createExtension } from "../src/extension.js?v=2.22.0";
+import { MODULES } from "../src/modules.js?v=2.22.0";
+import { AvatarDB } from "../src/storage.js?v=2.22.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.22.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -19,6 +20,7 @@ const context = {
 };
 window.SillyTavern = { getContext: () => context };
 const db = new AvatarDB({ dbName: 'DialogueRenderer-browser-' + crypto.randomUUID() });
+const images=imageHost(context);
 const app = createExtension({ getContext: () => context, document, db, syncEnabled: false });
 const converter = new window.showdown.Converter({ tables: true, simpleLineBreaks: true });
 const raw = '# 第一章\n\n普通正文\n@say:测试用户|平静|**这里显示的是替换前内容**\n@think:测试用户|欲言又止|我还没想好[怎么说](#thought)\n\n> 场景引用\n\n@say:测试用户|强作镇定|_我没事。_ 请选择 [Enter] 或 A | B。';
@@ -503,7 +505,7 @@ try {
   example('image','插图');
   const imageSettings = modules.querySelector('.bam-image-settings');
   imageSettings.querySelector('[value=manual]').click();
-  check(fits(imageSettings) && imageSettings.querySelector('#bam-image-base').offsetWidth > 100,'image settings overflow');
+  check(fits(imageSettings) && imageSettings.querySelector('#bam-image-model').offsetWidth > 100,'image settings overflow');
   imageSettings.querySelector('[value=off]').click();
   passes.push('PASS 剧情图片、聊天发图与本机生图设置');
   check(chatCards.querySelector('.bd-map').offsetHeight>50 && chatCards.querySelector('.bd-typing-dots'),'map and typing');
@@ -617,23 +619,14 @@ try {
   check(getComputedStyle(participant.querySelector('.dc-msg-avatar')).visibility==='visible','failed to restore video avatar');
   passes.push('PASS 联系人记录与头像入口、通话图片按人复用、恢复头像和异常回退');
   // Stand in for the paid service with a packaged PNG. No API key or network endpoint needed.
-  const realFetch = window.fetch;
-  const imageFile = await (await realFetch('/assets/portraits/s04.png')).blob();
-  const encoded = btoa(String.fromCharCode(...new Uint8Array(await imageFile.arrayBuffer())));
-  const requests = [];
+  const {requests} = images;
   try {
-    window.fetch = async (url,options)=>{
-      if (!String(url).startsWith('https://mock.invalid/')) return realFetch(url,options);
-      requests.push({url,options});
-      return Response.json({data:[{b64_json:encoded}]});
-    };
     const story = addMessage('@moment:小雪|今天|一起出发！\n@image:-|海边的日出\n@like:小陈');
     await until(()=>story.querySelector('.bd-photo-text'));
     check(!story.querySelector('.bd-image-action'),'generation unexpectedly enabled');
     await app.openManager({tab:'modules'});
     const box = document.querySelector('.bam-image-settings');
     box.querySelector('[value=auto]').click();
-    box.querySelector('#bam-image-base').value='https://mock.invalid/v1';
     box.querySelector('.bam-primary').click();
     await until(()=>story.querySelector('.bd-image-action'));
     manager.close();
@@ -656,7 +649,7 @@ try {
     await until(()=>photo.querySelector('.bd-image-result')?.naturalWidth);
     check(requests.length===3 && !document.querySelector('.bd-image-zoom'),'cached image restore');
     passes.push('PASS 模拟生图、查看大图、重新生成、新消息自动生图和缓存恢复');
-  } finally { window.fetch = realFetch; }
+  } finally { images.restore(); }
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
   output.textContent = passes.join('\n') + '\nFAIL ' + (error.stack || error.message);
