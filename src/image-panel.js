@@ -25,7 +25,7 @@ export function bindImagePanel(root,panel,onDirty) {
     </details>
     <div class="bam-image-connection">
       <label>模型<select id="bam-image-model"></select></label>
-      <label class="bam-toggle"><span class="bam-grow">用指定头像作参考<small>只发送出镜角色已指定的头像。没有参考图时按描述绘制。</small></span>
+      <label class="bam-toggle"><span class="bam-grow">使用人物参考图<small>优先用角色的生图参考图，其次用指定头像。都没有时按描述绘制。</small></span>
         <input id="bam-image-references" type="checkbox" role="switch" aria-label="用指定头像作参考"></label>
       <small>由酒馆服务器转发，可能消耗额度。图片以原尺寸高清 WebP 保存。</small>
     </div>

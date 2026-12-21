@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.23.0";
-import { createExtension } from "../src/extension.js?v=2.23.0";
-import { MODULES } from "../src/modules.js?v=2.23.0";
-import { AvatarDB } from "../src/storage.js?v=2.23.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.23.0";
+import { imageHost } from "./image-host.js?v=2.24.0";
+import { createExtension } from "../src/extension.js?v=2.24.0";
+import { MODULES } from "../src/modules.js?v=2.24.0";
+import { AvatarDB } from "../src/storage.js?v=2.24.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.24.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -655,6 +655,41 @@ try {
     await until(()=>photo.querySelector('.bd-image-result')?.naturalWidth);
     check(requests.length===3 && !document.querySelector('.bd-image-zoom'),'cached image restore');
     passes.push('PASS 模拟生图、查看大图、重新生成、新消息自动生图和缓存恢复');
+    await app.openManager({tab:'avatar'});
+    const editor=()=>document.querySelector('#bam-portrait-tool');
+    const newAvatar=document.getElementById('bam-new-avatar');
+    check(!newAvatar.hidden && fits(newAvatar),'generate new avatar missing');
+    newAvatar.click(); await tick();
+    editor().querySelector('input[type=text]').value='测试画师';
+    const avatarPrompt=editor().querySelector('textarea');
+    avatarPrompt.value='穿着棕色针织开衫，明亮的自然光。';
+    avatarPrompt.dispatchEvent(new Event('input'));
+    editor().querySelector('.bam-tool-start').click();
+    await until(()=>editor().querySelector('.bam-tool-preview img')?.naturalWidth);
+    check(requests.at(-1).url.endsWith('/avatar') && fits(editor()) && fits(editor().querySelector('.bam-tool-footer')),'avatar preview');
+    const actorRow=()=>document.querySelector('.bam-avatar-item[data-name="测试画师"]');
+    check(!actorRow(),'draft must not save');
+    editor().querySelector('.bam-tool-save').click();
+    await until(()=>actorRow() && !editor());
+    check(actorRow().querySelector('small').textContent.includes('WEBP'),'avatar is not WebP');
+    check(fits(actorRow().querySelector('.bam-row-images')),'avatar actions overflow');
+    actorRow().querySelector('.bam-btn-reference').click();
+    await until(()=>editor()?.querySelector('.bam-current-image img').naturalWidth);
+    check(editor().querySelector('.bam-current-image strong').textContent==='当前头像','avatar fallback');
+    const referenceInput=editor().querySelector('input[type=file]');
+    const refUpload=new DataTransfer();
+    refUpload.items.add(new File([originalPortrait],'参考.webp',{type:'image/webp'}));
+    referenceInput.files=refUpload.files;
+    referenceInput.dispatchEvent(new Event('change'));
+    await until(()=>!editor().querySelector('.bam-tool-save').hidden);
+    editor().querySelector('.bam-tool-save').click();
+    await until(()=>!editor() && !actorRow().querySelector('.bam-row-edit').hidden);
+    actorRow().querySelector('.bam-btn-generate').click();
+    await until(()=>editor()?.querySelector('.bam-current-image strong').textContent==='专属参考图');
+    check(editor().querySelector('[role=switch]').checked && fits(editor().querySelector('.bam-portrait-form')),'assigned reference');
+    editor().querySelector('.bam-back').click();
+    manager.close();
+    passes.push('PASS 头像提示词、WebP 预览保存、头像回退和独立生图参考图');
   } finally { images.restore(); }
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {

@@ -1,14 +1,14 @@
-import { ImageService } from "./image-service.js?v=2.23.0";
-import { AvatarDB } from "./storage.js?v=2.23.0";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.23.0";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.23.0";
-import { buildInjectionPrompt } from "./protocol.js?v=2.23.0";
-import { RenderAssets } from "./assets.js?v=2.23.0";
-import { DialogueController } from "./controller.js?v=2.23.0";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.23.0";
+import { ImageService } from "./image-service.js?v=2.24.0";
+import { AvatarDB } from "./storage.js?v=2.24.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.24.0";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.24.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.24.0";
+import { RenderAssets } from "./assets.js?v=2.24.0";
+import { DialogueController } from "./controller.js?v=2.24.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.24.0";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.23.0";
-import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.23.0";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.24.0";
+import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.24.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -108,14 +108,17 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) return;
     const changed = await imageService.refresh();
-    if (!disposed) controller.refreshImages(changed);
+    if (!disposed) {
+      controller.refreshImages(changed);
+      if (panel?.isOpen) panel.updateGenerationButtons();
+    }
   }
 
   async function openManager(options) {
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.23.0").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.24.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:changed=>controller.refreshImages(changed),
@@ -143,6 +146,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) return;
     controller.setSettings(settings);
+    if (panel?.isOpen) panel.updateGenerationButtons();
     if ('portraitRules' in next) { assets.cache.clear(); controller.refresh(); }
     if (!renderingEnabled(settings)) { assets.cache.clear(); db.revokeAllUrls(); }
     await syncPrompt();

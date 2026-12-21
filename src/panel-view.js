@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.23.0";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.23.0";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.24.0";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.24.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -7,6 +7,7 @@ export function escapeText(value) {
 }
 
 const paths = {
+  sparkle:'M10 3l2.1 6.9L19 12l-6.9 2.1L10 21l-2.1-6.9L1 12l6.9-2.1L10 3zM19 2v6m-3-3h6m-2 11v5m-2.5-2.5h5',
   video:'M3 5h12v14H3zM15 10l6-4v12l-6-4z',
   inbox:'M3 13l3-9h12l3 9v7H3zM3 13h5l2 3h4l2-3h5',
   news:'M5 20h14q2 0 2-2V7h-4M5 20q-2 0-2-2V4h14v14q0 2 2 2M6.5 8h7m-7 4h7m-7 4h4',
@@ -72,6 +73,7 @@ function avatarView() {
         ${search('搜索头像、作品或分组')}${gallery()}
       </details>
       <button id="bam-upload-area" type="button" title="点击或拖入图片，最大 2 MB">${icon('upload')}上传头像</button>
+      <button class="bam-btn-generate" id="bam-new-avatar" type="button" hidden>${icon('sparkle')}生成头像</button>
       <input id="bam-file-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
     </div>
     <div id="bam-alias-input-area" hidden>
@@ -214,6 +216,10 @@ export function avatarItemHTML(avatar, blobUrl, color, source) {
     <div class="bam-row-edit" hidden>
       <div class="bam-row-actions">${[['replace','上传替换'],['aliases','别名'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除']].map(([key,title]) =>
         `<button class="bam-action-btn bam-btn-${key}" data-name="${name}">${title}</button>`).join('')}</div>
+      <div class="bam-row-images">
+        <button type="button" class="bam-action-btn bam-btn-reference" data-name="${name}">${icon('image')}生图参考图</button>
+        <button type="button" class="bam-action-btn bam-btn-generate" data-name="${name}" hidden>${icon('sparkle')}生成头像</button>
+      </div>
       <form class="bam-rename" hidden><input type="text" aria-label="新角色名" required><button type="submit" class="bam-primary">保存</button><button type="button">取消</button></form>
       <div class="bam-mood-panel" data-name="${name}" hidden></div>
     </div>

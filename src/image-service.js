@@ -1,5 +1,5 @@
-import { contentId } from "./portrait-sources.js?v=2.23.0";
-import { speakerName } from "./role-rules.js?v=2.23.0";
+import { contentId } from "./portrait-sources.js?v=2.24.0";
+import { speakerName } from "./role-rules.js?v=2.24.0";
 
 const prefix = '/api/plugins/huijing-images';
 const off = {mode:'off',references:true,model:'',models:[],provider:''};
@@ -12,10 +12,9 @@ async function encode(blob) {
   return btoa(parts.join(''));
 }
 
-async function reference(assets,name,signal) {
-  const {avatar,poolId} = await assets.resolve(name,'');
-  if (!avatar || poolId || /\/portraits\/s\d\d\.png(?:\?|$)/.test(avatar)) return null;
-  const response = await fetch(avatar,{signal});
+async function reference(url,name,signal) {
+  if (!url) return null;
+  const response = await fetch(url,{signal});
   if (!response.ok) throw new Error('读取「'+name+'」的参考图失败');
   return {name,data:await encode(await response.blob())};
 }
@@ -46,6 +45,11 @@ export class ImageService {
       credentials:'same-origin',redirect:'error',cache:'no-store',signal,
     });
     if (response.status === 404) throw new Error(offline);
+    if (route === 'avatar' && response.ok) {
+      const blob = await response.blob();
+      if (blob.type !== 'image/webp' || !blob.size) throw new Error('未收到 WebP 头像，请更新绘境服务端');
+      return blob;
+    }
     const data = await response.json().catch(()=>null);
     if (!response.ok || !data) throw new Error(data?.error || '绘境服务端请求失败（'+response.status+'）');
     return data;
@@ -71,6 +75,17 @@ export class ImageService {
     this.config = next;
     if (next.mode === 'off') this.cancel();
     return changed;
+  }
+
+  get avatarEnabled() {
+    return !this.error && this.config.mode !== 'off' && this.config.api?.hasKey !== false;
+  }
+
+  async generateAvatar(name,prompt,url,signal) {
+    if (!this.avatarEnabled) throw new Error('请先在「剧情图片」开启 AI 生图');
+    if (!prompt.trim()) throw new Error('请输入头像提示词');
+    const ref = this.config.references && url ? await reference(url,name,signal) : null;
+    return this.post('avatar',{description:prompt.trim(),participants:[name],references:ref?[ref]:[]},signal);
   }
 
   cancel() {
@@ -102,7 +117,10 @@ export class ImageService {
       if (generate && state.state !== 'pending' && (state.state === 'empty' || state.version === replace)) {
         if (!isCurrent()) throw new Error('已切换会话，请重试');
         const references = this.config.references
-          ? (await Promise.all(participants.map(name=>reference(this.assets,name,signal)))).filter(Boolean) : [];
+          ? (await Promise.all(participants.map(async name=>{
+              const source = await this.assets.resolveReference(name);
+              return reference(source?.url,name,signal);
+            }))).filter(Boolean) : [];
         if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
         state = await this.post('generate',{id,replace,automatic,description:entry.text,participants,references},signal);
       }

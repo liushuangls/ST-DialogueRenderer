@@ -36,7 +36,7 @@ async function device(writer, files = new Map(), options = {}) {
     return modules.get(id);
   };
   const api = {};
-  for (const name of ['config', 'context', 'protocol', 'storage', 'sync', 'pool-groups', 'avatar-pool', 'manager-panel', 'zip']) {
+  for (const name of ['config', 'context', 'protocol', 'storage', 'sync', 'pool-groups', 'avatar-pool', 'portrait-reference', 'manager-panel', 'zip']) {
     const module = moduleFor(new URL(`../src/${name}.js?v=${version}`, import.meta.url));
     if (module.status === 'unlinked') await module.link((specifier, ref) => moduleFor(new URL(specifier, ref.identifier)));
     if (module.status === 'linked') await module.evaluate();
@@ -827,4 +827,28 @@ test('uploaded stickers synchronize in their own scope and leave portraits untou
     await a.db.delete(scope,'鼓掌');await a.transport.flushNow();await b.transport.refreshCurrentScope();
     assert.equal(await b.db.get(scope,'鼓掌'),null);
   } finally { a.stop(); b.stop(); }
+});
+
+test('a dedicated generation reference syncs and renames with its role, then falls back to the same avatar',async()=>{
+  const a=await device('reference-A');
+  const b=await device('reference-B',a.files);
+  try {
+    const scope=a.api.GLOBAL_CHAR_ID;
+    const reference=a.api.IMAGE_REFERENCE;
+    await a.db.add(scope,'林雪',new Blob(['avatar'],{type:'image/webp'}));
+    await a.db.addMoodAvatar(scope,'林雪',reference,new Blob(['ref'],{type:'image/png'}));
+    await a.transport.flushNow(); await b.transport.refreshCurrentScope();
+    const saved=await b.api.assignedReference(b.db,scope,'林雪');
+    assert.ok(saved.custom);
+    assert.match(saved.url,/\.png$/);
+    await a.db.rename(scope,'林雪','小雪');
+    await a.transport.flushNow(); await b.transport.refreshCurrentScope();
+    assert.equal(await b.db.getMoodAvatar(scope,'林雪',reference),null);
+    assert.equal((await b.api.assignedReference(b.db,scope,'小雪')).url,saved.url);
+    await a.db.deleteMoodAvatar(scope,'小雪',reference);
+    await a.transport.flushNow(); await b.transport.refreshCurrentScope();
+    const restored=await b.api.assignedReference(b.db,scope,'小雪');
+    assert.equal(restored.custom,false);
+    assert.match(restored.url,/\.webp$/);
+  } finally {a.stop();b.stop();}
 });

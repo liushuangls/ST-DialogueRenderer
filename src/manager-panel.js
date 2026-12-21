@@ -1,16 +1,18 @@
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.23.0";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.23.0";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.23.0";
-import { STORE_AVATARS } from "./storage.js?v=2.23.0";
-import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.23.0";
-import { buildDefaultPrompt, loadPromptSettings } from "./protocol.js?v=2.23.0";
-import { bindPoolPicker, bindPoolManager } from "./pool-picker.js?v=2.23.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.23.0";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText, saveBar } from "./panel-view.js?v=2.23.0";
+import { openPortraitTool } from "./portrait-tool.js?v=2.24.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.24.0";
+import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.24.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.24.0";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.24.0";
+import { STORE_AVATARS } from "./storage.js?v=2.24.0";
+import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.24.0";
+import { buildDefaultPrompt, loadPromptSettings } from "./protocol.js?v=2.24.0";
+import { bindPoolPicker, bindPoolManager } from "./pool-picker.js?v=2.24.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.24.0";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText, saveBar } from "./panel-view.js?v=2.24.0";
 
-import { bindModules } from "./module-panel.js?v=2.23.0";
-import { bindRoles } from "./role-panel.js?v=2.23.0";
-import { combinedPrompt } from "./modules.js?v=2.23.0";
+import { bindModules } from "./module-panel.js?v=2.24.0";
+import { bindRoles } from "./role-panel.js?v=2.24.0";
+import { combinedPrompt } from "./modules.js?v=2.24.0";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 
@@ -431,6 +433,7 @@ class AvatarManagerPanel {
       clearTimeout(this._livePreviewTimer);
       this._livePreviewTimer = null;
     }
+    this.portraitTool?.dispose();
     this.modules?.dispose();
     this.modules = null;
     this.roles = null;
@@ -472,6 +475,7 @@ class AvatarManagerPanel {
     const doc = this.document;
     const preview = doc.getElementById('bam-image-preview');
     if (preview) { preview.click(); return; }
+    if (this.portraitTool) { this.portraitTool.close(); return; }
     const backup = doc.getElementById('bam-backup');
     if (backup.open) { backup.open = false; backup.querySelector('summary').focus(); return; }
     const picker = doc.getElementById('bam-pool');
@@ -596,6 +600,7 @@ class AvatarManagerPanel {
       e.target.value = '';
     });
 
+    $('#bam-new-avatar').addEventListener('click',event=>openPortraitTool(this,event.currentTarget,'generate'));
     $('#bam-btn-cancel-upload').addEventListener('click', () => this._hideAliasInput());
     $('#bam-btn-confirm-upload').addEventListener('click', () => this._confirmUpload());
     $('#bam-alias-input').addEventListener('keydown', (e) => {
@@ -659,6 +664,8 @@ class AvatarManagerPanel {
       else if (btn.classList.contains('bam-btn-aliases')) this.roles.open(name);
       else if (btn.classList.contains('bam-btn-rename')) this._showRename(btn, name);
       else if (btn.classList.contains('bam-btn-pool')) picker.open(name);
+      else if (btn.classList.contains('bam-btn-reference')) openPortraitTool(this,btn,'reference',name);
+      else if (btn.classList.contains('bam-btn-generate')) openPortraitTool(this,btn,'generate',name);
       else if (btn.classList.contains('bam-btn-replace')) this._handleReplace(name);
       else if (btn.classList.contains('bam-btn-mood-toggle')) this._handleMoodToggle(name);
     });
@@ -792,7 +799,7 @@ class AvatarManagerPanel {
   // -- 列表操作 --
 
   async _handleDelete(name) {
-    if (!confirm(`确定删除头像 "${name}" 及其所有情绪差分头像吗？`)) return;
+    if (!confirm(`确定删除头像 "${name}" 及其生图参考图和所有情绪差分吗？`)) return;
     const charId = this._getActiveCharId();
     try {
       // 尝试用标准 key 删除
@@ -901,6 +908,12 @@ class AvatarManagerPanel {
     this.document.getElementById('bam-no-avatar-match').hidden = !rows.length || matched > 0;
   }
 
+  updateGenerationButtons() {
+    const settings = this.getSettings();
+    const enabled = settings.masterEnabled && settings.imagesEnabled && this.imageService?.avatarEnabled;
+    for (const button of this.document.querySelectorAll('#bam-tab-avatar .bam-btn-generate')) button.hidden = !enabled;
+  }
+
   async _refreshList() {
     const doc = this.document;
     const list = doc.getElementById('bam-avatar-list');
@@ -932,6 +945,7 @@ class AvatarManagerPanel {
     filter.hidden = rows.length < 5;
     if (filter.hidden) filter.querySelector('input').value = '';
     list.innerHTML = rows.length ? rows.join('') : emptyAvatars();
+    this.updateGenerationButtons();
     this._filterList();
     await this.roles.refresh(charId, avatars);
     if (this._expandedMoodName) await this._renderMoodPanel(this._expandedMoodName);
@@ -952,6 +966,7 @@ class AvatarManagerPanel {
     const safeName = escapeText(name);
     const moodAvatars = await this.db.listMoodAvatars(charId, name);
     const moodMap = new Map(moodAvatars.map(ma => [ma.moodId, ma]));
+    moodMap.delete(IMAGE_REFERENCE);
 
     // 从 mood_config 动态读取颜色，回退到 MOOD_GROUPS 默认色
     const moodColorMap = new Map(MOOD_GROUPS.map(g => [g.id, g.color]));

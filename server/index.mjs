@@ -134,6 +134,27 @@ export function registerImages(router,readSecret,options={}) {
     res.json({...await result(path),imported});
   });
 
+  async function render(provider,connection,input) {
+    const bytes = await provider.generate(connection,input,AbortSignal.timeout(240000));
+    return toWebP(bytes,mime(bytes));
+  }
+
+  // Drafts are previewed before the user accepts them. Only the normal avatar
+  // upload/sync path persists the selected WebP, never the story image store.
+  route('post','/avatar',async(scope,req,res)=>{
+    const {provider,connection,public:state} = await connections.generation(scope);
+    if (state.mode === 'off') throw new RequestError(409,'请先开启 AI 生图');
+    const input = parseInput(req.body || {},state.references);
+    if (input.participants.length !== 1 || input.references.length > 1) throw new RequestError(400,'头像只支持单人');
+    input.size = '1024x1024';
+    input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领，不加文字或边框。\n'+input.description;
+    let bytes;
+    try { bytes = await render(provider,connection,input); }
+    catch (error) { throw new RequestError(502,failure(error)); }
+    res.set('X-Content-Type-Options','nosniff');
+    res.type('image/webp').send(bytes);
+  });
+
   // A job belongs to a server-side account and image, not a particular phone or HTTP connection.
   async function work(path,task) {
     failures.delete(path);
@@ -156,8 +177,7 @@ export function registerImages(router,readSecret,options={}) {
     if (current.state === 'ready' && body.replace !== current.version) return res.json(current);
     running.set(path,work(path,async()=>{
       await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
-      const bytes = await provider.generate(connection,input,AbortSignal.timeout(240000));
-      const output = await toWebP(bytes,mime(bytes));
+      const output = await render(provider,connection,input);
       await atomicWrite(path,output);
     }));
     res.status(202).json({state:'pending'});

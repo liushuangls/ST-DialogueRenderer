@@ -1,10 +1,11 @@
-import { DEFAULT_MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, normalizeMoodConfig } from "./config.js?v=2.23.0";
-import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.23.0";
-import { FontCatalog } from "./fonts.js?v=2.23.0";
+import { assignedReference } from "./portrait-reference.js?v=2.24.0";
+import { DEFAULT_MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, normalizeMoodConfig } from "./config.js?v=2.24.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.24.0";
+import { FontCatalog } from "./fonts.js?v=2.24.0";
 
-import { canonicalName } from "./role-rules.js?v=2.23.0";
-import { SETTINGS_KEY } from "./settings.js?v=2.23.0";
-import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.23.0";
+import { canonicalName } from "./role-rules.js?v=2.24.0";
+import { SETTINGS_KEY } from "./settings.js?v=2.24.0";
+import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.24.0";
 
 export class RenderAssets {
   constructor(db, { onError = console.error, fonts = new FontCatalog() } = {}) {
@@ -47,9 +48,8 @@ export class RenderAssets {
 
   getMood(text) { return this.moods.get(text.trim()) || null; }
 
-  resolve(name, mood) {
+  portraitIdentity(name) {
     const charId = getCurrentCharId();
-    const group = this.getMood(mood);
     const groupId = getCurrentContext().groupId;
     const scope = charId || (groupId != null && groupId !== '' ? 'group:' + groupId : 'no-card');
     const globalFallback = this.settings.style_globalAvatarFallback === true;
@@ -57,6 +57,19 @@ export class RenderAssets {
     const groupKey = rules[charId]?.pool || 'simple';
     const primary = canonicalName(rules[charId], name);
     const shared = globalFallback ? canonicalName(rules[GLOBAL_CHAR_ID], primary) : primary;
+    return {charId,primary,shared,scope,groupKey,globalFallback};
+  }
+
+  async resolveReference(name) {
+    const {charId,primary,shared,globalFallback} = this.portraitIdentity(name);
+    const local = charId ? await assignedReference(this.db,charId,primary) : null;
+    if (local || !globalFallback) return local;
+    return assignedReference(this.db,GLOBAL_CHAR_ID,shared);
+  }
+
+  resolve(name, mood) {
+    const {charId,primary,shared,scope,groupKey,globalFallback} = this.portraitIdentity(name);
+    const group = this.getMood(mood);
     const key = JSON.stringify([scope, primary.toLowerCase(), shared.toLowerCase(), group?.id, globalFallback, groupKey]);
     if (!this.cache.has(key)) {
       const pending = this.resolveUncached(charId, primary, group?.id, globalFallback, scope, groupKey, shared);

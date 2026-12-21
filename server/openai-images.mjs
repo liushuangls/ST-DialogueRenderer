@@ -8,7 +8,7 @@ export const openaiImages = {
     if (!Array.isArray(data?.data)) throw new Error('模型列表格式无效');
     return data.data.map(item=>item?.id);
   },
-  async generate({base,key,model,request=fetch}, {participants,description,references}, signal) {
+  async generate({base,key,model,request=fetch}, {participants,description,references,size}, signal) {
     const prompt = [
       ...references.map(({name},i)=>'参考图 '+(i+1)+' 对应「'+name+'」。保持此人的五官、脸型、发型和外貌特征，勿混淆不同人物。'),
       participants.length ? '出镜人物为'+participants.join('、')+'。' : '',
@@ -20,12 +20,13 @@ export const openaiImages = {
       body = new FormData();
       body.set('model',model);
       body.set('prompt',prompt);
+      if (size) body.set('size',size);
       for (const [i,{bytes,mime}] of references.entries()) {
         body.append(references.length === 1 ? 'image' : 'image[]',new Blob([bytes],{type:mime}),'ref-'+i+'.'+mime.slice(6));
       }
     } else {
       headers['Content-Type'] = 'application/json';
-      body = JSON.stringify({model,prompt});
+      body = JSON.stringify({model,prompt,size});
     }
     const url = base + (references.length ? '/images/edits' : '/images/generations');
     const response = await request(url,{method:'POST',headers,body,signal,redirect:'error'});

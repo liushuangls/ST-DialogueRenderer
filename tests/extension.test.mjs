@@ -1,20 +1,21 @@
-import { imageHost } from "./image-host.js?v=2.23.0";
-import { contentId } from "../src/portrait-sources.js?v=2.23.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.24.0";
+import { imageHost } from "./image-host.js?v=2.24.0";
+import { contentId } from "../src/portrait-sources.js?v=2.24.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.23.0";
-import { AvatarDB } from "../src/storage.js?v=2.23.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.23.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.23.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.23.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.23.0";
-import { createExtension } from "../src/extension.js?v=2.23.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.23.0";
+import { ImageService } from "../src/image-service.js?v=2.24.0";
+import { AvatarDB } from "../src/storage.js?v=2.24.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.24.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.24.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.24.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.24.0";
+import { createExtension } from "../src/extension.js?v=2.24.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.24.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.23.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.23.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.24.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.24.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -664,7 +665,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.23.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.24.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -872,4 +873,115 @@ test('image API form keeps edits out of prompts and local settings, tests withou
     assert.match(prompt.value,/@image:/);
     assert.equal(panel.classList.contains('bam-dirty'),false);
   } finally { host.restore(); await f.close(); }
+});
+
+test('an assigned reference resolves per actor, alias and scope and never changes the displayed portrait',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  try {
+    const scope=getCurrentCharId();
+    const local=new Blob(['local'],{type:'image/webp'});
+    const specific=new Blob(['custom'],{type:'image/jpeg'});
+    const global=new Blob(['shared'],{type:'image/png'});
+    await f.db.add('_global_','林雪',global);
+    await f.db.addMoodAvatar('_global_','林雪',IMAGE_REFERENCE,global);
+    await f.db.add(scope,'林雪',local);
+    await f.db.add(scope,'李',null,{builtinFile:'s03.png'});
+    await f.app.setSettings({portraitRules:{[scope]:{aliases:[{name:'林雪',aliases:['小雪']}]}}});
+    const service=f.app.controller.imageService;
+    await service.refresh({mode:'manual'});
+    const refs=async n=>{
+      const entry=parseDialogueLine('@image:小雪、李、路人|合照');
+      await service.picture(['test',n],entry,'我').generate();
+      return host.requests.at(-1).body.references.map(r=>[r.name,atob(r.data)]);
+    };
+    assert.deepEqual(await refs(1),[['小雪','local']]);
+    const display=(await f.app.assets.resolve('小雪','')).avatar;
+    await f.db.addMoodAvatar(scope,'林雪',IMAGE_REFERENCE,specific);
+    assert.deepEqual(await refs(2),[['小雪','custom']]);
+    assert.equal((await f.app.assets.resolve('小雪','')).avatar,display);
+    await f.db.update(scope,'林雪',new Blob(['new-avatar'],{type:'image/webp'}));
+    assert.deepEqual(await refs(3),[['小雪','custom']]);
+    await f.db.deleteMoodAvatar(scope,'林雪',IMAGE_REFERENCE);
+    assert.deepEqual(await refs(4),[['小雪','new-avatar']]);
+    await f.db.delete(scope,'林雪');
+    assert.deepEqual(await refs(5),[['小雪','shared']]);
+    await f.db.setConfig('style_globalAvatarFallback',false);
+    await f.app.assets.refresh();
+    assert.deepEqual(await refs(6),[]);
+    await service.refresh({references:false});
+    await f.db.add(scope,'林雪',local);
+    await f.db.addMoodAvatar(scope,'林雪',IMAGE_REFERENCE,specific);
+    assert.deepEqual(await refs(7),[]);
+  } finally {host.restore(); await f.close();}
+});
+
+test('avatar editor only generates on demand and adopts exactly the preview WebP, keeping the independent reference',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context,n=>new Response(new Blob(['webp'+n],{type:'image/webp'})));
+  try {
+    const scope=getCurrentCharId();
+    const doc=f.dom.window.document;
+    const existing=new Blob(['old'],{type:'image/webp'});
+    await f.db.add(scope,'甲',existing);
+    const service=f.app.controller.imageService;
+    await service.refresh();
+    const panel=await f.app.openManager();
+    panel._getImageMeta=async()=>({width:1024,height:1024});
+    const current=()=>doc.querySelector('#bam-portrait-tool');
+    const row=()=>panel._row('甲');
+    assert.ok(doc.getElementById('bam-new-avatar').hidden);
+    assert.ok(row().querySelector('.bam-btn-generate').hidden);
+    row().querySelector('.bam-btn-actions').click();
+    row().querySelector('.bam-btn-reference').click(); await tick();
+    assert.match(current().querySelector('.bam-current-image strong').textContent,/当前头像/);
+    const upload=current().querySelector('input[type=file]');
+    Object.defineProperty(upload,'files',{value:[new Blob(['custom'],{type:'image/png'})]});
+    upload.dispatchEvent(new f.dom.window.Event('change')); await tick();
+    assert.equal(await f.db.getMoodAvatar(scope,'甲',IMAGE_REFERENCE),null);
+    current().querySelector('.bam-tool-save').click(); await tick();
+    assert.equal(await (await f.db.getMoodAvatar(scope,'甲',IMAGE_REFERENCE)).imageBlob.text(),'custom');
+    row().querySelector('.bam-btn-mood-toggle').click();await tick();
+    assert.match(row().querySelector('.bam-mood-panel small').textContent,/已上传 0\//);
+    await service.refresh({mode:'auto'});
+    await panel._switchTab('avatar');
+    assert.ok(!doc.getElementById('bam-new-avatar').hidden);
+    row().querySelector('.bam-btn-generate').click();await tick();
+    assert.equal(host.requests.length,0);
+    const generate=current().querySelector('.bam-tool-start');
+    assert.ok(generate.disabled);
+    const prompt=current().querySelector('textarea');
+    prompt.value='微笑，褐色长发';
+    prompt.dispatchEvent(new f.dom.window.Event('input'));
+    generate.click();generate.click();await tick();
+    assert.equal(host.requests.length,1);
+    assert.equal(host.requests[0].url,'/api/plugins/huijing-images/avatar');
+    assert.equal(host.requests[0].body.description,prompt.value);
+    assert.equal(atob(host.requests[0].body.references[0].data),'custom');
+    assert.equal(await (await f.db.get(scope,'甲')).imageBlob.text(),'old');
+    current().querySelector('[role=switch]').click();
+    generate.click();await tick();
+    assert.equal(host.requests.length,2);
+    assert.deepEqual(host.requests[1].body.references,[]);
+    current().querySelector('.bam-tool-save').click();await tick();
+    const saved=await f.db.get(scope,'甲');
+    assert.equal(saved.mimeType,'image/webp');
+    assert.equal(saved.fileName,'甲.webp');
+    assert.equal(await saved.imageBlob.text(),'webp2');
+    assert.equal(await (await f.db.getMoodAvatar(scope,'甲',IMAGE_REFERENCE)).imageBlob.text(),'custom');
+    row().querySelector('.bam-btn-reference').click();await tick();
+    doc.defaultView.confirm=()=>true;
+    current().querySelector('.bam-tool-reset').click();await tick();
+    assert.equal(await f.db.getMoodAvatar(scope,'甲',IMAGE_REFERENCE),null);
+    assert.equal((await f.app.assets.resolveReference('甲')).custom,false);
+    doc.getElementById('bam-new-avatar').click(); await tick();
+    current().querySelector('input[type=text]').value='乙';
+    const other=current().querySelector('textarea');
+    other.value='一位戴眼镜的摄影师';
+    other.dispatchEvent(new f.dom.window.Event('input'));
+    current().querySelector('.bam-tool-start').click();await tick();
+    assert.deepEqual(host.requests[2].body.references,[]);
+    current().querySelector('.bam-back').click();
+    assert.equal(await f.db.get(scope,'乙'),null);
+  } finally {host.restore();await f.close();}
 });

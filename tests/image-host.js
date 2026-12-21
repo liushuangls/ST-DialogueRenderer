@@ -24,6 +24,11 @@ export function imageHost(context,generate) {
       if (restore) settings.api={...preset};
       return Response.json(Object.assign(settings,prefs));
     }
+    if (url.endsWith('/avatar')) {
+      requests.push({url,options,body});
+      const response=await generate?.(requests.length);
+      return response ?? previous('/assets/portraits/anime03.webp');
+    }
     if (url.endsWith('/status')) return Response.json(pictures.get(id) || {state:'empty'});
     if (url.endsWith('/generate') || url.endsWith('/import')) {
       requests.push({url,options,body});

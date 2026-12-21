@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.23.0";
-import { registerImages } from "../server/index.mjs?v=2.23.0";
+import { toWebP } from "../server/webp.mjs?v=2.24.0";
+import { registerImages } from "../server/index.mjs?v=2.24.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -232,4 +232,35 @@ test('a new account can configure its provider with no existing connection file'
   assert.equal(response.body.api.base,'https://new.example/v1');
   assert.equal(response.body.api.hasKey,true);
   assert.equal(stored.size,1);
+});
+
+test('avatar previews use the selected provider, enforce generation mode and return WebP without saving story files',async t=>{
+  const {send,upstream,dir}=await fixture(t);
+  const input={description:'短发，穿米白色夹克',participants:['林雪'],references:[]};
+  assert.equal((await send('avatar',input)).code,409);
+  assert.equal(upstream.length,0);
+  await send('settings',{save:prefs});
+  assert.equal((await send('avatar',{...input,participants:[]})).code,400);
+  const preview=await send('avatar',input);
+  assert.equal(preview.mime,'image/webp');
+  assert.deepEqual(preview.body,webp);
+  const data=JSON.parse(upstream[0].data);
+  assert.equal(data.size,'1024x1024');
+  assert.equal(data.model,prefs.model);
+  assert.match(data.prompt,/短发，穿米白色夹克/);
+  const references=[{name:'林雪',data:b64}];
+  await send('settings',{save:{...prefs,mode:'auto'}});
+  const next=await send('avatar',{...input,references});
+  assert.deepEqual(next.body,webp);
+  assert.equal(upstream[1].url,'/v1/images/edits');
+  assert.match(upstream[1].data.toString(),/name="size"\r?\n\r?\n1024x1024/);
+  assert.match(upstream[1].data.toString(),/参考图 1 对应「林雪」/);
+  await send('settings',{save:{...prefs,references:false}});
+  assert.equal((await send('avatar',{...input,references})).code,400);
+  assert.equal(upstream.length,2);
+  const failed=await send('avatar',{...input,description:'限流'});
+  assert.equal(failed.code,502);
+  assert.match(failed.body.error,/额度不足/);
+  assert.doesNotMatch(JSON.stringify(failed.body),/private/);
+  await assert.rejects(readFile(join(dir,'one','huijing-images','pictures')),e=>e.code==='ENOENT');
 });
