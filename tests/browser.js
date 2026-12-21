@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.26.4";
-import { createExtension } from "../src/extension.js?v=2.26.4";
-import { MODULES } from "../src/modules.js?v=2.26.4";
-import { AvatarDB } from "../src/storage.js?v=2.26.4";
-import { buildColorConfigKey } from "../src/context.js?v=2.26.4";
+import { imageHost } from "./image-host.js?v=2.26.5";
+import { createExtension } from "../src/extension.js?v=2.26.5";
+import { MODULES } from "../src/modules.js?v=2.26.5";
+import { AvatarDB } from "../src/storage.js?v=2.26.5";
+import { buildColorConfigKey } from "../src/context.js?v=2.26.5";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -612,6 +612,18 @@ try {
   dialog.querySelector('.bd-profile-close').click();
   check(!document.querySelector('.bd-profile-dialog'),'profile did not close');
   passes.push('PASS 个人主页分栏、上传和恢复横幅、帖子头像打开主页与关闭');
+  const soloPost=addMessage('@post:Twitter|海梦 Marin|marin_kitagawa|刚刚|期末考全科安全着陆——！！🎉\\n用拉面和刨冰庆祝！\n@image:-|抹茶刨冰');
+  await until(()=>soloPost.querySelector('.bd-post > .dc-msg-avatar img'));
+  const postBody=soloPost.querySelector('.bd-feed-text');
+  check(postBody.innerText.includes('🎉\n用拉面') && soloPost.querySelector('.bd-post .bd-story-image'),'post line break and attached picture');
+  soloPost.querySelector('.bd-post > .dc-msg-avatar img').click();
+  await until(()=>document.querySelector('.bd-profile-dialog[open]'));
+  const basicProfile=document.querySelector('.bd-profile-dialog[open]');
+  check(fits(basicProfile) && basicProfile.querySelector('.bd-profile-handle').innerText==='@marin_kitagawa','post-only profile identity');
+  check(basicProfile.querySelector('.bd-profile-text').innerText.includes('🎉\n用拉面'),'profile post line break');
+  check(!basicProfile.querySelector('.bd-profile-stat') && !manager.isOpen,'unexpected stats or avatar settings');
+  basicProfile.querySelector('.bd-profile-close').click();
+  passes.push('PASS 帖子和主页正文换行、没有主页资料时点击头像查看发帖记录');
   const callMessage = addMessage('@rtc:视频|通话中|夏树|02:45|-|你好\n@rtc:视频|通话中|林雪、夏树|-|-|-');
   await until(()=>callMessage.querySelectorAll('.bd-rtc-surface .dc-msg-avatar img').length===5);
   const participant=callMessage.querySelector('.bd-rtc-surface');

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.26.4";
+import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.26.5";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.26.4";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.4";
-import { DialogueController } from "../src/controller.js?v=2.26.4";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.26.4";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.26.5";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.5";
+import { DialogueController } from "../src/controller.js?v=2.26.5";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.26.5";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -479,6 +479,34 @@ test('mixed story cards attach interactions only to the preceding post and retai
   f.dom.window.close();
 });
 
+test('feed bodies display escaped line breaks without changing inline markup, attachments or source',()=>{
+  const f=fixture();
+  const source=[
+    '@post:Twitter|海梦 Marin|marin_kitagawa|刚刚|期末考全科安全着陆——！！🎉\\n用**宇治金时冰**庆祝\\n\\n[照片](#photo)',
+    '@image:-|抹茶刨冰','@quote:林雪|snow|看着好棒\\n下次一起',
+    '@postreply:小林|lin|好耶\\r\\n等我','@moment:林雪|刚刚|点单\\n开吃',
+    '@comment:小林|林雪|吃完了\\n代码里的 `\\n` 要保留',
+  ].join('\n');
+  const content=addMessage(f.document,0,source);
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets);
+  assert.deepEqual(view.diagnostics,[]);
+  const body=content.querySelector('.bd-post > .bd-feed-main > .bd-feed-text');
+  assert.equal(body.querySelectorAll('br').length,3);
+  assert.doesNotMatch(body.textContent,/\\n/);
+  assert.equal(body.querySelector('strong').textContent,'宇治金时冰');
+  assert.equal(body.querySelector('a').getAttribute('href'),'#photo');
+  assert.equal(content.querySelector('.bd-post .bd-photo-text').textContent,'抹茶刨冰');
+  for (const selector of ['.bd-quote','.bd-postreply','.bd-moment .bd-feed-text','.bd-comment']) {
+    assert.equal(content.querySelectorAll(selector+' br').length,1,selector);
+  }
+  assert.equal(content.querySelector('.bd-comment code').textContent,'\\n');
+  assert.match(content.querySelector('.bd-comment').textContent,/小林 回复 林雪：吃完了/);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  f.dom.window.close();
+});
+
 test('public posts keep platform and author separate, hide unknown fields and preserve zero counts',()=>{
   const f=fixture();
   const source=[
@@ -629,7 +657,7 @@ test('profiles group across paragraphs, preserve unknown counts, render real zer
 test('post and reply avatars use the active chat history even when the profile is outside the rendering window',()=>{
   const f=fixture();
   const history='@profile:论坛|小雪|snow|32|108|-|-|早上好';
-  const post='@post:论坛|小林|lin|早上|你好\n@postreply:小雪|snow|收到';
+  const post='@post:论坛|小林|lin|早上|你好🎉\\n开吃！\n@quote:小周|zhou|好吃\\n推荐\n@postreply:小雪|snow|收到';
   const context=contextFor([{mes:history},{mes:post}]);
   context.extensionSettings.dialogue_renderer={recentAiCount:1};
   const old=addMessage(f.document,0,history);
@@ -638,21 +666,39 @@ test('post and reply avatars use the active chat history even when the profile i
   const controller=new DialogueController({getContext:()=>context,document:f.document,assets:f.assets,onAvatar:n=>opened.push(n)});
   controller.reconcile();
   assert.equal(old.querySelector('.bd-profile'),null);
-  content.querySelector('.bd-post > .dc-msg-avatar').click();
-  assert.deepEqual(opened,['小林']);
+  const avatar=content.querySelector('.bd-post > .dc-msg-avatar');
+  assert.equal(avatar.getAttribute('aria-label'),'查看小林的个人主页');
+  avatar.click();
+  const basic=f.document.querySelector('dialog[open]');
+  assert.equal(basic.querySelector('.bd-profile-name').textContent,'小林');
+  assert.equal(basic.querySelector('.bd-profile-handle').textContent,'@lin');
+  assert.equal(basic.querySelector('.bd-profile-stat,.bd-profile-bio'),null);
+  assert.equal(basic.querySelectorAll('.bd-profile-item').length,1);
+  assert.ok(basic.querySelector('.bd-profile-text br'));
+  basic.querySelector('.bd-profile-close').click();
+  content.querySelector('.bd-quote .dc-msg-avatar').dispatchEvent(new f.dom.window.KeyboardEvent('keydown',{key:'Enter'}));
+  const quoted=f.document.querySelector('dialog[open]');
+  assert.equal(quoted.querySelector('.bd-profile-name').textContent,'小周');
+  assert.match(quoted.querySelector('.bd-profile-text').textContent,/好吃推荐/);
+  quoted.querySelector('.bd-profile-close').click();
+  assert.deepEqual(opened,[]);
   const reply=content.querySelector('.bd-postreply .dc-msg-avatar');
   reply.click();
   const popup=f.document.querySelector('dialog[open]');
   assert.match(popup.textContent,/108 粉丝/);
   popup.querySelector('.dc-msg-avatar').click();
-  assert.deepEqual(opened,['小林','小雪']);
+  assert.deepEqual(opened,['小雪']);
   assert.equal(popup.isConnected,false);
   reply.click();
   context.chatId='other'; context.chat[0].mes='';
   controller.reconcile();
   assert.equal(f.document.querySelector('dialog'),null);
   content.querySelector('.bd-postreply .dc-msg-avatar').click();
-  assert.deepEqual(opened,['小林','小雪','小雪']);
+  const fallback=f.document.querySelector('dialog[open]');
+  assert.equal(fallback.querySelector('.bd-profile-name').textContent,'小雪');
+  assert.equal(fallback.querySelector('.bd-profile-item[data-category="回复"]').textContent,'收到');
+  assert.doesNotMatch(fallback.textContent,/108 粉丝/);
+  assert.deepEqual(opened,['小雪']);
   controller.dispose();
   f.dom.window.close();
 });
@@ -858,7 +904,7 @@ test('contact dialog aggregates only this conversation and links to the avatar e
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.26.4");
+  const {MODULES}=await import("../src/modules.js?v=2.26.5");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

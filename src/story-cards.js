@@ -1,5 +1,5 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.26.4";
-import { STICKER_SCOPE } from "./context.js?v=2.26.4";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.26.5";
+import { STICKER_SCOPE } from "./context.js?v=2.26.5";
 
 const drawings = {
   video:'M3 5h12v14H3zM15 10l6-4v12l-6-4z',
@@ -255,7 +255,7 @@ export function multilineBody(doc, content, className, memo = false) {
     if (!walker.currentNode.parentElement.closest('code')) texts.push(walker.currentNode);
   }
   for (const text of texts) {
-    const lines = text.data.split('\\n');
+    const lines = text.data.split(/\\r\\n|\\n/);
     if (lines.length === 1 && !(memo && /^[☑☐]/.test(text.data))) continue;
     const fragment = doc.createDocumentFragment();
     for (const [index,line] of lines.entries()) {
@@ -359,7 +359,7 @@ export function socialCard(doc, entry, name, content, avatar) {
   const article = node(doc,'article','bd-feed bd-' + entry.type);
   article.setAttribute('aria-label',moment ? '朋友圈动态' : '社交媒体帖子');
   const main = node(doc,'div','bd-feed-main');
-  main.append(postByline(doc,name,entry),node(doc,'div','bd-feed-text',content));
+  main.append(postByline(doc,name,entry),multilineBody(doc,content,'bd-feed-text'));
   if (moment && entry.time !== '-') main.append(node(doc,'div','bd-post-time',entry.time));
   main.append(node(doc,'div','bd-reactions'));
   article.append(avatar,main);
@@ -373,10 +373,10 @@ export function socialDetail(doc, entry, name, content, avatar) {
     return likes;
   }
   if (entry.type === 'comment') {
-    const line = node(doc,'div','bd-comment');
-    line.append(node(doc,'strong','bd-author',name));
-    if (entry.target !== '-') line.append(' 回复 ',node(doc,'strong','bd-author',entry.target));
-    line.append('：',content);
+    const line = multilineBody(doc,content,'bd-comment');
+    const prefix = [node(doc,'strong','bd-author',name)];
+    if (entry.target !== '-') prefix.push(' 回复 ',node(doc,'strong','bd-author',entry.target));
+    line.prepend(...prefix,'：');
     return line;
   }
   if (entry.type === 'stats') {
@@ -392,7 +392,7 @@ export function socialDetail(doc, entry, name, content, avatar) {
   }
   const item = node(doc,'div','bd-' + entry.type);
   const copy = node(doc,'div','bd-feed-main');
-  copy.append(postByline(doc,name,entry),node(doc,'div','bd-feed-text',content));
+  copy.append(postByline(doc,name,entry),multilineBody(doc,content,'bd-feed-text'));
   item.append(avatar, copy);
   return item;
 }

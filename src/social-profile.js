@@ -1,6 +1,6 @@
-import { parseDialogueLine } from "./protocol.js?v=2.26.4";
-import { nameKey, socialLines, speakerName } from "./role-rules.js?v=2.26.4";
-import { button, icon, multilineBody, node } from "./story-cards.js?v=2.26.4";
+import { parseDialogueLine } from "./protocol.js?v=2.26.5";
+import { nameKey, socialLines, speakerName } from "./role-rules.js?v=2.26.5";
+import { button, icon, multilineBody, node } from "./story-cards.js?v=2.26.5";
 
 const handleOf = value => value === '-' ? '' : nameKey(value).replace(/^@/,'');
 const categories = ['帖子','回复','媒体','喜欢'];
@@ -15,7 +15,7 @@ export function profileKey(scope, entry) {
 export function findProfile(context, author) {
   const wanted = handleOf(author.handle);
   const platform = nameKey(author.platform);
-  const name = nameKey(author.name);
+  const name = nameKey(speakerName(author.name,context.name1));
   const matches = new Map();
   const sameNameHandles = new Set();
   const posts = [];
@@ -52,13 +52,21 @@ export function findProfile(context, author) {
     }
   }
   const uniqueName = sameNameHandles.size <= 1 && (!wanted || !sameNameHandles.size || sameNameHandles.has(wanted));
-  const lines = wanted && matches.has(wanted) ? matches.get(wanted)
+  let lines = wanted && matches.has(wanted) ? matches.get(wanted)
     : uniqueName && matches.size === 1 ? matches.values().next().value : null;
-  if (!lines) return null;
+  if (!wanted && !uniqueName) posts.length = 0;
+  if (!lines) {
+    // A clicked post can stand on its own when the story has no profile record.
+    if (!author.text && !posts.length) return null;
+    const nickname = author.name === '-' ? (wanted || '未署名') : author.name;
+    lines = ['@profile:'+author.platform+'|'+nickname+'|'+author.handle+'|-|-|-|-|-'];
+    if (author.type === 'postreply') lines.push('@profileitem:回复|-|'+author.text);
+    else if (author.type === 'quote' || !posts.length) posts.unshift(author);
+  }
   const seen = new Set(lines.map(line=>parseDialogueLine(line)).filter(item=>['置顶','帖子'].includes(item.category)).map(item=>item.text));
-  for (const post of posts) {
+  for (const post of posts.slice(0,10)) {
     if (seen.has(post.text)) continue;
-    lines.push('@profileitem:帖子|' + post.time + '|' + post.text);
+    lines.push('@profileitem:帖子|' + (post.time || '-') + '|' + post.text);
     seen.add(post.text);
   }
   return lines.join('\n');

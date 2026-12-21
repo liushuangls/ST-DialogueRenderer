@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.26.4";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.26.4";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.26.4";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.26.4";
-import { findProfile, profileKey } from "../src/social-profile.js?v=2.26.4";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.26.5";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.26.5";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.26.5";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.26.5";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.26.5";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -36,6 +36,24 @@ test('trends and group polls distinguish missing numbers from zero and reject ma
   }
   const mes = ['@letter:夏树|我|-|你好','@note:-|等我','@memo:相机|-|胶卷','@trend:社区|3|新|-|海边',poll('甲=1；乙=0'),'@announce:摄影社|小叶|出发'].join('\n');
   assert.deepEqual(conversationNames({chat:[{mes}],name1:'小雨'}),['小雨','夏树','小林','小叶']);
+});
+
+test('profiles without a bio only use visible posts from the same platform and account',()=>{
+  const line='@post:社区|小雪|@snow|刚刚|新帖🎉\\n第二行';
+  const chat=[
+    {mes:'@post:社区|小雪|SNOW|昨天|旧帖'},
+    {mes:'@post:论坛|小雪|snow|今天|另一平台'},
+    {mes:'@post:社区|小雪|other|今天|另一人'},
+    {mes:'<think>\n@post:社区|小雪|snow|今天|思考\n</think>'},
+    {mes:'@post:社区|小雪|snow|今天|提示',is_user:true},
+    {mes:line},
+  ];
+  assert.equal(findProfile({chat},parseDialogueLine(line)),[
+    '@profile:社区|小雪|@snow|-|-|-|-|-','@profileitem:帖子|刚刚|新帖🎉\\n第二行','@profileitem:帖子|昨天|旧帖',
+  ].join('\n'));
+  const anonymous='@post:社区|小雪|-|今天|无账号';
+  chat.push({mes:anonymous});
+  assert.equal(findProfile({chat},parseDialogueLine(anonymous)),'@profile:社区|小雪|-|-|-|-|-|-\n@profileitem:帖子|今天|无账号');
 });
 
 test('profile lookup is limited to the current story, platform and account and uses the newest matching swipe',()=>{

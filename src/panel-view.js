@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.26.4";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.26.4";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.26.5";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.26.5";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')

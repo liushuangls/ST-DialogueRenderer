@@ -1,17 +1,17 @@
-import { storyImage } from "./story-image.js?v=2.26.4";
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.26.4";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.26.4";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.26.4";
+import { storyImage } from "./story-image.js?v=2.26.5";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.26.5";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.26.5";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.26.5";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.26.4";
-import { speakerName, nameKey } from "./role-rules.js?v=2.26.4";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.26.4";
-import { bindPicture } from "./personal-image.js?v=2.26.4";
-import { callScreen } from "./call-screen.js?v=2.26.4";
-import { attachment, receipt } from "./chat-extras.js?v=2.26.4";
-import { contactCard, friendCard } from "./contacts.js?v=2.26.4";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.26.5";
+import { speakerName, nameKey } from "./role-rules.js?v=2.26.5";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.26.5";
+import { bindPicture } from "./personal-image.js?v=2.26.5";
+import { callScreen } from "./call-screen.js?v=2.26.5";
+import { attachment, receipt } from "./chat-extras.js?v=2.26.5";
+import { contactCard, friendCard } from "./contacts.js?v=2.26.5";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.26.4";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.26.5";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -281,13 +281,13 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
     const avatar = row.avatar;
     avatar.removeAttribute('aria-hidden');
     avatar.setAttribute('role','button');
-    avatar.setAttribute('aria-label',profile ? '查看' + name + '的主页或设置头像'
+    avatar.setAttribute('aria-label',profile ? '查看' + name + '的个人主页'
       : contact ? '查看' + name + '的联系人资料' : '设置' + name + '的头像');
     avatar.tabIndex = 0;
     const open = event => {
       if (!isAlive()) return;
       event.preventDefault(); event.stopPropagation();
-      if (profile) options.onProfile({name,platform:entry.platform,handle:entry.handle});
+      if (profile) options.onProfile(entry);
       else if (contact) options.onContact(name);
       else options.onAvatar(name);
     };
