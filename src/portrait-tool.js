@@ -1,6 +1,6 @@
-import { GLOBAL_CHAR_ID, getCurrentCharId } from "./context.js?v=2.25.0";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.25.0";
-import { icon } from "./panel-view.js?v=2.25.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.26.0";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.26.0";
+import { icon } from "./panel-view.js?v=2.26.0";
 
 export function openPortraitTool(panel,trigger,mode,name) {
   if (panel.portraitTool) return;
@@ -10,6 +10,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
   const db = panel.db;
   const scope = panel._getActiveCharId();
   const global = scope === GLOBAL_CHAR_ID;
+  const card = global ? 'global' : storyCardScope();
   const host = doc.getElementById('bam-panel');
   const siblings = [...host.children].filter(child=>!child.inert);
   const tool = doc.createElement('section');
@@ -59,7 +60,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
   const status = find('.bam-tool-status');
   input.value = name || panel.roles.current() || '';
   input.readOnly = !!name;
-  if (generating) find('.bam-tool-model').textContent = service.config.model+' · 默认生成 1024 × 1024 透明背景头像，可能消耗额度。确认前不会更换头像。';
+  if (generating) find('.bam-tool-model').textContent = service.config.model+' · 1024 × 1024 透明背景，生成可能消耗额度。每张都存入图库，点「用作头像」才会更换头像。';
   const gallery = find('.bam-tool-gallery');
   gallery.hidden = generating && !service.config.references;
   let galleryUrl;
@@ -83,7 +84,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
   }
   function close() {
     if (busy && !request) return;
-    if (request && !doc.defaultView.confirm('生成中，离开将无法预览此次结果，已发出的请求可能消耗额度。')) return;
+    if (request && !doc.defaultView.confirm('正在生成，确定离开？已发出的请求可能消耗额度，生成成功后可在图库查看。')) return;
     dispose();
     if (trigger.isConnected) trigger.focus({preventScroll:true});
   }
@@ -123,8 +124,8 @@ export function openPortraitTool(panel,trigger,mode,name) {
     }
   }
 
-  async function showDraft(blob,target) {
-    if (blob.size > 2097152) throw new Error('图片不能超过 2 MB');
+  async function showDraft(blob,target,id) {
+    if (blob.size > 2097152) throw new Error(id ? '已保存到图库。图片超过 2 MB，请从图库选用压缩副本。' : '图片不能超过 2 MB');
     const meta = await panel._getImageMeta(blob);
     if (!meta.width) throw new Error('图片无法解码');
     checkScope();
@@ -133,7 +134,8 @@ export function openPortraitTool(panel,trigger,mode,name) {
     preview.querySelector('img').src = draft.url;
     preview.hidden = false;
     input.readOnly = true;
-    message(generating ? '预览 · '+meta.width+' × '+meta.height+' · WebP' : '点「保存参考图」后生效。');
+    if (generating && !id) message('未确认保存到图库，请更新绘境服务端。仍可用作头像。',true);
+    else message(generating ? '已保存到图库 · '+meta.width+' × '+meta.height+' · WebP' : '点「保存参考图」后生效。');
     preview.scrollIntoView?.({block:'nearest'});
   }
   gallery.onclick = ()=>panel.gallery.pick('选择参考图',{selected:blob=>perform(async()=>{
@@ -153,10 +155,10 @@ export function openPortraitTool(panel,trigger,mode,name) {
       request = new AbortController();
       const timer = setTimeout(()=>request.abort(),270000);
       update();
-      message('正在生成，请保持此窗口打开。');
+      message('正在生成，完成后自动保存到图库。');
       try {
-        const blob = await service.generateAvatar(target,prompt.value,toggle.checked ? source?.url : null,request.signal);
-        if (alive()) await showDraft(blob,target);
+        const {blob,id} = await service.generateAvatar(target,prompt.value,toggle.checked ? source?.url : null,request.signal,card);
+        if (alive()) await showDraft(blob,target,id);
       } finally {
         clearTimeout(timer);
         request = null;

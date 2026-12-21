@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.25.0";
-import { imageHost } from "./image-host.js?v=2.25.0";
-import { contentId } from "../src/portrait-sources.js?v=2.25.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.26.0";
+import { imageHost } from "./image-host.js?v=2.26.0";
+import { contentId } from "../src/portrait-sources.js?v=2.26.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.25.0";
-import { AvatarDB } from "../src/storage.js?v=2.25.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.25.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.25.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.25.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.25.0";
-import { createExtension } from "../src/extension.js?v=2.25.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.25.0";
+import { ImageService } from "../src/image-service.js?v=2.26.0";
+import { AvatarDB } from "../src/storage.js?v=2.26.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.26.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.26.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.26.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.0";
+import { createExtension } from "../src/extension.js?v=2.26.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.26.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.25.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.25.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.26.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.26.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -672,7 +672,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.25.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.26.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -963,6 +963,9 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     generate.click();generate.click();await tick();
     assert.equal(host.requests.length,1);
     assert.equal(host.requests[0].url,'/api/plugins/huijing-images/avatar');
+    assert.equal(host.requests[0].body.card,'card:card.png');
+    assert.match(current().querySelector('.bam-tool-status').textContent,/已保存到图库/);
+    assert.equal(host.pictures.size,1);
     assert.equal(host.requests[0].body.description,prompt.value);
     assert.equal(atob(host.requests[0].body.references[0].data),'custom');
     assert.equal(await (await f.db.get(scope,'甲')).imageBlob.text(),'old');
@@ -972,6 +975,7 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     assert.deepEqual(host.requests[1].body.references,[]);
     current().querySelector('.bam-tool-save').click();await tick();
     const saved=await f.db.get(scope,'甲');
+    assert.equal(host.pictures.size,2);
     assert.equal(saved.mimeType,'image/webp');
     assert.equal(saved.fileName,'甲.webp');
     assert.equal(await saved.imageBlob.text(),'webp2');
@@ -990,6 +994,34 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     assert.deepEqual(host.requests[2].body.references,[]);
     current().querySelector('.bam-back').click();
     assert.equal(await f.db.get(scope,'乙'),null);
+    assert.equal(host.pictures.size,3);
+    const original=[...host.pictures.keys()].at(-1);
+    await panel._switchTab('gallery');
+    const album=doc.getElementById('bam-tab-gallery');
+    const tiles=()=>album.querySelectorAll('.bam-gallery-tile');
+    assert.equal(tiles().length,3);
+    album.querySelector('.bam-gallery-types [value=avatar]').click();
+    const names=album.querySelector('[aria-label=按出镜人物筛选]');
+    names.value='乙';
+    names.dispatchEvent(new f.dom.window.Event('change'));
+    assert.equal(tiles().length,1);
+    tiles()[0].click();
+    const viewer=()=>doc.querySelector('.bam-gallery-overlay');
+    const redraw=viewer().querySelector('[data-action=redraw]');
+    assert.equal(redraw.textContent,'再生成一张');
+    redraw.click();await tick();
+    assert.equal(host.requests[3].url,'/api/plugins/huijing-images/avatar');
+    assert.equal(host.requests[3].body.description,other.value);
+    assert.equal(atob(host.requests[3].body.references[0].data),'webp3');
+    assert.equal(host.pictures.size,4);
+    assert.ok(host.pictures.has(original));
+    assert.equal(tiles().length,2);
+    assert.match(viewer().querySelector('.bam-gallery-stage img').src,/v=4$/);
+    viewer().querySelector('[data-action=delete]').click();await tick();
+    assert.equal(tiles().length,1);
+    assert.ok(host.pictures.has(original));
+    assert.equal(await f.db.get(scope,'乙'),null);
+    assert.equal(await (await f.db.get(scope,'甲')).imageBlob.text(),'webp2');
   } finally {host.restore();await f.close();}
 });
 
@@ -1020,6 +1052,12 @@ test('gallery filters by card and cast, redraws the right image, and removes its
     const filter=(select,value)=>{ select.value=value; select.dispatchEvent(new f.dom.window.Event('change')); };
     assert.equal(tiles().length,2);
     assert.equal(cards.options.length,3);
+    const type=kind=>gallery.querySelector('.bam-gallery-types [value='+kind+']');
+    type('avatar').click();
+    assert.equal(tiles().length,0);
+    assert.equal(type('avatar').getAttribute('aria-pressed'),'true');
+    type('story').click();
+    assert.equal(tiles().length,2);
     assert.ok(!doc.querySelector('#bam-tab-modules [data-module=image]'));
     assert.ok(gallery.querySelector('#bd-image'));
     assert.equal(doc.querySelector('#bam-nav-mood'),null);

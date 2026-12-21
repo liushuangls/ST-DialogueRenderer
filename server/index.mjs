@@ -1,8 +1,8 @@
-import { cardScope, picturePath, registerGallery, result, savePicture } from './gallery.mjs';
+import { cardScope, galleryItem, picturePath, registerGallery, result, savePicture } from './gallery.mjs';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { toWebP } from './webp.mjs';
 import { imageConnections, RequestError } from './connection.mjs';
 
@@ -111,7 +111,7 @@ export function registerImages(router,readSecret,options={}) {
     const bytes = await toWebP(original,mime(original),WEBP_QUALITY.story);
     await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
     const details = req.body.description ? parseInput({...req.body,references:[]},false) : null;
-    const imported = await savePicture(path,bytes,{card:cardScope(req.body.card),
+    const imported = await savePicture(path,bytes,{type:'story',card:cardScope(req.body.card),
       description:details?.description,participants:details?.participants},{importing:true});
     res.json({...await result(path),imported});
   });
@@ -121,19 +121,26 @@ export function registerImages(router,readSecret,options={}) {
     return toWebP(bytes,mime(bytes),quality);
   }
 
-  // Drafts are previewed before the user accepts them. Only the normal avatar
-  // upload/sync path persists the selected WebP, never the story image store.
+  // A preview is a complete gallery image even if the client never adopts it.
   route('post','/avatar',async(scope,req,res)=>{
     const {provider,connection,public:state} = await connections.generation(scope);
     if (state.mode === 'off') throw new RequestError(409,'请先开启 AI 生图');
     const input = parseInput(req.body || {},state.references);
     if (input.participants.length !== 1 || input.references.length > 1) throw new RequestError(400,'头像只支持单人');
+    const card = req.body.card === 'global' ? 'global' : cardScope(req.body.card);
+    const {description,participants} = input;
+    const id = randomBytes(32).toString('hex');
+    await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
     input.size = '1024x1024';
     input.transparent = true;
     input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
     let bytes;
-    try { bytes = await render(provider,connection,input,WEBP_QUALITY.avatar); }
-    catch (error) { throw new RequestError(502,failure(error)); }
+    try {
+      bytes = await render(provider,connection,input,WEBP_QUALITY.avatar);
+      await savePicture(picturePath(scope.dir,id),bytes,{type:'avatar',card,participants,description,
+        model:connection.model,prompt:provider.prompt(input)});
+    } catch (error) { throw new RequestError(502,failure(error)); }
+    res.set('X-Huijing-Image-Id',id);
     res.set('X-Content-Type-Options','nosniff');
     res.type('image/webp').send(bytes);
   });
@@ -155,6 +162,9 @@ export function registerImages(router,readSecret,options={}) {
     if (state.mode === 'off' || (body.automatic && state.mode !== 'auto')) throw new RequestError(409,'生图模式已变更，请刷新');
     const input = parseInput(body,state.references);
     const card = cardScope(body.card);
+    if (body.replace && (await galleryItem(scope.dir,body.id))?.type === 'avatar') {
+      throw new RequestError(409,'无法用剧情配图覆盖头像，请更新绘境后重新生成');
+    }
     const current = await result(path);
     if (running.has(path)) return res.status(202).json({state:'pending'});
     // A late duplicate must not replace a newer result, even after the first job has finished.
@@ -163,7 +173,7 @@ export function registerImages(router,readSecret,options={}) {
     running.set(path,work(path,async()=>{
       await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
       const output = await render(provider,connection,input,WEBP_QUALITY.story);
-      await savePicture(path,output,{card,participants:input.participants,description:input.description,
+      await savePicture(path,output,{type:'story',card,participants:input.participants,description:input.description,
         model:connection.model,prompt:provider.prompt(input)});
     }));
     res.status(202).json({state:'pending'});

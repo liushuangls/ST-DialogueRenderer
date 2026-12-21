@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.25.0";
-import { createExtension } from "../src/extension.js?v=2.25.0";
-import { MODULES } from "../src/modules.js?v=2.25.0";
-import { AvatarDB } from "../src/storage.js?v=2.25.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.25.0";
+import { imageHost } from "./image-host.js?v=2.26.0";
+import { createExtension } from "../src/extension.js?v=2.26.0";
+import { MODULES } from "../src/modules.js?v=2.26.0";
+import { AvatarDB } from "../src/storage.js?v=2.26.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.26.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -695,7 +695,7 @@ try {
     await until(()=>editor().querySelector('.bam-tool-preview img')?.naturalWidth);
     check(requests.at(-1).url.endsWith('/avatar') && fits(editor()) && fits(editor().querySelector('.bam-tool-footer')),'avatar preview');
     const actorRow=()=>document.querySelector('.bam-avatar-item[data-name="测试画师"]');
-    check(!actorRow(),'draft must not save');
+    check(!actorRow() && images.pictures.size===3,'preview must only save to gallery');
     editor().querySelector('.bam-tool-save').click();
     await until(()=>actorRow() && !editor());
     check(actorRow().querySelector('small').textContent.includes('WEBP'),'avatar is not WebP');
@@ -716,6 +716,8 @@ try {
     check(editor().querySelector('[role=switch]').checked && fits(editor().querySelector('.bam-portrait-form')),'assigned reference');
     editor().querySelector('.bam-tool-gallery').click();
     await until(()=>viewer()?.querySelector('.bam-gallery-tile'));
+    viewer().querySelector('.bam-gallery-types [value=avatar]').click();
+    check(viewer().querySelectorAll('.bam-gallery-tile').length===1 && fits(viewer()),'avatar picker filter');
     viewer().querySelector('.bam-gallery-tile').click();
     viewer().querySelector('[data-action=pick]').click();
     await until(()=>editor()?.querySelector('.bam-current-image strong').textContent==='图库参考图');
@@ -729,6 +731,28 @@ try {
     await until(()=>!editor()?.querySelector('.bam-tool-save')?.hidden);
     check(!editor().querySelector('.bam-tool-preview').hidden,'reference pick from gallery');
     editor().querySelector('.bam-back').click();
+    actorRow().querySelector('.bam-btn-generate').click();
+    await until(()=>editor()?.querySelector('.bam-current-image strong').textContent==='专属参考图');
+    const abandoned=editor().querySelector('textarea');
+    abandoned.value='戴眼镜，浅色风衣';
+    abandoned.dispatchEvent(new Event('input'));
+    editor().querySelector('.bam-tool-start').click();
+    await until(()=>editor().querySelector('.bam-tool-preview img')?.naturalWidth);
+    editor().querySelector('.bam-back').click();
+    await manager._switchTab('gallery');
+    const refreshed=document.getElementById('bam-tab-gallery');
+    const filterType=value=>refreshed.querySelector('.bam-gallery-types [value='+value+']').click();
+    const count=()=>refreshed.querySelectorAll('.bam-gallery-tile').length;
+    check(count()===4 && fits(refreshed.querySelector('.bam-gallery-types')),'gallery after leaving preview');
+    filterType('avatar');
+    check(count()===2 && refreshed.querySelector('.bam-gallery-tile img').alt===abandoned.value,'unadopted portrait missing');
+    await manager.gallery.refresh();
+    check(count()===2 && fits(refreshed),'avatar filter lost after reload');
+    filterType('story');
+    check(count()===2,'story type filter');
+    filterType('all');
+    check(count()===4,'all types filter');
+    passes.push('PASS 图库保留已采用和未采用的头像、类型筛选、刷新和参考图选取');
     manager.close();
     passes.push('PASS 头像提示词、WebP 预览保存、头像回退和独立生图参考图');
   } finally { images.restore(); }

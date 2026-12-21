@@ -19,6 +19,10 @@
   display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding-inline:10px;
 }
 #bam-panel .bam-gallery-tile span { margin-top:8px; font-weight:600 }
+#bam-panel .bam-gallery-tile .bam-gallery-avatar::before {
+  content:"头像"; display:inline-block; padding:1px 5px; margin-right:5px; border-radius:5px;
+  color:var(--accent); background:var(--soft); font-size:11px; vertical-align:1px;
+}
 #bam-panel .bam-gallery-tile small { margin:2px 0 8px }
 #bam-panel .bam-gallery-tile:hover { border-color:var(--accent) }
 #bam-panel .bam-gallery-more { width:100% }

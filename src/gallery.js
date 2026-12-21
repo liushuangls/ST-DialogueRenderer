@@ -1,13 +1,15 @@
-import { pictureUrl } from "./image-service.js?v=2.25.0";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.25.0";
-import { canonicalName } from "./role-rules.js?v=2.25.0";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.25.0";
-import { icon } from "./panel-view.js?v=2.25.0";
+import { pictureUrl } from "./image-service.js?v=2.26.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.26.0";
+import { canonicalName } from "./role-rules.js?v=2.26.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.26.0";
+import { icon } from "./panel-view.js?v=2.26.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
+const typeName = item=>item.type==='avatar' ? '生成头像' : '剧情配图';
 function cardName(key) {
   if (!key) return '未归类';
+  if (key==='global') return '全局共享';
   const ctx = getCurrentContext();
   if (key.startsWith('group:')) return ctx.groups?.find(g=>'group:'+g.id===key)?.name || '群组 '+key.slice(6);
   return ctx.characters?.find(c=>'card:'+c?.avatar===key)?.name || key.slice(5).replace(/\.png$/i,'');
@@ -84,8 +86,13 @@ export function bindGallery(panel) {
 
   function browser(root,picker=null) {
     root.innerHTML = `<div class="bam-list-head">
-      <strong>全部图片</strong><small class="bam-gallery-count bam-grow"></small>
+      <strong>生成记录</strong><small class="bam-gallery-count bam-grow"></small>
       <button type="button" class="bam-gallery-reload" aria-label="刷新图库">${icon('sync')}刷新</button>
+      </div>
+      <div class="bam-gallery-types" role="group" aria-label="按类型筛选">
+        <button type="button" value="all" aria-pressed="true">全部</button>
+        <button type="button" value="story" aria-pressed="false">剧情配图</button>
+        <button type="button" value="avatar" aria-pressed="false">生成头像</button>
       </div>
       <div class="bam-gallery-filters"><select aria-label="按角色卡筛选"></select><select aria-label="按出镜人物筛选"></select></div>
       <div class="bam-gallery-message" role="status"></div>
@@ -97,6 +104,8 @@ export function bindGallery(panel) {
     const more = root.querySelector('.bam-gallery-more');
     const reload = root.querySelector('.bam-gallery-reload');
     const caption = root.querySelector('.bam-gallery-count');
+    const types = root.querySelectorAll('.bam-gallery-types button');
+    let type = 'all';
     let all = [];
     let items = [];
     let revision = 0;
@@ -107,9 +116,10 @@ export function bindGallery(panel) {
     }
     function matchesCard(item) { return !cards.value || (item.card || '-')===cards.value; }
     function draw() {
-      items = all.filter(i=>matchesCard(i) && (!actors.value || i.participants.includes(actors.value)));
+      items = all.filter(i=>(type==='all' || (i.type || 'story')===type)
+        && matchesCard(i) && (!actors.value || i.participants.includes(actors.value)));
       caption.textContent = items.length+' 张';
-      status.textContent = items.length ? '' : all.length ? '没有符合条件的图片' : '暂无图片。生成的剧情配图会保存在这里。';
+      status.textContent = items.length ? '' : all.length ? '没有符合条件的图片' : '生成的剧情配图和头像会自动保存在这里。';
       releaseTiles(grid);
       grid.replaceChildren();
       for (const item of items.slice(0,limit)) {
@@ -117,16 +127,17 @@ export function bindGallery(panel) {
         tile.type = 'button';
         tile.className = 'bam-gallery-tile';
         const image = doc.createElement('img');
-        image.alt = item.description || people(item) || '剧情图片';
+        image.alt = item.description || people(item) || typeName(item);
         image.loading = 'lazy';
         image.decoding = 'async';
         image.src = pictureUrl(item);
         const label = doc.createElement('span');
         label.textContent = people(item) || cardName(item.card);
+        if (type==='all' && item.type==='avatar') label.className = 'bam-gallery-avatar';
         const date = doc.createElement('small');
         date.textContent = formatTime(item.time);
         tile.append(image,label,date);
-        tile.setAttribute('aria-label','查看'+label.textContent+' · '+date.textContent);
+        tile.setAttribute('aria-label','查看'+typeName(item)+' · '+label.textContent+' · '+date.textContent);
         tile.onclick = ()=>viewer(item.id,()=>items,load,picker);
         grid.append(tile);
         layout?.observe(tile);
@@ -150,6 +161,13 @@ export function bindGallery(panel) {
         if (root.isConnected && current===revision) status.textContent = error.message;
       } finally { if (current===revision) reload.disabled = false; }
     }
+    for (const button of types) button.onclick = ()=>{
+      if (type===button.value) return;
+      type = button.value;
+      for (const option of types) option.setAttribute('aria-pressed',String(option===button));
+      limit = 24;
+      draw();
+    };
     cards.onchange = ()=>{limit=24; actorOptions(); draw();};
     actors.onchange = ()=>{limit=24; draw();};
     more.onclick = ()=>{limit+=24; draw();};
@@ -208,7 +226,7 @@ export function bindGallery(panel) {
       find('.bam-gallery-position').textContent = (index+1)+' / '+items.length;
       image.src = pictureUrl(item);
       find('.bam-gallery-info strong').textContent = [cardName(item.card),people(item)].filter(Boolean).join(' · ');
-      find('.bam-gallery-info small').textContent = new Date(item.time).toLocaleString('zh-CN')+' · '+(item.model || '模型未记录');
+      find('.bam-gallery-info small').textContent = typeName(item)+' · '+new Date(item.time).toLocaleString('zh-CN')+' · '+(item.model || '模型未记录');
       find('.bam-gallery-info summary').textContent = item.prompt ? '生成提示词' : '画面描述';
       find('.bam-gallery-prompt').textContent = item.prompt || item.description || '未记录';
       target.hidden = true;
@@ -216,6 +234,7 @@ export function bindGallery(panel) {
       prev.disabled = index===0;
       next.disabled = index===items.length-1;
       if (redraw) {
+        redraw.textContent = item.type==='avatar' ? '再生成一张' : '重新生成';
         redraw.disabled = !service.avatarEnabled || !item.description;
         if (!item.description) note.textContent = '缺少画面描述，无法重新生成。';
         else if (!service.avatarEnabled) note.textContent = '开启 AI 生图后可重新生成。';
@@ -320,22 +339,27 @@ export function bindGallery(panel) {
           link.download = '绘境-'+item.time+'.webp';
           link.click();
         } else if (action==='delete' || action==='redraw') {
+          const avatar = item.type==='avatar';
+          let nextId;
           if (action==='delete') {
-            if (!doc.defaultView.confirm('从所有设备删除这张图？原消息将只显示描述，已另存的头像和参考图会保留。')) return;
+            const warning = avatar ? '从所有设备的图库删除这张头像？' : '从所有设备删除这张图？原消息将只显示描述。';
+            if (!doc.defaultView.confirm(warning+'已设置的头像和参考图会保留。')) return;
             await api('delete',{id:item.id,version:item.version});
           } else {
             const noRef = item.participants.length && service.config.references && (!item.card || item.card!==storyCardScope());
-            const warning = noRef ? '当前角色卡与原图不匹配，仅使用文字描述。' : '';
-            if (!doc.defaultView.confirm(warning+'使用当前生图设置重新生成并替换原图？这会消耗额度。')) return;
+            const warning = avatar
+              ? (service.config.references ? '以这张头像为参考，' : '仅使用原提示词，')+'再生成一张头像？原图会保留，角色头像不变。'
+              : (noRef ? '当前角色卡与原图不匹配，仅使用文字描述。' : '')+'使用当前生图设置重新生成并替换原图？';
+            if (!doc.defaultView.confirm(warning+'这会消耗额度。')) return;
             note.textContent='生成中…';
-            await service.redraw(item,AbortSignal.timeout(270000));
+            nextId = await service.redraw(item,AbortSignal.timeout(270000));
           }
-          panel.onImagesChanged(false);
+          if (!avatar) panel.onImagesChanged(false);
           if (action==='delete') view.close();
           await reload();
           if (!root.isConnected) return;
           items=getItems();
-          show(items.findIndex(i=>i.id===item.id));
+          show(items.findIndex(i=>i.id===nextId));
         }
       });
     };

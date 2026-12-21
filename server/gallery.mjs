@@ -53,14 +53,15 @@ export async function savePicture(path,bytes,details,{importing=false}={}) {
   } finally { await remove(tmp); }
 }
 
-async function item(dir,id) {
+export async function galleryItem(dir,id) {
   const path = picturePath(dir,id);
   const {version} = await result(path);
   if (!version) return null;
   let data = {};
   try { data = JSON.parse(await readFile(sidecar(path,version),'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
-  return {id,version,time:Number(BigInt(version)/1000000n),card:data.card || '',
+  // Pictures created before types were recorded were all story illustrations.
+  return {id,version,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
     participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || ''};
 }
 
@@ -75,7 +76,7 @@ export function registerGallery(route,running,failures) {
     const ids = files.filter(f=>f.isFile() && /^[a-f0-9]{64}\.webp$/.test(f.name)).map(f=>f.name.slice(0,-5));
     const items = [];
     for (let i=0;i<ids.length;i+=24) {
-      const batch = await Promise.all(ids.slice(i,i+24).map(id=>item(scope.dir,id)));
+      const batch = await Promise.all(ids.slice(i,i+24).map(id=>galleryItem(scope.dir,id)));
       items.push(...batch.filter(Boolean));
     }
     res.json({items:items.sort((a,b)=>b.time-a.time || b.version.localeCompare(a.version))});

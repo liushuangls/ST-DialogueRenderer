@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.25.0";
-import { registerImages } from "../server/index.mjs?v=2.25.0";
+import { toWebP } from "../server/webp.mjs?v=2.26.0";
+import { registerImages } from "../server/index.mjs?v=2.26.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -66,7 +66,7 @@ async function fixture(t,output=b64) {
     });
     return async (account,route,body={})=>{
       const req={user:account?{directories:{root:join(dir,account)}}:null,params:{id:body.id},body};
-      const res={code:200,set(){},status(code){this.code=code;return this;},type(mime){this.mime=mime;return this;},
+      const res={code:200,headers:{},set(key,value){this.headers[key]=value;},status(code){this.code=code;return this;},type(mime){this.mime=mime;return this;},
         send(bytes){this.body=bytes;},json(data){this.body=data;}};
       await routes.get('/'+route)(req,res);
       return res;
@@ -247,18 +247,31 @@ test('a new account can configure its provider with no existing connection file'
   assert.equal(stored.size,1);
 });
 
-test('avatar previews use the selected provider, enforce generation mode and return WebP without saving story files',async t=>{
+test('every successful avatar preview is saved separately before adoption, even with identical pixels',async t=>{
   const portrait=PNG.sync.read(png);
   portrait.data[3]=0;
   portrait.data[7]=112;
-  const {send,upstream,dir}=await fixture(t,PNG.sync.write(portrait).toString('base64'));
-  const input={description:'短发，穿米白色夹克',participants:['林雪'],references:[]};
+  const {send,upstream,mount}=await fixture(t,PNG.sync.write(portrait).toString('base64'));
+  const input={card:'card:相册卡.png',description:'短发，穿米白色夹克',participants:['林雪'],references:[]};
   assert.equal((await send('avatar',input)).code,409);
   assert.equal(upstream.length,0);
   await send('settings',{save:prefs});
   assert.equal((await send('avatar',{...input,participants:[]})).code,400);
+  assert.equal((await send('avatar',{...input,card:'bad-card'})).code,400);
+  assert.equal(upstream.length,0);
   const preview=await send('avatar',input);
   assert.equal(preview.mime,'image/webp');
+  const firstId=preview.headers['X-Huijing-Image-Id'];
+  assert.match(firstId,/^[a-f0-9]{64}$/);
+  const first=(await send('gallery')).body.items[0];
+  assert.equal(first.id,firstId);
+  assert.equal(first.type,'avatar');
+  assert.equal(first.card,input.card);
+  assert.deepEqual(first.participants,input.participants);
+  assert.equal(first.model,prefs.model);
+  assert.equal(first.description,input.description);
+  assert.deepEqual((await send('file/:id',{id:firstId})).body,preview.body);
+  assert.equal((await send('generate',{...payload,id:firstId,replace:first.version})).code,409);
   await init(await WebAssembly.compile(await readFile(new URL(import.meta.resolve('@jsquash/webp/codec/dec/webp_dec.wasm')))));
   const decoded=await decodeWebP(new Uint8Array(preview.body).buffer);
   assert.deepEqual([decoded.data[3],decoded.data[7],decoded.data[11]],[0,112,255]);
@@ -267,11 +280,14 @@ test('avatar previews use the selected provider, enforce generation mode and ret
   assert.equal(data.background,'transparent');
   assert.equal(data.output_format,'png');
   assert.match(data.prompt,/背景完全透明/);
+  assert.equal(first.prompt,data.prompt);
   assert.equal(data.model,prefs.model);
   assert.match(data.prompt,/短发，穿米白色夹克/);
   const references=[{name:'林雪',data:b64}];
   await send('settings',{save:{...prefs,mode:'auto'}});
-  const next=await send('avatar',{...input,references});
+  const next=await send('avatar',{...input,card:'global',references});
+  const nextId=next.headers['X-Huijing-Image-Id'];
+  assert.notEqual(nextId,firstId);
   assert.deepEqual(next.body,preview.body);
   assert.match(upstream[1].data.toString(),/name="background"\r?\n\r?\ntransparent/);
   assert.match(upstream[1].data.toString(),/name="output_format"\r?\n\r?\npng/);
@@ -285,7 +301,19 @@ test('avatar previews use the selected provider, enforce generation mode and ret
   assert.equal(failed.code,502);
   assert.match(failed.body.error,/额度不足/);
   assert.doesNotMatch(JSON.stringify(failed.body),/private/);
-  await assert.rejects(readFile(join(dir,'one','huijing-images','pictures')),e=>e.code==='ENOENT');
+  const afterRestart=mount();
+  const items=(await afterRestart('one','gallery')).body.items;
+  assert.equal(items.length,2);
+  assert.deepEqual(items.find(i=>i.id===firstId),first);
+  const second=items.find(i=>i.id===nextId);
+  assert.equal(second.type,'avatar');
+  assert.equal(second.card,'global');
+  assert.match(second.prompt,/参考图 1 对应「林雪」/);
+  assert.doesNotMatch(JSON.stringify(items),/private-token|iVBOR/);
+  assert.deepEqual((await afterRestart('two','gallery')).body.items,[]);
+  assert.equal((await afterRestart('two','file/:id',{id:nextId})).code,404);
+  assert.equal((await send('delete',{id:firstId,version:first.version})).code,200);
+  assert.deepEqual((await send('gallery')).body.items,[second]);
 });
 
 test('gallery is private, lists newest first, replaces metadata, guards stale deletes and accepts legacy images',async t=>{
@@ -296,6 +324,7 @@ test('gallery is private, lists newest first, replaces metadata, guards stale de
   await result();
   const first=(await send('gallery')).body.items[0];
   assert.equal(first.id,id);
+  assert.equal(first.type,'story');
   assert.equal(first.card,'card:相册卡.png');
   assert.equal(first.model,prefs.model);
   assert.deepEqual(first.participants,['甲']);
@@ -311,6 +340,7 @@ test('gallery is private, lists newest first, replaces metadata, guards stale de
   const items=(await send('gallery')).body.items;
   assert.equal(items.length,2);
   assert.equal(items[0].id,legacy);
+  assert.equal(items[0].type,'story');
   assert.equal(items[0].card,'');
   assert.equal(items[0].model,'');
   await send('generate',{...payload,card:first.card,replace:first.version,description:'夜色'});

@@ -1,6 +1,6 @@
-import { storyCardScope } from "./context.js?v=2.25.0";
-import { contentId } from "./portrait-sources.js?v=2.25.0";
-import { speakerName } from "./role-rules.js?v=2.25.0";
+import { storyCardScope } from "./context.js?v=2.26.0";
+import { contentId } from "./portrait-sources.js?v=2.26.0";
+import { speakerName } from "./role-rules.js?v=2.26.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -51,7 +51,7 @@ export class ImageService {
     if (route === 'avatar' && response.ok) {
       const blob = await response.blob();
       if (blob.type !== 'image/webp' || !blob.size) throw new Error('未收到 WebP 头像，请更新绘境服务端');
-      return blob;
+      return {blob,id:response.headers.get('X-Huijing-Image-Id')};
     }
     const data = await response.json().catch(()=>null);
     if (!response.ok || !data) throw new Error(data?.error || '绘境服务端请求失败（'+response.status+'）');
@@ -84,11 +84,11 @@ export class ImageService {
     return !this.error && this.config.mode !== 'off' && this.config.api?.hasKey !== false;
   }
 
-  async generateAvatar(name,prompt,url,signal) {
+  async generateAvatar(name,prompt,url,signal,card) {
     if (!this.avatarEnabled) throw new Error('请先在「图库 → 剧情图片设置」开启 AI 生图');
     if (!prompt.trim()) throw new Error('请输入头像提示词');
     const ref = this.config.references && url ? await reference(url,name,signal) : null;
-    return this.post('avatar',{description:prompt.trim(),participants:[name],references:ref?[ref]:[]},signal);
+    return this.post('avatar',{card,description:prompt.trim(),participants:[name],references:ref?[ref]:[]},signal);
   }
 
   cancel() {
@@ -118,12 +118,18 @@ export class ImageService {
 
   async redraw(item,signal) {
     const {id,version,card,description,participants} = item;
+    if (item.type === 'avatar') {
+      const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card);
+      if (!created.id) throw new Error('未确认新头像已入库，请刷新图库并检查绘境服务端版本');
+      return created.id;
+    }
     const active = storyCardScope(this.getContext());
     const sameCard = !!card && card === active;
     const job = await this.submit({id,replace:version,card,description,participants,automatic:false},
       ()=>storyCardScope(this.getContext()) === active,signal,sameCard);
     const state = await this.waitForImage(id,job,signal);
     if (state.error || state.state !== 'ready') throw new Error(state.error || '图片未生成，请刷新图库');
+    return id;
   }
 
   picture(scope,entry,userName,isCurrent = ()=>true) {
