@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.26.1";
-import { imageHost } from "./image-host.js?v=2.26.1";
-import { contentId } from "../src/portrait-sources.js?v=2.26.1";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.26.2";
+import { imageHost } from "./image-host.js?v=2.26.2";
+import { contentId } from "../src/portrait-sources.js?v=2.26.2";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.26.1";
-import { AvatarDB } from "../src/storage.js?v=2.26.1";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.26.1";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.26.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.26.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.1";
-import { createExtension } from "../src/extension.js?v=2.26.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.26.1";
+import { ImageService } from "../src/image-service.js?v=2.26.2";
+import { AvatarDB } from "../src/storage.js?v=2.26.2";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.26.2";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.26.2";
+import { parseDialogueLine } from "../src/protocol.js?v=2.26.2";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.2";
+import { createExtension } from "../src/extension.js?v=2.26.2";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.26.2";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.26.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.26.1";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.26.2";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.26.2";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -106,7 +106,8 @@ test('default injection covers every record with parseable fields and keeps disa
     assert.match(slot('say'),/@think:/);
     assert.match(slot('chat'),/原生 Emoji/);
     assert.match(slot('image'),/主动.*配图.*简短闲聊.*可省略/);
-    assert.match(slot('image'),/每次回复通常只配 1 张.*聊天发图/);
+    assert.match(slot('image'),/不同场景.*分别配图/);
+    assert.doesNotMatch(slot('image'),/最有画面感的一刻|[一1]\s*张|算在内/);
     const seen = new Set();
     for (const line of records()) {
       const entry = parseDialogueLine(line);
@@ -677,7 +678,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.26.1");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.26.2");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -797,6 +798,23 @@ test('auto mode only runs after a new complete reply, deduplicates requests and 
     emit('received',0,'normal'); await tick();
     assert.equal(calls.length,1);
   } finally { restore(); await f.close(); }
+});
+
+test('a single reply can generate a chat photo and separate story illustrations',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  try {
+    await f.app.controller.imageService.refresh({mode:'auto'});
+    const body=f.dom.window.document.querySelector('.mes_text');
+    const lines=['@image:林雪|林雪|林雪|车窗边的自拍','列车靠站了。','@image:-|雨中的站台',
+      '夜幕降临，河畔亮了起来。','@image:-|河面上的烟花'];
+    f.context.chat[0].mes=lines.join('\n');
+    body.innerHTML=lines.map(line=>'<p>'+line+'</p>').join('');
+    for (const received of f.events.get('received')) received(0,'normal');
+    await tick();
+    assert.deepEqual(host.requests.map(r=>r.body.description).sort(),['车窗边的自拍','雨中的站台','河面上的烟花'].sort());
+    assert.equal(body.querySelectorAll('.bd-image-result').length,3);
+  } finally { host.restore(); await f.close(); }
 });
 
 test('images send only assigned cast references and share an account-independent message hash across devices',async()=>{
