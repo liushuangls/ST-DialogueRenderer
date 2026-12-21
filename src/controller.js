@@ -1,12 +1,12 @@
-import { storyCardScope } from "./context.js?v=2.26.2";
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.26.2";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.26.2";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.26.2";
-import { MODULES } from "./modules.js?v=2.26.2";
-import { isDialogueCandidate } from "./protocol.js?v=2.26.2";
-import { findProfile } from "./social-profile.js?v=2.26.2";
-import { contactHistory } from "./contacts.js?v=2.26.2";
-import { icon } from "./story-cards.js?v=2.26.2";
+import { storyCardScope } from "./context.js?v=2.26.3";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.26.3";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.26.3";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.26.3";
+import { MODULES } from "./modules.js?v=2.26.3";
+import { isDialogueCandidate } from "./protocol.js?v=2.26.3";
+import { findProfile } from "./social-profile.js?v=2.26.3";
+import { contactHistory } from "./contacts.js?v=2.26.3";
+import { icon } from "./story-cards.js?v=2.26.3";
 
 export class DialogueController {
   constructor({ getContext, assets, imageService, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {

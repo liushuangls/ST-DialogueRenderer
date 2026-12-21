@@ -1,6 +1,6 @@
-import { storyCardScope } from "./context.js?v=2.26.2";
-import { contentId } from "./portrait-sources.js?v=2.26.2";
-import { speakerName } from "./role-rules.js?v=2.26.2";
+import { storyCardScope } from "./context.js?v=2.26.3";
+import { contentId } from "./portrait-sources.js?v=2.26.3";
+import { speakerName } from "./role-rules.js?v=2.26.3";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);

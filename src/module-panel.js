@@ -1,10 +1,10 @@
-import { bindImagePanel } from "./image-panel.js?v=2.26.2";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.26.2";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.26.2";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.26.2";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.26.2";
-import { decorateMessage } from "./dom-renderer.js?v=2.26.2";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.26.2";
+import { bindImagePanel } from "./image-panel.js?v=2.26.3";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.26.3";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.26.3";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.26.3";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.26.3";
+import { decorateMessage } from "./dom-renderer.js?v=2.26.3";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.26.3";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
