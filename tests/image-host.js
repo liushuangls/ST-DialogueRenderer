@@ -37,7 +37,7 @@ export function imageHost(context,generate) {
       const blob=await response.blob();
       const imageId=version.padStart(64,'0');
       portraits.set(imageId,blob);
-      pictures.set(imageId,{id:imageId,type:'avatar',version,card:body.card,time:Date.now(),model:settings.model,
+      pictures.set(imageId,{id:imageId,type:'avatar',version,fileSize:blob.size,card:body.card,time:Date.now(),model:settings.model,
         description:body.description,participants:body.participants,prompt:body.description});
       return new Response(blob,{headers:{'X-Huijing-Image-Id':imageId}});
     }
@@ -52,7 +52,7 @@ export function imageHost(context,generate) {
       requests.push({url,options,body});
       const error=await generate?.(requests.length);
       if (error) return error;
-      const ready={state:'ready',type:'story',version:String(requests.length),id,card:body.card || '',time:Date.now(),model:settings.model,
+      const ready={state:'ready',type:'story',version:String(requests.length),fileSize:requests.length*524288,id,card:body.card || '',time:Date.now(),model:settings.model,
         description:body.description,participants:body.participants,prompt:body.description};
       pictures.set(id,ready);
       return Response.json({...ready,imported:url.endsWith('/import')});

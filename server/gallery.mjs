@@ -11,7 +11,7 @@ export function picturePath(dir,id) {
 export async function result(path) {
   try {
     const file = await stat(path,{bigint:true});
-    return {state:'ready',version:file.mtimeNs.toString()};
+    return {state:'ready',version:file.mtimeNs.toString(),fileSize:Number(file.size)};
   } catch (error) {
     if (error.code === 'ENOENT') return {state:'empty'};
     throw error;
@@ -55,13 +55,13 @@ export async function savePicture(path,bytes,details,{importing=false}={}) {
 
 export async function galleryItem(dir,id) {
   const path = picturePath(dir,id);
-  const {version} = await result(path);
+  const {version,fileSize} = await result(path);
   if (!version) return null;
   let data = {};
   try { data = JSON.parse(await readFile(sidecar(path,version),'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   // Pictures created before types were recorded were all story illustrations.
-  return {id,version,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
+  return {id,version,fileSize,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
     participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || ''};
 }
 

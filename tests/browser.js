@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.26.0";
-import { createExtension } from "../src/extension.js?v=2.26.0";
-import { MODULES } from "../src/modules.js?v=2.26.0";
-import { AvatarDB } from "../src/storage.js?v=2.26.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.26.0";
+import { imageHost } from "./image-host.js?v=2.26.1";
+import { createExtension } from "../src/extension.js?v=2.26.1";
+import { MODULES } from "../src/modules.js?v=2.26.1";
+import { AvatarDB } from "../src/storage.js?v=2.26.1";
+import { buildColorConfigKey } from "../src/context.js?v=2.26.1";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -671,9 +671,18 @@ try {
     album.querySelector('.bam-gallery-tile').click();
     const viewer=()=>document.querySelector('.bam-gallery-overlay:last-child');
     await until(()=>viewer()?.querySelector('.bam-gallery-stage img')?.naturalWidth);
+    const sizeLine=()=>viewer().querySelector('.bam-gallery-size').textContent;
+    const dimensions=()=>{
+      const image=viewer().querySelector('.bam-gallery-stage img');
+      return image.naturalWidth+' × '+image.naturalHeight+' px';
+    };
+    await until(()=>sizeLine().endsWith(dimensions()));
+    check(sizeLine().includes('1.50 MB') && fits(viewer().querySelector('.bam-gallery-size')),'gallery file size and dimensions');
     check(fits(viewer()) && fits(viewer().querySelector('.bam-gallery-actions')),'gallery detail overflow');
     viewer().querySelector('[aria-label=下一张]').click();
     check(viewer().querySelector('.bam-gallery-position').textContent==='2 / 2','next image');
+    await until(()=>sizeLine().endsWith(dimensions()));
+    check(sizeLine().includes('1.00 MB'),'previous file size retained after navigation');
     viewer().querySelector('[data-action=avatar]').click();
     const assign=viewer().querySelector('.bam-gallery-target');
     assign.querySelector('input').value='图库摄像师';
@@ -719,6 +728,8 @@ try {
     viewer().querySelector('.bam-gallery-types [value=avatar]').click();
     check(viewer().querySelectorAll('.bam-gallery-tile').length===1 && fits(viewer()),'avatar picker filter');
     viewer().querySelector('.bam-gallery-tile').click();
+    await until(()=>sizeLine().endsWith(dimensions()));
+    check(sizeLine().startsWith('生成头像 · ') && sizeLine().includes(' KB'),'portrait picker size');
     viewer().querySelector('[data-action=pick]').click();
     await until(()=>editor()?.querySelector('.bam-current-image strong').textContent==='图库参考图');
     editor().querySelector('.bam-back').click();

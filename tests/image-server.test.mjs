@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.26.0";
-import { registerImages } from "../server/index.mjs?v=2.26.0";
+import { toWebP } from "../server/webp.mjs?v=2.26.1";
+import { registerImages } from "../server/index.mjs?v=2.26.1";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -266,6 +266,7 @@ test('every successful avatar preview is saved separately before adoption, even 
   const first=(await send('gallery')).body.items[0];
   assert.equal(first.id,firstId);
   assert.equal(first.type,'avatar');
+  assert.equal(first.fileSize,preview.body.length);
   assert.equal(first.card,input.card);
   assert.deepEqual(first.participants,input.participants);
   assert.equal(first.model,prefs.model);
@@ -325,6 +326,7 @@ test('gallery is private, lists newest first, replaces metadata, guards stale de
   const first=(await send('gallery')).body.items[0];
   assert.equal(first.id,id);
   assert.equal(first.type,'story');
+  assert.equal(first.fileSize,(await send('file/:id',{id})).body.length);
   assert.equal(first.card,'card:相册卡.png');
   assert.equal(first.model,prefs.model);
   assert.deepEqual(first.participants,['甲']);
@@ -341,6 +343,7 @@ test('gallery is private, lists newest first, replaces metadata, guards stale de
   assert.equal(items.length,2);
   assert.equal(items[0].id,legacy);
   assert.equal(items[0].type,'story');
+  assert.equal(items[0].fileSize,webp.length);
   assert.equal(items[0].card,'');
   assert.equal(items[0].model,'');
   await send('generate',{...payload,card:first.card,replace:first.version,description:'夜色'});

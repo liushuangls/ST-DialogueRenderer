@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.26.0";
-import { imageHost } from "./image-host.js?v=2.26.0";
-import { contentId } from "../src/portrait-sources.js?v=2.26.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.26.1";
+import { imageHost } from "./image-host.js?v=2.26.1";
+import { contentId } from "../src/portrait-sources.js?v=2.26.1";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.26.0";
-import { AvatarDB } from "../src/storage.js?v=2.26.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.26.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.26.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.26.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.0";
-import { createExtension } from "../src/extension.js?v=2.26.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.26.0";
+import { ImageService } from "../src/image-service.js?v=2.26.1";
+import { AvatarDB } from "../src/storage.js?v=2.26.1";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.26.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.26.1";
+import { parseDialogueLine } from "../src/protocol.js?v=2.26.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.1";
+import { createExtension } from "../src/extension.js?v=2.26.1";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.26.1";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.26.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.26.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.26.1";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.26.1";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -105,6 +105,8 @@ test('default injection covers every record with parseable fields and keeps disa
     assert.equal(slot('think'),'');
     assert.match(slot('say'),/@think:/);
     assert.match(slot('chat'),/原生 Emoji/);
+    assert.match(slot('image'),/主动.*配图.*简短闲聊.*可省略/);
+    assert.match(slot('image'),/每次回复通常只配 1 张.*聊天发图/);
     const seen = new Set();
     for (const line of records()) {
       const entry = parseDialogueLine(line);
@@ -125,6 +127,9 @@ test('default injection covers every record with parseable fields and keeps disa
       }
       await f.app.setSettings({[key]:true});
     }
+    const custom='仅按我的要求配图。';
+    await f.app.setSettings({modulePrompts:{image:custom}});
+    assert.equal(slot('image'),custom);
   } finally { await f.close(); }
 });
 
@@ -672,7 +677,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.26.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.26.1");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1009,6 +1014,7 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     const viewer=()=>doc.querySelector('.bam-gallery-overlay');
     const redraw=viewer().querySelector('[data-action=redraw]');
     assert.equal(redraw.textContent,'再生成一张');
+    assert.equal(viewer().querySelector('.bam-gallery-size').textContent,'生成头像 · 5 B');
     redraw.click();await tick();
     assert.equal(host.requests[3].url,'/api/plugins/huijing-images/avatar');
     assert.equal(host.requests[3].body.description,other.value);
@@ -1071,6 +1077,7 @@ test('gallery filters by card and cast, redraws the right image, and removes its
     tiles()[0].click();
     const viewer=()=>doc.querySelector('.bam-gallery-overlay');
     assert.equal(viewer().querySelector('.bam-gallery-prompt').textContent,'窗边的甲');
+    assert.equal(viewer().querySelector('.bam-gallery-size').textContent,'剧情配图 · 512.0 KB');
     doc.defaultView.confirm=()=>false;
     viewer().querySelector('[data-action=delete]').click();
     await tick();
@@ -1083,6 +1090,7 @@ test('gallery filters by card and cast, redraws the right image, and removes its
     assert.equal(host.requests[1].body.replace,'1');
     assert.equal(host.requests[1].body.references.length,1);
     assert.match(body.querySelector('.bd-image-result').src,/v=2$/);
+    assert.equal(viewer().querySelector('.bam-gallery-size').textContent,'剧情配图 · 1.00 MB');
     viewer().querySelector('[data-action=delete]').click();
     await tick();
     assert.equal(viewer(),null);
