@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.24.2";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.24.2";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.25.0";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.25.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -73,6 +73,7 @@ function avatarView() {
         ${search('搜索头像、作品或分组')}${gallery()}
       </details>
       <button id="bam-upload-area" type="button" title="点击或拖入图片，最大 2 MB">${icon('upload')}上传头像</button>
+      <button type="button" id="bam-gallery-avatar">${icon('image')}从图库选择</button>
       <button class="bam-btn-generate" id="bam-new-avatar" type="button" hidden>${icon('sparkle')}生成头像</button>
       <input id="bam-file-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
     </div>
@@ -89,6 +90,11 @@ function avatarView() {
       <div class="bam-end"><button id="bam-btn-cancel-upload">取消</button><button class="bam-primary" id="bam-btn-confirm-upload">保存头像</button></div>
     </div>
     <div id="bam-role-list"></div>
+    <details id="bam-avatar-moods" class="bam-options">
+      <summary>情绪与差分匹配</summary>
+      <small>匹配词决定使用哪张情绪差分，未匹配时使用基础头像。</small>
+      <div class="bam-groups"></div>${saveBar('mood','词表')}
+    </details>
     <div class="bam-assigned">
       <div class="bam-list-head"><strong>已指定头像</strong><span id="bam-stats"></span></div>
       <div id="bam-filter-avatars" hidden>${search('搜索角色名')}</div>
@@ -180,8 +186,8 @@ export function panelHTML() {
     ['modules', 'modules', '渲染模块', '渲染模块', ''],
     ['avatar', 'user', '角色头像', '头像管理', avatarView()],
     ['pool', 'grid', '头像池', '头像池管理', poolView()],
+    ['gallery','image','图库','图库','<div class="bam-gallery-options"></div><div class="bam-gallery-browser"></div>'],
     ['style', 'book', '正文美化', '正文美化', readingView()],
-    ['mood', 'prompt', '提示词', '情绪与提示词', ''],
   ];
   return `<div id="bam-panel">
     <div id="bam-drag-handle">
@@ -217,6 +223,7 @@ export function avatarItemHTML(avatar, blobUrl, color, source) {
       <div class="bam-row-actions">${[['replace','上传替换'],['aliases','别名'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除']].map(([key,title]) =>
         `<button class="bam-action-btn bam-btn-${key}" data-name="${name}">${title}</button>`).join('')}</div>
       <div class="bam-row-images">
+        <button type="button" class="bam-action-btn bam-btn-gallery" data-name="${name}">图库选图</button>
         <button type="button" class="bam-action-btn bam-btn-reference" data-name="${name}">${icon('image')}生图参考图</button>
         <button type="button" class="bam-action-btn bam-btn-generate" data-name="${name}" hidden>${icon('sparkle')}生成头像</button>
       </div>

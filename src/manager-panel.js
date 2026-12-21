@@ -1,18 +1,19 @@
-import { openPortraitTool } from "./portrait-tool.js?v=2.24.2";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.24.2";
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.24.2";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.24.2";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.24.2";
-import { STORE_AVATARS } from "./storage.js?v=2.24.2";
-import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.24.2";
-import { buildDefaultPrompt, loadPromptSettings } from "./protocol.js?v=2.24.2";
-import { bindPoolPicker, bindPoolManager } from "./pool-picker.js?v=2.24.2";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.24.2";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText, saveBar } from "./panel-view.js?v=2.24.2";
+import { bindGallery } from "./gallery.js?v=2.25.0";
+import { openPortraitTool } from "./portrait-tool.js?v=2.25.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.25.0";
+import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.25.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.25.0";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.25.0";
+import { STORE_AVATARS } from "./storage.js?v=2.25.0";
+import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.25.0";
+import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.25.0";
+import { bindPoolPicker, bindPoolManager } from "./pool-picker.js?v=2.25.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.25.0";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.25.0";
 
-import { bindModules } from "./module-panel.js?v=2.24.2";
-import { bindRoles } from "./role-panel.js?v=2.24.2";
-import { combinedPrompt } from "./modules.js?v=2.24.2";
+import { bindModules } from "./module-panel.js?v=2.25.0";
+import { bindRoles } from "./role-panel.js?v=2.25.0";
+import { combinedPrompt } from "./modules.js?v=2.25.0";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 
@@ -58,10 +59,8 @@ class AvatarManagerPanel {
     this._charId = '';
     this._charName = '';
     this._expandedMoodName = null;
-    this._moodConfigLoaded = false;
     this._moodConfigDirty = false;
     this._moodConfigDraft = null;
-    this._boundMoodTab = null;
     this._promptDraft = '';
     this._avatarSyncUnsubscribe = avatarSync?.subscribe(status => {
       this._avatarSyncStatus = status;
@@ -405,7 +404,11 @@ class AvatarManagerPanel {
       this.currentTab = 'avatar';
       this.roles = bindRoles(this);
       this.modules = bindModules(this);
+      this.gallery = bindGallery(this);
       this._bindEvents();
+      await this._loadPromptEditors();
+      if (!container.isConnected) return;
+      this._bindPromptEditors();
       if (tab !== 'avatar') await this._switchTab(tab);
       this._renderAvatarSyncStatus();
       this._renderStyleSyncStatus();
@@ -433,6 +436,8 @@ class AvatarManagerPanel {
       clearTimeout(this._livePreviewTimer);
       this._livePreviewTimer = null;
     }
+    this.gallery?.dispose();
+    this.gallery = null;
     this.portraitTool?.dispose();
     this.modules?.dispose();
     this.modules = null;
@@ -448,10 +453,8 @@ class AvatarManagerPanel {
     this.pendingFile = null;
     this._styleDraftLoaded = false;
     this._styleDraftDirty = false;
-    this._moodConfigLoaded = false;
     this._moodConfigDirty = false;
     this._moodConfigDraft = null;
-    this._boundMoodTab = null;
     this._promptDraft = '';
     this._pendingBubbleRefresh = false;
     this._pendingBubbleRefreshDelay = 0;
@@ -475,6 +478,8 @@ class AvatarManagerPanel {
     const doc = this.document;
     const preview = doc.getElementById('bam-image-preview');
     if (preview) { preview.click(); return; }
+    if (this.gallery?.close()) return;
+    if (doc.querySelector('#bam-dialogue-template.bam-expanded')) { doc.getElementById('bam-expand-prompt').click(); return; }
     if (this.portraitTool) { this.portraitTool.close(); return; }
     const backup = doc.getElementById('bam-backup');
     if (backup.open) { backup.open = false; backup.querySelector('summary').focus(); return; }
@@ -600,6 +605,8 @@ class AvatarManagerPanel {
       e.target.value = '';
     });
 
+    const pickAvatar = name=>this.gallery.pick('从图库选择头像',{assign:true,name,scope:this._getActiveCharId()});
+    $('#bam-gallery-avatar').addEventListener('click',()=>pickAvatar(this.roles.current()));
     $('#bam-new-avatar').addEventListener('click',event=>openPortraitTool(this,event.currentTarget,'generate'));
     $('#bam-btn-cancel-upload').addEventListener('click', () => this._hideAliasInput());
     $('#bam-btn-confirm-upload').addEventListener('click', () => this._confirmUpload());
@@ -617,7 +624,7 @@ class AvatarManagerPanel {
       if (button.disabled) return;
       button.disabled = true;
       try {
-        if (this.currentTab === 'mood') await this.db.exportTemplateToFile();
+        if (this.currentTab === 'modules') await this.db.exportTemplateToFile();
         else if (this.currentTab === 'style') await this.db.exportStyleSettingsToFile();
         else await this.db.exportCharacterDataToFile(this._getActiveCharId());
       }
@@ -627,7 +634,7 @@ class AvatarManagerPanel {
 
     $('#bam-btn-import').addEventListener('click', () => {
       backup.open = false;
-      if ((this._styleDraftDirty || this._moodConfigDirty || this.pendingFile)
+      if ((this._styleDraftDirty || this._moodConfigDirty || this.modules.dirty() || this.pendingFile)
           && !doc.defaultView.confirm('导入文件可能会覆盖未保存的修改。继续导入？')) return;
       $('#bam-import-input').click();
     });
@@ -643,7 +650,7 @@ class AvatarManagerPanel {
         alert(msg);
         await this.onRefresh();
         await this._refreshList();
-        if (this.currentTab === 'mood') await this._loadMoodConfigTab();
+        if (result.template) await this._loadPromptEditors();
         if (this.currentTab === 'style') await this._loadStyleSettings();
       } catch (err) { alert('导入失败: ' + err.message); }
       finally {
@@ -664,6 +671,7 @@ class AvatarManagerPanel {
       else if (btn.classList.contains('bam-btn-aliases')) this.roles.open(name);
       else if (btn.classList.contains('bam-btn-rename')) this._showRename(btn, name);
       else if (btn.classList.contains('bam-btn-pool')) picker.open(name);
+      else if (btn.classList.contains('bam-btn-gallery')) pickAvatar(name);
       else if (btn.classList.contains('bam-btn-reference')) openPortraitTool(this,btn,'reference',name);
       else if (btn.classList.contains('bam-btn-generate')) openPortraitTool(this,btn,'generate',name);
       else if (btn.classList.contains('bam-btn-replace')) this._handleReplace(name);
@@ -1042,6 +1050,8 @@ class AvatarManagerPanel {
 
   async _switchTab(tabName) {
     const doc = this._getMainDocument();
+    const expanded = doc.querySelector('#bam-dialogue-template.bam-expanded');
+    if (expanded && tabName !== 'modules') doc.getElementById('bam-expand-prompt').click();
     this.currentTab = tabName;
     if (tabName !== 'avatar') doc.getElementById('bam-pool').open = false;
     for (const btn of doc.querySelectorAll('#bam-tab-bar .bam-tab-btn')) {
@@ -1052,18 +1062,15 @@ class AvatarManagerPanel {
     }
     const backup = doc.getElementById('bam-backup');
     backup.open = false;
-    backup.hidden = tabName === 'pool' || tabName === 'modules';
-    const scope = tabName === 'mood' ? '情绪与提示词' : tabName === 'style' ? '美化设置' : '角色头像';
+    backup.hidden = ['pool','gallery'].includes(tabName);
+    const scope = tabName === 'modules' ? '情绪与提示词' : tabName === 'style' ? '美化设置' : '角色头像';
     doc.getElementById('bam-btn-import').textContent = '导入' + scope;
     doc.getElementById('bam-btn-export').textContent = '导出' + scope;
-    if (tabName === 'modules') this.modules.update();
+    if (tabName === 'modules' || tabName === 'gallery') this.modules.update();
+    if (tabName === 'gallery') await this.gallery.refresh();
     if (tabName === 'avatar') await this._refreshList();
     if (tabName === 'pool') await this._renderPoolManager();
     if (tabName === 'style' && !this._styleDraftLoaded) await this._loadStyleSettings();
-    if (tabName === 'mood') {
-      if (!this._moodConfigLoaded) await this._loadMoodConfigTab();
-      this._updatePromptMode();
-    }
   }
 
   // -- 正文美化：加载配置 --
@@ -1145,14 +1152,16 @@ class AvatarManagerPanel {
 
   // -- 情绪配置 Tab --
 
-  async _loadMoodConfigTab() {
-    const { prompt, groups } = await loadPromptSettings(this.db);
+  async _loadPromptEditors() {
+    const {prompt,groups} = await loadPromptSettings(this.db);
+    if (!this.isOpen) return;
     this._promptDraft = prompt;
-    this._moodConfigDraft = groups.map(group => ({ ...group, words: [...group.words] }));
-    this._moodConfigLoaded = true;
-    this._moodConfigDirty = false;
-    this._renderMoodConfigContent();
-    this._bindMoodConfigEvents();
+    this._moodConfigDraft = groups.map(group=>({...group,words:[...group.words]}));
+    this.document.getElementById('bam-prompt-template').value = prompt;
+    this._updatePromptDraft(false);
+    this._renderMoodGroups();
+    this._updateMoodDraft(false);
+    this._updatePromptMode();
   }
 
   _updatePromptMode() {
@@ -1162,47 +1171,63 @@ class AvatarManagerPanel {
       : '当前使用模块独立提示词。台词和心声都开启且恢复默认后，将使用此合并模板。';
   }
 
-  _renderMoodConfigContent() {
-    const container = this.document.getElementById('bam-tab-mood');
-    if (!container) return;
-    container.classList.remove('bam-expanded');
-    container.innerHTML = `
-      <div class="bam-scroll">
-        <div class="bam-list-head"><label for="bam-prompt-template">注入提示词</label>
-          <span id="bam-prompt-length"></span><button type="button" id="bam-expand-prompt" aria-expanded="false">展开编辑</button>
-        </div>
-        <textarea id="bam-prompt-template" aria-label="注入提示词" spellcheck="false"></textarea>
-        <small id="bam-prompt-mode"></small>
-        <div class="bam-mood-title">情绪与差分匹配</div>
-        <small>匹配词只用于选择头像，未匹配时使用基础头像。</small>
-        <div class="bam-groups">${this._moodConfigDraft.map(moodGroupHTML).join('')}</div>
-      </div>${saveBar('mood', '')}`;
-    container.querySelector('#bam-prompt-template').value = this._promptDraft;
-    this._updatePromptMode();
-    this._updateMoodDraft(this._moodConfigDirty);
+  _renderMoodGroups() {
+    this.document.querySelector('#bam-avatar-moods .bam-groups').innerHTML = this._moodConfigDraft.map(moodGroupHTML).join('');
+  }
+
+  _updatePromptDraft(dirty) {
+    const doc = this.document;
+    doc.getElementById('bam-dialogue-template').classList.toggle('bam-dirty',dirty);
+    this.modules.markDirty();
+    doc.getElementById('bam-prompt-length').textContent = this._promptDraft.length + ' 字符';
+    doc.getElementById('bam-btn-save-prompt').disabled = !dirty;
+    doc.getElementById('bam-prompt-save-tip').textContent = dirty ? '尚未保存' : '已保存';
   }
 
   _updateMoodDraft(dirty) {
     this._moodConfigDirty = dirty;
     const doc = this.document;
-    doc.getElementById('bam-nav-mood').classList.toggle('bam-dirty', dirty);
-    doc.getElementById('bam-prompt-length').textContent = this._promptDraft.length + ' 字符';
+    doc.getElementById('bam-nav-avatar').classList.toggle('bam-dirty', dirty);
     doc.getElementById('bam-btn-save-mood').disabled = !dirty;
     doc.getElementById('bam-mood-save-tip').textContent = dirty ? '尚未保存' : '已保存';
   }
 
-  _bindMoodConfigEvents() {
-    const tab = this.document.getElementById('bam-tab-mood');
-    if (!tab || this._boundMoodTab === tab) return;
-    this._boundMoodTab = tab;
+  async _savePrompt() {
+    const saved = this._promptDraft;
+    await this.db.setConfig(PROMPT_TEMPLATE_KEY,validatePromptTemplate(saved));
+    await this.onPromptChanged();
+    if (this.isOpen) this._updatePromptDraft(this._promptDraft !== saved);
+  }
+
+  _bindPromptEditors() {
+    const doc = this.document;
+    const editor = doc.getElementById('bam-prompt-template');
+    const template = doc.getElementById('bam-dialogue-template');
+    editor.oninput = ()=>{
+      this._promptDraft = editor.value;
+      this._updatePromptDraft(true);
+    };
+    const expand = doc.getElementById('bam-expand-prompt');
+    expand.onclick = ()=>{
+      const full = template.classList.toggle('bam-expanded');
+      expand.setAttribute('aria-expanded',String(full));
+      expand.textContent = full ? '收起' : '展开编辑';
+      if (full) editor.focus();
+    };
+    doc.getElementById('bam-btn-reset-prompt').onclick = ()=>{
+      if (!confirm('恢复默认对白与心声提示词？保存后生效。')) return;
+      editor.value = this._promptDraft = buildDefaultPrompt();
+      this._updatePromptDraft(true);
+    };
+    doc.getElementById('bam-btn-save-prompt').onclick = ()=>this._savePrompt().catch(error=>{
+      doc.getElementById('bam-prompt-save-tip').textContent = error.message;
+    });
+    const tab = doc.getElementById('bam-avatar-moods');
     tab.addEventListener('input', event => {
       const input = event.target;
-      if (input.id === 'bam-prompt-template') {
-        this._promptDraft = input.value;
-      } else if (input.classList.contains('bam-mood-color-picker')) {
-        this._moodConfigDraft[Number(input.dataset.groupIndex)].color = input.value;
-        input.closest('.bam-mood-group').querySelector('i').style.setProperty('--dot', input.value);
-      } else return;
+      if (!input.classList.contains('bam-mood-color-picker')) return;
+      this._moodConfigDraft[Number(input.dataset.groupIndex)].color = input.value;
+      input.closest('.bam-mood-group').querySelector('i').style.setProperty('--dot', input.value);
       this._updateMoodDraft(true);
     });
     const redraw = (section, index) => {
@@ -1226,13 +1251,6 @@ class AvatarManagerPanel {
     });
     tab.addEventListener('click', async event => {
       const remove = event.target.closest('.bam-mood-word-delete');
-      if (event.target.id === 'bam-expand-prompt') {
-        const full = tab.classList.toggle('bam-expanded');
-        event.target.setAttribute('aria-expanded', String(full));
-        event.target.textContent = full ? '收起' : '展开编辑';
-        if (full) tab.querySelector('textarea').focus();
-        return;
-      }
       if (remove) {
         const index = Number(remove.dataset.groupIndex);
         const group = this._moodConfigDraft[index];
@@ -1240,11 +1258,10 @@ class AvatarManagerPanel {
         group.words.splice(Number(remove.dataset.wordIndex), 1);
         redraw(remove.closest('.bam-mood-group'), index);
       } else if (event.target.closest('#bam-btn-reset-mood')) {
-        if (!confirm('恢复默认提示词和情绪词表？保存后生效。')) return;
-        this._promptDraft = buildDefaultPrompt();
+        if (!confirm('恢复默认情绪词表？保存后生效。')) return;
         this._moodConfigDraft = DEFAULT_MOOD_GROUPS.map(group => ({ ...group, words: [...group.words] }));
-        this._moodConfigDirty = true;
-        this._renderMoodConfigContent();
+        this._renderMoodGroups();
+        this._updateMoodDraft(true);
       } else if (event.target.closest('#bam-btn-save-mood')) {
         await this._saveMoodConfig();
       }
@@ -1253,7 +1270,7 @@ class AvatarManagerPanel {
 
   async _saveMoodConfig() {
     try {
-      await this.db.savePromptSettings({ prompt: this._promptDraft, groups: this._moodConfigDraft });
+      await this.db.setConfig('mood_config', JSON.stringify({groups:this._moodConfigDraft}));
       await this.onPromptChanged();
       if (this.isOpen) this._updateMoodDraft(false);
       if (this._expandedMoodName) await this._renderMoodPanel(this._expandedMoodName);

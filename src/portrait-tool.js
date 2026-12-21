@@ -1,6 +1,6 @@
-import { GLOBAL_CHAR_ID, getCurrentCharId } from "./context.js?v=2.24.2";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.24.2";
-import { icon } from "./panel-view.js?v=2.24.2";
+import { GLOBAL_CHAR_ID, getCurrentCharId } from "./context.js?v=2.25.0";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.25.0";
+import { icon } from "./panel-view.js?v=2.25.0";
 
 export function openPortraitTool(panel,trigger,mode,name) {
   if (panel.portraitTool) return;
@@ -35,6 +35,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
           <small class="bam-tool-model"></small>` : `
           <small>上传清晰的单人照作为生图参考，不会更换聊天头像。支持 2 MB 以内的 JPG、PNG 和 WebP。</small>
           <input type="file" accept="image/jpeg,image/png,image/webp" hidden>`}
+        <button type="button" class="bam-tool-gallery">${icon('image')}从图库选择参考图</button>
         <button type="button" class="bam-tool-preview" hidden aria-label="查看大图"><img alt="预览"></button>
         <small class="bam-tool-status" role="status" aria-live="polite"></small>
       </div>
@@ -59,6 +60,9 @@ export function openPortraitTool(panel,trigger,mode,name) {
   input.value = name || panel.roles.current() || '';
   input.readOnly = !!name;
   if (generating) find('.bam-tool-model').textContent = service.config.model+' · 默认生成 1024 × 1024 透明背景头像，可能消耗额度。确认前不会更换头像。';
+  const gallery = find('.bam-tool-gallery');
+  gallery.hidden = generating && !service.config.references;
+  let galleryUrl;
   let source;
   let draft;
   let request;
@@ -72,6 +76,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
   function dispose() {
     request?.abort();
     if (draft) URL.revokeObjectURL(draft.url);
+    if (galleryUrl) URL.revokeObjectURL(galleryUrl);
     tool.remove();
     for (const child of siblings) child.inert = false;
     panel.portraitTool = null;
@@ -94,7 +99,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
   }
   function update() {
     start.disabled = busy || (generating && (!prompt.value.trim() || !input.value.trim()));
-    save.disabled = reset.disabled = toggle.disabled = busy;
+    save.disabled = reset.disabled = toggle.disabled = gallery.disabled = busy;
     input.disabled = busy;
     if (prompt) prompt.disabled = busy;
     save.hidden = !draft;
@@ -131,6 +136,13 @@ export function openPortraitTool(panel,trigger,mode,name) {
     message(generating ? '预览 · '+meta.width+' × '+meta.height+' · WebP' : '点「保存参考图」后生效。');
     preview.scrollIntoView?.({block:'nearest'});
   }
+  gallery.onclick = ()=>panel.gallery.pick('选择参考图',{selected:blob=>perform(async()=>{
+    if (!generating) return showDraft(blob,name);
+    if (galleryUrl) URL.revokeObjectURL(galleryUrl);
+    galleryUrl = URL.createObjectURL(blob);
+    source = {url:galleryUrl};
+    showSource('图库参考图','仅用于这次头像创作，不更换专属参考图。');
+  })});
   preview.onclick = ()=>panel._openImagePreview(draft.url,draft.target);
   if (prompt) prompt.oninput = input.oninput = update;
   start.onclick = ()=>{
@@ -190,6 +202,17 @@ export function openPortraitTool(panel,trigger,mode,name) {
     await finish(name);
   });
 
+  function showSource(label,hint) {
+    current.hidden = false;
+    const thumb = current.querySelector('button');
+    thumb.dataset.previewSrc = source.url;
+    thumb.dataset.previewTitle = name || '参考图';
+    thumb.querySelector('img').src = source.url;
+    current.querySelector('strong').textContent = label;
+    current.querySelector('small').textContent = hint;
+    toggle.hidden = !generating;
+    toggle.checked = generating;
+  }
   void perform(async()=>{
     if (!name) return;
     source = await assignedReference(db,scope,name);
@@ -199,15 +222,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
       return;
     }
     if (generating && !service.config.references) return;
-    current.hidden = false;
-    const thumb = current.querySelector('button');
-    thumb.dataset.previewSrc = source.url;
-    thumb.dataset.previewTitle = name;
-    thumb.querySelector('img').src = source.url;
-    current.querySelector('strong').textContent = source.custom?'专属参考图':'当前头像';
-    current.querySelector('small').textContent = generating?'关闭后仅使用提示词。'
-      : source.custom?'更换头像时仍会使用这张参考图。':'未单独设置，生图时使用此头像。';
-    toggle.hidden = !generating;
-    toggle.checked = generating;
+    showSource(source.custom?'专属参考图':'当前头像',generating?'关闭后仅使用提示词。'
+      : source.custom?'更换头像时仍会使用这张参考图。':'未单独设置，生图时使用此头像。');
   });
 }

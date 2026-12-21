@@ -9,6 +9,7 @@ export function imageHost(context,generate) {
   const previous=globalThis.fetch;
   globalThis.fetch=async (url,options)=>{
     if (!String(url).startsWith('/api/plugins/huijing-images/')) return previous(url,options);
+    if (url.includes('/file/')) return previous('/assets/portraits/anime03.webp');
     const body=JSON.parse(options.body);
     const id=body.id;
     if (url.endsWith('/test')) {
@@ -29,12 +30,18 @@ export function imageHost(context,generate) {
       const response=await generate?.(requests.length);
       return response ?? previous('/assets/portraits/anime03.webp');
     }
+    if (url.endsWith('/gallery')) return Response.json({items:[...pictures.values()].sort((a,b)=>b.time-a.time)});
+    if (url.endsWith('/delete')) {
+      pictures.delete(id);
+      return Response.json({deleted:true});
+    }
     if (url.endsWith('/status')) return Response.json(pictures.get(id) || {state:'empty'});
     if (url.endsWith('/generate') || url.endsWith('/import')) {
       requests.push({url,options,body});
       const error=await generate?.(requests.length);
       if (error) return error;
-      const ready={state:'ready',version:String(requests.length)};
+      const ready={state:'ready',version:String(requests.length),id,card:body.card || '',time:Date.now(),model:settings.model,
+        description:body.description,participants:body.participants,prompt:body.description};
       pictures.set(id,ready);
       return Response.json({...ready,imported:url.endsWith('/import')});
     }

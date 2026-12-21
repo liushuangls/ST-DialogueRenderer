@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.24.2";
-import { imageHost } from "./image-host.js?v=2.24.2";
-import { contentId } from "../src/portrait-sources.js?v=2.24.2";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.25.0";
+import { imageHost } from "./image-host.js?v=2.25.0";
+import { contentId } from "../src/portrait-sources.js?v=2.25.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.24.2";
-import { AvatarDB } from "../src/storage.js?v=2.24.2";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.24.2";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.24.2";
-import { parseDialogueLine } from "../src/protocol.js?v=2.24.2";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.24.2";
-import { createExtension } from "../src/extension.js?v=2.24.2";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.24.2";
+import { ImageService } from "../src/image-service.js?v=2.25.0";
+import { AvatarDB } from "../src/storage.js?v=2.25.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.25.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.25.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.25.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.25.0";
+import { createExtension } from "../src/extension.js?v=2.25.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.25.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.24.2";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.24.2";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.25.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.25.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -246,7 +246,7 @@ test('history cache restores the open settings and draft, and a later permanent 
     const win = f.dom.window;
     const doc = win.document;
     const manager = await f.app.openManager();
-    await manager._switchTab('mood');
+    await manager._switchTab('modules');
     const editor = doc.getElementById('bam-prompt-template');
     const prompt = f.prompts.get(PROMPT_ID).text;
     editor.value = '尚未保存的提示词';
@@ -260,7 +260,7 @@ test('history cache restores the open settings and draft, and a later permanent 
       assert.equal(editor.value, '尚未保存的提示词');
       assert.equal(f.prompts.get(PROMPT_ID).text, prompt);
     }
-    await manager._saveMoodConfig();
+    await manager._savePrompt();
     assert.equal(f.prompts.get(PROMPT_ID).text, editor.value);
     win.dispatchEvent(new win.PageTransitionEvent('pagehide', { persisted: false }));
     await tick();
@@ -404,25 +404,27 @@ test('palette and font choices preserve saved geometry, preview in place and rou
 test('single prompt editor saves the exact template and preserves edits when mood words change', async () => {
   const f = await fixture();
   try {
-    const manager = await f.app.openManager(); await manager._switchTab('mood');
+    const manager = await f.app.openManager(); await manager._switchTab('modules');
     const doc = f.dom.window.document;
     const editor = doc.getElementById('bam-prompt-template');
     const initial = f.prompts.get(PROMPT_ID).text;
     assert.equal(editor.readOnly, false);
     assert.equal(editor.value, initial);
-    assert.equal(doc.querySelectorAll('#bam-tab-mood textarea').length, 1);
+    assert.equal(doc.querySelectorAll('#bam-dialogue-template textarea').length, 1);
     assert.equal(doc.getElementById('bam-btn-export').style.display, '');
     const custom = '  @say:姓名|情绪|正文\n用户角色用 {{user}}。多用简洁自然的对话。\n';
     editor.value = custom; editor.dispatchEvent(new f.dom.window.Event('input', { bubbles: true }));
     assert.equal(doc.getElementById('bam-prompt-length').textContent, custom.length + ' 字符');
-    await manager._switchTab('style'); await manager._switchTab('mood');
+    await manager._switchTab('style'); await manager._switchTab('modules');
     assert.equal(doc.getElementById('bam-prompt-template').value, custom);
     doc.querySelector('.bam-mood-word-delete').click();
     assert.equal(doc.getElementById('bam-prompt-template').value, custom, 'mood changes must preserve the edited template');
     assert.equal(await f.db.getConfig('prompt_template'), null, 'draft must not save');
     assert.equal(f.prompts.get(PROMPT_ID).text, initial, 'draft must not change injection');
-    await manager._saveMoodConfig();
+    await manager._savePrompt();
     assert.equal(await f.db.getConfig('prompt_template'), custom);
+    assert.equal(await f.db.getConfig('mood_config'),null);
+    assert.equal(doc.getElementById('bam-btn-save-mood').disabled,false);
     assert.equal(f.prompts.get(PROMPT_ID).text, custom);
   } finally { await f.close(); }
 });
@@ -431,7 +433,7 @@ test('closing discards unsaved prompt edits and restoring defaults takes effect 
   const f = await fixture();
   const previousConfirm = globalThis.confirm;
   try {
-    const manager = await f.app.openManager(); await manager._switchTab('mood');
+    const manager = await f.app.openManager(); await manager._switchTab('modules');
     const doc = f.dom.window.document;
     const initial = doc.getElementById('bam-prompt-template').value;
     const edit = text => {
@@ -439,16 +441,16 @@ test('closing discards unsaved prompt edits and restoring defaults takes effect 
       input.value = text; input.dispatchEvent(new f.dom.window.Event('input', { bubbles: true }));
     };
     const custom = '\n@say:姓名|情绪|正文\n简洁自然。\n';
-    edit(custom); await manager._saveMoodConfig();
+    edit(custom); await manager._savePrompt();
     edit('尚未保存的改动'); manager.close(); await tick();
-    await f.app.openManager(); await manager._switchTab('mood');
+    await f.app.openManager(); await manager._switchTab('modules');
     assert.equal(doc.getElementById('bam-prompt-template').value, custom);
     assert.equal(f.prompts.get(PROMPT_ID).text, custom);
     globalThis.confirm = () => true;
-    doc.getElementById('bam-btn-reset-mood').click();
+    doc.getElementById('bam-btn-reset-prompt').click();
     assert.equal(doc.getElementById('bam-prompt-template').value, initial);
     assert.equal(f.prompts.get(PROMPT_ID).text, custom);
-    await manager._saveMoodConfig();
+    await manager._savePrompt();
     assert.equal(f.prompts.get(PROMPT_ID).text, initial);
   } finally {
     globalThis.confirm = previousConfirm;
@@ -462,10 +464,11 @@ test('settings navigation, unsaved prompt protection and inline word editing sta
     const manager = await f.app.openManager();
     const { document: doc, KeyboardEvent, Event } = f.dom.window;
     const avatar = doc.getElementById('bam-nav-avatar');
-    avatar.dispatchEvent(new KeyboardEvent('keydown', { key:'End' }));
+    avatar.dispatchEvent(new KeyboardEvent('keydown', { key:'Home' }));
     await tick();
-    assert.equal(manager.currentTab, 'mood');
-    assert.equal(doc.querySelector('#bam-tab-bar [aria-selected=true]').id, 'bam-nav-mood');
+    assert.equal(manager.currentTab, 'modules');
+    assert.equal(doc.getElementById('bam-nav-mood'),null);
+    assert.equal(doc.querySelector('#bam-tab-bar [aria-selected=true]').id, 'bam-nav-modules');
     assert.equal(doc.querySelector('#bam-btn-export').textContent, '导出情绪与提示词');
     const editor = doc.querySelector('#bam-prompt-template');
     const original = editor.value;
@@ -474,7 +477,8 @@ test('settings navigation, unsaved prompt protection and inline word editing sta
     doc.querySelector('#bam-expand-prompt').click();
     assert.equal(doc.querySelector('#bam-expand-prompt').getAttribute('aria-expanded'), 'true');
     doc.querySelector('#bam-expand-prompt').click();
-    const form = doc.querySelector('.bam-mood-group form');
+    await manager._switchTab('avatar');
+    const form = doc.querySelector('#bam-avatar-moods .bam-mood-group form');
     form.querySelector('input[type=text]').value = '喜出望外';
     form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
     assert.ok(doc.querySelector('.bam-mood-group[open] [aria-label="移除喜出望外"]'));
@@ -487,6 +491,9 @@ test('settings navigation, unsaved prompt protection and inline word editing sta
     assert.equal(doc.querySelector('#bam-prompt-template').value, original + '\n只写一段。');
     await manager._saveMoodConfig();
     assert.equal(doc.getElementById('bam-btn-save-mood').disabled, true);
+    assert.equal(f.prompts.get(PROMPT_ID).text,original);
+    assert.equal(doc.getElementById('bam-btn-save-prompt').disabled,false);
+    await manager._savePrompt();
     assert.equal(f.prompts.get(PROMPT_ID).text, editor.value);
     doc.querySelector('#bam-btn-close').click();
     assert.equal(dialog.isConnected, false);
@@ -665,7 +672,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.24.2");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.25.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -984,4 +991,73 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     current().querySelector('.bam-back').click();
     assert.equal(await f.db.get(scope,'乙'),null);
   } finally {host.restore();await f.close();}
+});
+
+test('gallery filters by card and cast, redraws the right image, and removes its preview from chat without regenerating',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  try {
+    const doc=f.dom.window.document;
+    const body=doc.querySelector('.mes_text');
+    const line='@image:甲|窗边的甲';
+    const service=f.app.controller.imageService;
+    await service.refresh({mode:'manual'});
+    await f.db.add(getCurrentCharId(),'甲',new Blob(['ref'],{type:'image/png'}));
+    f.context.chat[0].mes=line;
+    body.innerHTML='<p>'+line+'</p>';
+    await tick();
+    body.querySelector('.bd-image-action').click();
+    await tick();
+    const result=host.requests[0].body;
+    assert.equal(result.card,'card:card.png');
+    assert.ok(body.querySelector('.bd-image-result'));
+    const extra='a'.repeat(64);
+    host.pictures.set(extra,{id:extra,version:'1',card:'card:雨.png',participants:['乙','丙'],time:0,description:'另一个场景',model:'mock'});
+    const panel=await f.app.openManager({tab:'gallery'});
+    const gallery=doc.getElementById('bam-tab-gallery');
+    const tiles=()=>gallery.querySelectorAll('.bam-gallery-tile');
+    const [cards,names]=gallery.querySelectorAll('.bam-gallery-filters select');
+    const filter=(select,value)=>{ select.value=value; select.dispatchEvent(new f.dom.window.Event('change')); };
+    assert.equal(tiles().length,2);
+    assert.equal(cards.options.length,3);
+    assert.ok(!doc.querySelector('#bam-tab-modules [data-module=image]'));
+    assert.ok(gallery.querySelector('#bd-image'));
+    assert.equal(doc.querySelector('#bam-nav-mood'),null);
+    filter(names,'丙');
+    assert.equal(tiles().length,1);
+    assert.match(tiles()[0].textContent,/乙、丙/);
+    filter(cards,'card:card.png');
+    assert.equal(names.value,'');
+    assert.equal(names.options.length,2);
+    assert.equal(tiles().length,1);
+    tiles()[0].click();
+    const viewer=()=>doc.querySelector('.bam-gallery-overlay');
+    assert.equal(viewer().querySelector('.bam-gallery-prompt').textContent,'窗边的甲');
+    doc.defaultView.confirm=()=>false;
+    viewer().querySelector('[data-action=delete]').click();
+    await tick();
+    assert.equal(host.pictures.size,2);
+    doc.defaultView.confirm=()=>true;
+    viewer().querySelector('[data-action=redraw]').click();
+    await tick();
+    assert.equal(host.requests.length,2);
+    assert.equal(host.requests[1].body.id,result.id);
+    assert.equal(host.requests[1].body.replace,'1');
+    assert.equal(host.requests[1].body.references.length,1);
+    assert.match(body.querySelector('.bd-image-result').src,/v=2$/);
+    viewer().querySelector('[data-action=delete]').click();
+    await tick();
+    assert.equal(viewer(),null);
+    assert.equal(tiles().length,1);
+    assert.equal(body.querySelector('.bd-image-result'),null);
+    assert.equal(body.querySelector('.bd-image-action').textContent,'生成图片');
+    assert.equal(host.requests.length,2);
+    tiles()[0].click();
+    viewer().querySelector('[data-action=redraw]').click();
+    await tick();
+    assert.equal(host.requests[2].body.references.length,0);
+    panel._requestClose();
+    assert.equal(viewer(),null);
+    assert.ok(panel.isOpen);
+  } finally { host.restore(); await f.close(); }
 });

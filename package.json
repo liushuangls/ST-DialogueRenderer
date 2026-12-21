@@ -1,6 +1,6 @@
 {
   "name": "st-dialogue-renderer",
-  "version": "2.24.2",
+  "version": "2.25.0",
   "private": true,
   "type": "module",
   "main": "server/index.mjs",

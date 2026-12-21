@@ -1,4 +1,5 @@
-import { link, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { cardScope, picturePath, registerGallery, result, savePicture } from './gallery.mjs';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -31,21 +32,6 @@ function mime(bytes) {
     if (bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP') return 'image/webp';
   }
   throw new RequestError(422,'图片需为 PNG、JPG 或 WebP');
-}
-
-function picturePath(dir,id) {
-  if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new RequestError(400,'图片编号无效');
-  return join(dir,'pictures',id+'.webp');
-}
-
-async function result(path) {
-  try {
-    const metadata = await stat(path,{bigint:true});
-    return {state:'ready',version:metadata.mtimeNs.toString()};
-  } catch (error) {
-    if (error.code === 'ENOENT') return {state:'empty'};
-    throw error;
-  }
 }
 
 function parseInput(body,allowReferences) {
@@ -92,6 +78,7 @@ export function registerImages(router,readSecret,options={}) {
       }
     });
   }
+  registerGallery(route,running,failures);
   route('post','/settings',async(scope,req,res)=>{
     res.json(req.body?.save ? await connections.save(scope,req.body.save) : (await connections.load(scope)).public);
   });
@@ -123,16 +110,9 @@ export function registerImages(router,readSecret,options={}) {
     const original = Buffer.from(req.body.data,'base64');
     const bytes = await toWebP(original,mime(original),WEBP_QUALITY.story);
     await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
-    const tmp = path+'.'+randomUUID()+'.tmp';
-    let imported = true;
-    try {
-      await writeFile(tmp,bytes,{mode:0o600,flag:'wx'});
-      await link(tmp,path);
-    }
-    catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      imported = (await readFile(path)).equals(bytes);
-    } finally { await unlink(tmp).catch(error=>{ if (error.code !== 'ENOENT') throw error; }); }
+    const details = req.body.description ? parseInput({...req.body,references:[]},false) : null;
+    const imported = await savePicture(path,bytes,{card:cardScope(req.body.card),
+      description:details?.description,participants:details?.participants},{importing:true});
     res.json({...await result(path),imported});
   });
 
@@ -174,14 +154,17 @@ export function registerImages(router,readSecret,options={}) {
     const {provider,connection,public:state} = await connections.generation(scope);
     if (state.mode === 'off' || (body.automatic && state.mode !== 'auto')) throw new RequestError(409,'生图模式已变更，请刷新');
     const input = parseInput(body,state.references);
+    const card = cardScope(body.card);
     const current = await result(path);
     if (running.has(path)) return res.status(202).json({state:'pending'});
     // A late duplicate must not replace a newer result, even after the first job has finished.
+    if (body.replace && current.state === 'empty') throw new RequestError(409,'图片已删除，请刷新');
     if (current.state === 'ready' && body.replace !== current.version) return res.json(current);
     running.set(path,work(path,async()=>{
       await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
       const output = await render(provider,connection,input,WEBP_QUALITY.story);
-      await atomicWrite(path,output);
+      await savePicture(path,output,{card,participants:input.participants,description:input.description,
+        model:connection.model,prompt:provider.prompt(input)});
     }));
     res.status(202).json({state:'pending'});
   });

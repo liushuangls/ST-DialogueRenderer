@@ -1,11 +1,12 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.24.2";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.24.2";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.24.2";
-import { MODULES } from "./modules.js?v=2.24.2";
-import { isDialogueCandidate } from "./protocol.js?v=2.24.2";
-import { findProfile } from "./social-profile.js?v=2.24.2";
-import { contactHistory } from "./contacts.js?v=2.24.2";
-import { icon } from "./story-cards.js?v=2.24.2";
+import { storyCardScope } from "./context.js?v=2.25.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.25.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.25.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.25.0";
+import { MODULES } from "./modules.js?v=2.25.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.25.0";
+import { findProfile } from "./social-profile.js?v=2.25.0";
+import { contactHistory } from "./contacts.js?v=2.25.0";
+import { icon } from "./story-cards.js?v=2.25.0";
 
 export class DialogueController {
   constructor({ getContext, assets, imageService, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
@@ -137,11 +138,8 @@ export class DialogueController {
   }
 
   profileOptions(context) {
-    const card = context.characters?.[context.characterId]?.avatar;
-    const group = context.groupId;
-    const bannerScope = group !== null && group !== undefined && group !== '' ? 'group:' + group : card ? 'card:' + card : '';
     return {
-      bannerScope,
+      bannerScope:storyCardScope(context),
       onBannerChange: () => this.refresh(),
       onProfile: author => this.openProfile(author),
       onContact: name => this.openContact(name),

@@ -8,12 +8,16 @@ export const openaiImages = {
     if (!Array.isArray(data?.data)) throw new Error('模型列表格式无效');
     return data.data.map(item=>item?.id);
   },
-  async generate({base,key,model,request=fetch}, {participants,description,references,size,transparent}, signal) {
-    const prompt = [
+  prompt({participants,description,references}) {
+    return [
       ...references.map(({name},i)=>'参考图 '+(i+1)+' 对应「'+name+'」。保持此人的五官、脸型、发型和外貌特征，勿混淆不同人物。'),
       participants.length ? '出镜人物为'+participants.join('、')+'。' : '',
       description,
     ].filter(Boolean).join('\n');
+  },
+  async generate({base,key,model,request=fetch}, input, signal) {
+    const {references,size,transparent} = input;
+    const prompt = this.prompt(input);
     const headers = {Authorization:'Bearer '+key};
     const fields = {model,prompt};
     if (size) fields.size = size;

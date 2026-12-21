@@ -1,4 +1,4 @@
-import { button, icon, node } from "./story-cards.js?v=2.24.2";
+import { button, icon, node } from "./story-cards.js?v=2.25.0";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');
@@ -29,7 +29,17 @@ export function storyImage(doc,entry,content,options,isAlive) {
     reading?.abort();
   });
   function show(result) {
-    if (!result || version === result.version) return;
+    if (!result) {
+      if (version) {
+        close();
+        version = undefined;
+        card.querySelector('.bd-image-preview')?.remove();
+        action.textContent = '生成图片';
+        action.setAttribute('aria-label','生成图片');
+      }
+      return;
+    }
+    if (version === result.version) return;
     close();
     version = result.version;
     const img = node(doc,'img','bd-image-result');
@@ -89,7 +99,7 @@ export function storyImage(doc,entry,content,options,isAlive) {
     reading = new AbortController();
     const {signal} = reading;
     picture.load(signal).then(result=>{
-      if (isAlive() && !signal.aborted && result) { show(result); status.textContent = ''; }
+      if (isAlive() && !signal.aborted) { show(result); if (result) status.textContent = ''; }
     }).catch(error=>{
       if (isAlive() && !signal.aborted) fail(error);
     }).finally(()=>{reading = null;});

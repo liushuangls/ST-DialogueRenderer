@@ -17,6 +17,12 @@ export function getCurrentContext() {
   return contextProvider();
 }
 
+export function storyCardScope(context = getCurrentContext()) {
+  const card = context.characters?.[context.characterId]?.avatar;
+  const group = context.groupId;
+  return group !== null && group !== undefined && group !== '' ? 'group:' + group : card ? 'card:' + card : '';
+}
+
 export function getCurrentCharacterSyncScope() {
   const context = getCurrentContext();
   if (context.groupId !== undefined && context.groupId !== null && context.groupId !== '') return null;

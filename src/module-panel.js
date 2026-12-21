@@ -1,10 +1,10 @@
-import { bindImagePanel } from "./image-panel.js?v=2.24.2";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.24.2";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.24.2";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.24.2";
-import { escapeText, icon } from "./panel-view.js?v=2.24.2";
-import { decorateMessage } from "./dom-renderer.js?v=2.24.2";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.24.2";
+import { bindImagePanel } from "./image-panel.js?v=2.25.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.25.0";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.25.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.25.0";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.25.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.25.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.25.0";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -12,7 +12,7 @@ function moduleHTML(module) {
     <div class="bam-line">
       <button class="bam-module-open" type="button" aria-expanded="false" aria-controls="bam-module-${id}">
         <span class="bam-badge">${icon(module.icon)}</span>
-        <span class="bam-grow"><strong>${name}</strong><small>${hint}</small></span>${icon('expand')}
+        <span class="bam-grow"><strong>${id === 'image' ? '剧情图片设置' : name}</strong><small>${id === 'image' ? '生图模式、API 和提示词' : hint}</small></span>${icon('expand')}
       </button>
       <input role="switch" type="checkbox" id="bd-${id === 'chat' ? 'online' : id}" aria-label="启用${name}">
     </div>
@@ -149,35 +149,52 @@ function bindStickers(root, panel) {
 
 export function bindModules(panel) {
   const root = panel.document.getElementById('bam-tab-modules');
+  const gallery = panel.document.querySelector('#bam-tab-gallery .bam-gallery-options');
+  const modules = MODULES.filter(m=>m.id !== 'image');
+  gallery.innerHTML = moduleHTML(MODULES.find(m=>m.id === 'image'));
+  const cardFor = module=>(module.id === 'image' ? gallery : root).querySelector('[data-module="' + module.id + '"]');
   root.innerHTML = `<div class="bam-list-head"><strong>渲染模块</strong><span id="bam-module-count"></span></div>
-    <small class="bam-master-info"></small>${MODULES.map(moduleHTML).join('')}
+    <small class="bam-master-info"></small>
+    <details id="bam-dialogue-template" class="bam-options">
+      <summary>对白与心声提示词</summary>
+      <div class="bam-list-head"><label for="bam-prompt-template">注入提示词</label>
+        <span id="bam-prompt-length"></span><button type="button" id="bam-expand-prompt" aria-expanded="false">展开编辑</button>
+      </div>
+      <textarea id="bam-prompt-template" aria-label="注入提示词" spellcheck="false"></textarea>
+      <small id="bam-prompt-mode"></small>${saveBar('prompt','提示词')}
+    </details>
+    ${modules.map(moduleHTML).join('')}
     <div class="bam-module-error" role="alert"></div>`;
   const previews = new Map();
   const mask = root.querySelector('#bd-thought-mask');
   const status = root.querySelector('.bam-module-error');
   function update() {
     const settings = panel.getSettings();
+    panel._updatePromptMode();
     mask.checked = settings.thoughtMaskEnabled;
     for (const view of previews.values()) view.updateStyles(panel.getReadingSettings());
-    const count = MODULES.filter(module=>settings[module.key]).length;
-    root.querySelector('#bam-module-count').textContent = '已选 ' + count + ' / ' + MODULES.length;
+    const count = modules.filter(module=>settings[module.key]).length;
+    root.querySelector('#bam-module-count').textContent = '已选 ' + count + ' / ' + modules.length;
     root.querySelector('.bam-master-info').textContent = settings.masterEnabled
-      ? '点模块查看效果和提示词。关闭后停止渲染，也不注入对应规则。'
+      ? '点模块查看效果和提示词。剧情图片设置已移到「图库」。'
       : '总开关已关闭。这里可以预览和设置，开启总开关后生效。';
     for (const module of MODULES) {
-      const card = root.querySelector('[data-module="' + module.id + '"]');
+      const card = cardFor(module);
       card.querySelector(':scope > .bam-line > [role=switch]').checked = settings[module.key];
       const note = card.querySelector('.bam-prompt-mode');
       if (note) note.textContent = combinedPrompt(settings)
-        ? '当前使用「提示词」页的合并模板。单独保存本模块或关闭其中一项后，台词和心声将分别使用各自的提示词。'
-        : '当前使用独立提示词。两项都开启且都恢复默认后，重新使用「提示词」页的合并模板。';
+        ? '当前使用「对白与心声提示词」合并模板。单独保存本模块或关闭其中一项后，台词和心声将分别使用各自的提示词。'
+        : '当前使用独立提示词。两项都开启且都恢复默认后，重新使用「对白与心声提示词」合并模板。';
     }
   }
-  const dirty = () => !!root.querySelector('.bam-dirty');
-  const markDirty = () => panel.document.getElementById('bam-nav-modules')?.classList.toggle('bam-dirty',dirty());
-  bindImagePanel(root.querySelector('.bam-image-settings'),panel,markDirty);
+  const dirty = () => !!(root.querySelector('.bam-dirty') || gallery.querySelector('.bam-dirty'));
+  const markDirty = () => {
+    panel.document.getElementById('bam-nav-modules')?.classList.toggle('bam-dirty',!!root.querySelector('.bam-dirty'));
+    panel.document.getElementById('bam-nav-gallery')?.classList.toggle('bam-dirty',!!gallery.querySelector('.bam-dirty'));
+  };
+  bindImagePanel(gallery.querySelector('.bam-image-settings'),panel,markDirty);
   for (const module of MODULES) {
-    const card = root.querySelector('[data-module="' + module.id + '"]');
+    const card = cardFor(module);
     const toggle = card.querySelector(':scope > .bam-line > [role=switch]');
     const button = card.querySelector('.bam-module-open');
     const content = card.querySelector('.bam-module-content');
@@ -273,5 +290,5 @@ export function bindModules(panel) {
   }
   bindStickers(root.querySelector('#bam-stickers'),panel);
   update();
-  return { dirty, update, dispose() { for (const view of previews.values()) view.dispose(); } };
+  return { dirty, update, markDirty, dispose() { for (const view of previews.values()) view.dispose(); } };
 }

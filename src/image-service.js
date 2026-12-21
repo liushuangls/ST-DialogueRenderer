@@ -1,7 +1,10 @@
-import { contentId } from "./portrait-sources.js?v=2.24.2";
-import { speakerName } from "./role-rules.js?v=2.24.2";
+import { storyCardScope } from "./context.js?v=2.25.0";
+import { contentId } from "./portrait-sources.js?v=2.25.0";
+import { speakerName } from "./role-rules.js?v=2.25.0";
 
 const prefix = '/api/plugins/huijing-images';
+export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
+
 const off = {mode:'off',references:true,model:'',models:[],provider:''};
 const offline = '未连接绘境服务端，当前仅显示图片描述';
 
@@ -82,7 +85,7 @@ export class ImageService {
   }
 
   async generateAvatar(name,prompt,url,signal) {
-    if (!this.avatarEnabled) throw new Error('请先在「剧情图片」开启 AI 生图');
+    if (!this.avatarEnabled) throw new Error('请先在「图库 → 剧情图片设置」开启 AI 生图');
     if (!prompt.trim()) throw new Error('请输入头像提示词');
     const ref = this.config.references && url ? await reference(url,name,signal) : null;
     return this.post('avatar',{description:prompt.trim(),participants:[name],references:ref?[ref]:[]},signal);
@@ -93,7 +96,38 @@ export class ImageService {
     this.pending.clear();
   }
 
+  async submit(input,isCurrent,signal,useReferences=true) {
+    if (!isCurrent()) throw new Error('已切换会话，请重试');
+    const references = useReferences && this.config.references
+      ? (await Promise.all(input.participants.map(async name=>{
+          const source = await this.assets.resolveReference(name);
+          return reference(source?.url,name,signal);
+        }))).filter(Boolean) : [];
+    if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
+    return this.post('generate',{...input,references},signal);
+  }
+
+  async waitForImage(id,state,signal) {
+    while (state.state === 'pending') {
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      signal.throwIfAborted();
+      state = await this.post('status',{id},signal);
+    }
+    return state;
+  }
+
+  async redraw(item,signal) {
+    const {id,version,card,description,participants} = item;
+    const active = storyCardScope(this.getContext());
+    const sameCard = !!card && card === active;
+    const job = await this.submit({id,replace:version,card,description,participants,automatic:false},
+      ()=>storyCardScope(this.getContext()) === active,signal,sameCard);
+    const state = await this.waitForImage(id,job,signal);
+    if (state.error || state.state !== 'ready') throw new Error(state.error || '图片未生成，请刷新图库');
+  }
+
   picture(scope,entry,userName,isCurrent = ()=>true) {
+    const card = scope?.[0] || '';
     const participants = [...new Set(entry.participants.map(n=>speakerName(n,userName)))];
     // All devices hash the same message identity. The server selects the authenticated account.
     const identity = [scope,entry.room,entry.name,participants,entry.text];
@@ -105,7 +139,7 @@ export class ImageService {
         const oldId = await contentId(new Blob([JSON.stringify([this.legacyAccount,...identity])]));
         const old = await this.db.readStoryImage(['result',oldId]);
         if (old) {
-          state = await this.post('import',{id,data:await encode(old)},signal);
+          state = await this.post('import',{id,card,participants,description:entry.text,data:await encode(old)},signal);
           if (state.imported) await this.db.deleteLegacyImage(['result',oldId]);
         }
       }
@@ -115,24 +149,13 @@ export class ImageService {
       const id = await hash;
       let state = await read(id,signal);
       if (generate && state.state !== 'pending' && (state.state === 'empty' || state.version === replace)) {
-        if (!isCurrent()) throw new Error('已切换会话，请重试');
-        const references = this.config.references
-          ? (await Promise.all(participants.map(async name=>{
-              const source = await this.assets.resolveReference(name);
-              return reference(source?.url,name,signal);
-            }))).filter(Boolean) : [];
-        if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
-        state = await this.post('generate',{id,replace,automatic,description:entry.text,participants,references},signal);
+        state = await this.submit({id,replace,automatic,card,description:entry.text,participants},isCurrent,signal);
       }
-      while (state.state === 'pending') {
-        await new Promise(resolve=>setTimeout(resolve,1500));
-        signal.throwIfAborted();
-        state = await this.post('status',{id},signal);
-      }
+      state = await this.waitForImage(id,state,signal);
       if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);
       if (state.state === 'empty' && !generate) return null;
       if (state.state !== 'ready' || !/^\d+$/.test(state.version)) throw new Error('未能读取服务器上的图片，请重试');
-      return {url:prefix+'/file/'+id+'?v='+state.version,version:state.version};
+      return {url:pictureUrl({id,version:state.version}),version:state.version};
     };
     return {
       load: signal => this.pending.get(key)?.promise ?? run(false,null,false,signal),

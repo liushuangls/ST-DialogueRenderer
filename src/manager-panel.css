@@ -106,7 +106,7 @@
 #bam-panel :is(#bam-tab-avatar,#bam-tab-pool,.bam-scroll) {
   overflow:auto; overscroll-behavior:contain; padding:var(--pad); min-height:0; scrollbar-width:thin; scroll-padding:var(--pad);
 }
-#bam-panel :is(#bam-tab-style,#bam-tab-mood) { display:flex; flex-direction:column }
+#bam-panel #bam-tab-style { display:flex; flex-direction:column }
 #bam-panel .bam-scroll { flex:1 }
 
 /* Roles and assignment */
@@ -258,10 +258,14 @@
 #bam-panel .bam-save-bar button:last-child { min-width:96px }
 #bam-panel #bam-prompt-length { margin-left:auto }
 #bam-panel #bam-expand-prompt { padding:0 7px; border:0; background:none; color:var(--accent) }
-#bam-panel #bam-tab-mood .bam-list-head { margin:-7px 0 4px }
-#bam-panel .bam-expanded .bam-scroll { display:flex; flex-direction:column }
-#bam-panel .bam-expanded .bam-scroll > :not(.bam-list-head,textarea) { display:none }
-#bam-panel .bam-expanded #bam-prompt-template { flex:1; min-height:60px; resize:none; margin-bottom:0 }
+#bam-panel #bam-dialogue-template { border:1px solid var(--line); background:var(--surface); border-radius:14px; padding:0 14px; margin-bottom:12px }
+#bam-panel #bam-dialogue-template > summary { font-weight:600 }
+#bam-panel #bam-dialogue-template .bam-list-head { margin-bottom:5px }
+#bam-panel #bam-dialogue-template.bam-expanded { position:absolute; inset:0; padding:var(--pad); margin:0; z-index:6; display:flex; flex-direction:column; overflow:auto }
+#bam-panel #bam-dialogue-template.bam-expanded > summary { display:none }
+#bam-panel #bam-dialogue-template.bam-expanded #bam-prompt-template { flex:1; height:52dvh; min-height:150px; resize:none }
+#bam-panel :is(#bam-dialogue-template,#bam-avatar-moods) .bam-save-bar { padding:10px 0; margin-top:10px; flex-wrap:wrap }
+#bam-panel #bam-avatar-moods .bam-save-bar { background:none }
 #bam-panel #bam-prompt-template { height:clamp(180px,31vh,300px); padding:14px; font-size:14px; line-height:1.7; resize:vertical; margin-bottom:8px; overscroll-behavior:contain }
 #bam-panel .bam-mood-title { margin:22px 0 4px }
 #bam-panel .bam-groups { margin-top:12px; padding:0 14px }
