@@ -1,13 +1,13 @@
-@import url('./src/story-image.css?v=2.24.1');
-@import url('./src/manager-panel.css?v=2.24.1');
-@import url('./src/bubble-style.css?v=2.24.1');
-@import url('./src/online-chat.css?v=2.24.1');
-@import url('./src/story-cards.css?v=2.24.1');
-@import url('./src/social-profile.css?v=2.24.1');
-@import url('./src/chat-extras.css?v=2.24.1');
-@import url('./src/call-screen.css?v=2.24.1');
-@import url('./src/module-panel.css?v=2.24.1');
-@import url('./src/reading-fonts.css?v=2.24.1');
+@import url('./src/story-image.css?v=2.24.2');
+@import url('./src/manager-panel.css?v=2.24.2');
+@import url('./src/bubble-style.css?v=2.24.2');
+@import url('./src/online-chat.css?v=2.24.2');
+@import url('./src/story-cards.css?v=2.24.2');
+@import url('./src/social-profile.css?v=2.24.2');
+@import url('./src/chat-extras.css?v=2.24.2');
+@import url('./src/call-screen.css?v=2.24.2');
+@import url('./src/module-panel.css?v=2.24.2');
+@import url('./src/reading-fonts.css?v=2.24.2');
 
 .bd-settings .bd-switch-card {
   box-sizing:border-box; display:flex; align-items:center; justify-content:space-between;

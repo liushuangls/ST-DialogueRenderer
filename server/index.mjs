@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { toWebP } from './webp.mjs';
 import { imageConnections, RequestError } from './connection.mjs';
 
+const WEBP_QUALITY = {story:95,avatar:98};
+
 export const info = {id:'huijing-images',name:'绘境 · 剧情图片',description:'按酒馆账号转发生图请求、保存图片和共享生图设置'};
 async function readJSON(path) {
   try { return JSON.parse(await readFile(path,'utf8')); }
@@ -119,7 +121,7 @@ export function registerImages(router,readSecret,options={}) {
       throw new RequestError(413,'旧图片过大，无法迁移');
     }
     const original = Buffer.from(req.body.data,'base64');
-    const bytes = await toWebP(original,mime(original));
+    const bytes = await toWebP(original,mime(original),WEBP_QUALITY.story);
     await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
     const tmp = path+'.'+randomUUID()+'.tmp';
     let imported = true;
@@ -134,9 +136,9 @@ export function registerImages(router,readSecret,options={}) {
     res.json({...await result(path),imported});
   });
 
-  async function render(provider,connection,input) {
+  async function render(provider,connection,input,quality) {
     const bytes = await provider.generate(connection,input,AbortSignal.timeout(240000));
-    return toWebP(bytes,mime(bytes));
+    return toWebP(bytes,mime(bytes),quality);
   }
 
   // Drafts are previewed before the user accepts them. Only the normal avatar
@@ -150,7 +152,7 @@ export function registerImages(router,readSecret,options={}) {
     input.transparent = true;
     input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
     let bytes;
-    try { bytes = await render(provider,connection,input); }
+    try { bytes = await render(provider,connection,input,WEBP_QUALITY.avatar); }
     catch (error) { throw new RequestError(502,failure(error)); }
     res.set('X-Content-Type-Options','nosniff');
     res.type('image/webp').send(bytes);
@@ -178,7 +180,7 @@ export function registerImages(router,readSecret,options={}) {
     if (current.state === 'ready' && body.replace !== current.version) return res.json(current);
     running.set(path,work(path,async()=>{
       await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
-      const output = await render(provider,connection,input);
+      const output = await render(provider,connection,input,WEBP_QUALITY.story);
       await atomicWrite(path,output);
     }));
     res.status(202).json({state:'pending'});

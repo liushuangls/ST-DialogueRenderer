@@ -8,15 +8,15 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.24.1";
-import { registerImages } from "../server/index.mjs?v=2.24.1";
+import { toWebP } from "../server/webp.mjs?v=2.24.2";
+import { registerImages } from "../server/index.mjs?v=2.24.2";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
 const prefs={mode:'manual',model:'gpt-image-2.6',references:true};
 const png=await readFile(new URL('../assets/portraits/s01.png',import.meta.url));
 const b64=png.toString('base64');
-const webp=await toWebP(png,'image/png');
+const webp=await toWebP(png,'image/png',95);
 
 async function fixture(t,output=b64) {
   const dir=await mkdtemp(join(tmpdir(),'huijing-test-'));
@@ -164,16 +164,28 @@ test('old results can migrate without overwriting shared pictures or contacting 
 test('saved WebP preserves dimensions and transparent pixels and existing WebP is never recompressed',async()=>{
   const source=PNG.sync.read(png);
   for(let i=3;i<source.data.length;i+=4) source.data[i]=i%256;
-  const out=await toWebP(PNG.sync.write(source),'image/png');
+  const out=await toWebP(PNG.sync.write(source),'image/png',95);
   await init(await WebAssembly.compile(await readFile(new URL(import.meta.resolve('@jsquash/webp/codec/dec/webp_dec.wasm')))));
   const bitmap=await decodeWebP(new Uint8Array(out).buffer);
   assert.deepEqual([bitmap.width,bitmap.height],[source.width,source.height]);
   for (let i=3;i<source.data.length;i+=4) assert.equal(bitmap.data[i],source.data[i]);
-  assert.equal(await toWebP(out,'image/webp'),out);
+  assert.equal(await toWebP(out,'image/webp',98),out);
   const {default:jpeg}=await import('jpeg-js');
   const jpg=jpeg.encode(source,92).data;
-  const converted=await toWebP(jpg,'image/jpeg');
+  const converted=await toWebP(jpg,'image/jpeg',95);
   assert.equal(converted.toString('ascii',8,12),'WEBP');
+});
+
+test('the same input uses quality 95 for story pictures and 98 for avatars',async t=>{
+  const {send,result}=await fixture(t);
+  await send('settings',{save:prefs});
+  await send('generate',{...payload,quality:98});
+  assert.equal((await result()).state,'ready');
+  const story=await send('file/:id',{id});
+  const portrait=await send('avatar',{...payload,participants:['林雪'],quality:95});
+  assert.notDeepEqual(story.body,portrait.body);
+  assert.deepEqual(story.body,webp);
+  assert.deepEqual(portrait.body,await toWebP(png,'image/png',98));
 });
 
 test('test models without paying for a generation, reject address changes with old keys, bind a dedicated secret and restore',async t=>{

@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.24.1";
-import { imageHost } from "./image-host.js?v=2.24.1";
-import { contentId } from "../src/portrait-sources.js?v=2.24.1";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.24.2";
+import { imageHost } from "./image-host.js?v=2.24.2";
+import { contentId } from "../src/portrait-sources.js?v=2.24.2";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.24.1";
-import { AvatarDB } from "../src/storage.js?v=2.24.1";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.24.1";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.24.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.24.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.24.1";
-import { createExtension } from "../src/extension.js?v=2.24.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.24.1";
+import { ImageService } from "../src/image-service.js?v=2.24.2";
+import { AvatarDB } from "../src/storage.js?v=2.24.2";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.24.2";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.24.2";
+import { parseDialogueLine } from "../src/protocol.js?v=2.24.2";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.24.2";
+import { createExtension } from "../src/extension.js?v=2.24.2";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.24.2";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.24.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.24.1";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.24.2";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.24.2";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -665,7 +665,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.24.1");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.24.2");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

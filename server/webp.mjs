@@ -1,10 +1,9 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
 
-const quality = 98;
 const maxPixels = 16 * 1024 * 1024;
 
-async function encode(bytes,format) {
+async function encode(bytes,format,quality) {
   let image;
   if (format === 'image/png') {
     if (bytes.length < 24 || bytes.readUInt32BE(16) * bytes.readUInt32BE(20) > maxPixels) throw new Error('PNG 尺寸无效');
@@ -21,14 +20,14 @@ async function encode(bytes,format) {
 }
 
 if (!isMainThread && workerData?.huijingWebP) {
-  const buffer = await encode(Buffer.from(workerData.bytes),workerData.format);
+  const buffer = await encode(Buffer.from(workerData.bytes),workerData.format,workerData.quality);
   parentPort.postMessage(buffer,[buffer]);
 }
 
-function convert(bytes,format) {
+function convert(bytes,format,quality) {
   return new Promise((resolve,reject)=>{
     const worker = new Worker(new URL(import.meta.url),{
-      workerData:{huijingWebP:true,bytes,format},execArgv:[],
+      workerData:{huijingWebP:true,bytes,format,quality},execArgv:[],
     });
     const timer = setTimeout(()=>worker.terminate(),60000);
     worker.once('message',data=>resolve(Buffer.from(data)));
@@ -42,9 +41,9 @@ function convert(bytes,format) {
 
 // Limit peak decoded pixel memory and keep synchronous codecs off the host event loop.
 let queue = Promise.resolve();
-export function toWebP(bytes,format) {
+export function toWebP(bytes,format,quality) {
   if (format === 'image/webp') return Promise.resolve(bytes);
-  const task = queue.then(()=>convert(bytes,format));
+  const task = queue.then(()=>convert(bytes,format,quality));
   queue = task.catch(()=>{});
   return task;
 }
