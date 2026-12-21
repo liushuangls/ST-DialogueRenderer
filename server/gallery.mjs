@@ -55,7 +55,10 @@ export async function savePicture(path,bytes,details,{importing=false}={}) {
 
 export async function galleryItem(dir,id) {
   const path = picturePath(dir,id);
-  const {version,fileSize} = await result(path);
+  return readItem(path,id,await result(path));
+}
+
+async function readItem(path,id,{version,fileSize}) {
   if (!version) return null;
   let data = {};
   try { data = JSON.parse(await readFile(sidecar(path,version),'utf8')); }
@@ -65,21 +68,94 @@ export async function galleryItem(dir,id) {
     participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || ''};
 }
 
+const pageSize = 24;
+
+function galleryQuery(body) {
+  if (body != null && (typeof body !== 'object' || Array.isArray(body))) throw new RequestError(400,'图库查询格式无效');
+  const {type='all',card='',actor='',cursor=null,limit=pageSize} = body || {};
+  if (!['all','story','avatar'].includes(type) || typeof card !== 'string'
+      || typeof actor !== 'string' || actor.length > 128 || /[\r\n]/.test(actor)
+      || !Number.isInteger(limit) || limit < 1 || limit > pageSize
+      || (cursor !== null && (typeof cursor !== 'string' || !/^\d{20}:[a-f0-9]{64}$/.test(cursor)))) {
+    throw new RequestError(400,'图库筛选条件或分页参数无效');
+  }
+  if (card !== '-' && card !== 'global') cardScope(card);
+  return {type,card,actor,cursor,limit};
+}
+
+// Keep only fields needed to sort and filter. Full prompts are read for the requested page.
+async function scanIndex(dir,previous) {
+  const files = await readdir(join(dir,'pictures'),{withFileTypes:true});
+  const ids = files.filter(f=>f.isFile() && /^[a-f0-9]{64}\.webp$/.test(f.name)).map(f=>f.name.slice(0,-5));
+  const old = new Map(previous?.map(row=>[row.id,row]));
+  const rows = [];
+  for (let i=0;i<ids.length;i+=pageSize) {
+    const batch = await Promise.all(ids.slice(i,i+pageSize).map(async id=>{
+      const path = picturePath(dir,id);
+      const state = await result(path);
+      if (!state.version) return null;
+      if (old.get(id)?.version === state.version) return old.get(id);
+      const {version,type,card,participants} = await readItem(path,id,state);
+      // The ID breaks ties even on volumes where many files share an mtime.
+      return {id,version,type,card:card || '-',participants,key:version.padStart(20,'0')+':'+id};
+    }));
+    rows.push(...batch.filter(Boolean));
+  }
+  return rows.sort((a,b)=>a.key===b.key ? 0 : a.key>b.key ? -1 : 1);
+}
+
+function selectPage(rows,{type,card,actor,cursor,limit}) {
+  const cards = new Set();
+  const actors = new Set();
+  const page = [];
+  let total = 0;
+  for (const row of rows) {
+    if (!cursor) cards.add(row.card);
+    if (card && card !== row.card) continue;
+    if (!cursor) for (const name of row.participants) actors.add(name);
+    if ((type !== 'all' && row.type !== type) || (actor && !row.participants.includes(actor))) continue;
+    total++;
+    if (page.length <= limit && (!cursor || row.key < cursor)) page.push(row);
+  }
+  const nextCursor = page.length > limit ? page[limit-1].key : null;
+  const options = cursor ? {} : {cards:[...cards],actors:[...actors]};
+  return {page:page.slice(0,limit),total,nextCursor,...options};
+}
+
 export function registerGallery(route,running,failures) {
-  route('post','/gallery',async(scope,req,res)=>{
-    let files;
-    try { files = await readdir(join(scope.dir,'pictures'),{withFileTypes:true}); }
+  const indexes = new Map();
+  async function indexFor(dir) {
+    // Atomic publishes and deletes change the directory timestamp. Share concurrent scans.
+    let stamp;
+    try { stamp = (await stat(join(dir,'pictures'),{bigint:true})).mtimeNs; }
     catch (error) {
-      if (error.code === 'ENOENT') return res.json({items:[]});
+      if (error.code !== 'ENOENT') throw error;
+      indexes.delete(dir);
+      return [];
+    }
+    const cached = indexes.get(dir);
+    if (cached?.stamp === stamp) return cached.promise;
+    const entry = {stamp,promise:scanIndex(dir,cached?.rows)};
+    indexes.set(dir,entry);
+    if (indexes.size > 8) indexes.delete(indexes.keys().next().value);
+    try {
+      entry.rows = await entry.promise;
+      return entry.rows;
+    } catch (error) {
+      if (indexes.get(dir)===entry) indexes.delete(dir);
       throw error;
     }
-    const ids = files.filter(f=>f.isFile() && /^[a-f0-9]{64}\.webp$/.test(f.name)).map(f=>f.name.slice(0,-5));
-    const items = [];
-    for (let i=0;i<ids.length;i+=24) {
-      const batch = await Promise.all(ids.slice(i,i+24).map(id=>galleryItem(scope.dir,id)));
-      items.push(...batch.filter(Boolean));
+  }
+
+  route('post','/gallery',async(scope,req,res)=>{
+    const query = galleryQuery(req.body);
+    const {page,...info} = selectPage(await indexFor(scope.dir),query);
+    const items = await Promise.all(page.map(row=>galleryItem(scope.dir,row.id)));
+    if (items.some((item,i)=>item?.version !== page[i].version)) {
+      indexes.delete(scope.dir);
+      throw new RequestError(409,'图库已变化，请刷新后重试');
     }
-    res.json({items:items.sort((a,b)=>b.time-a.time || b.version.localeCompare(a.version))});
+    res.json({items,...info});
   });
 
   route('post','/delete',async(scope,req,res)=>{

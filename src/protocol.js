@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.26.5";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.27.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.26.5";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.27.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });

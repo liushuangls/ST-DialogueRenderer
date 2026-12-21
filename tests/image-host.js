@@ -4,6 +4,7 @@ export function imageHost(context,generate) {
   const pictures=new Map();
   const portraits=new Map();
   const checks=[];
+  const galleryRequests=[];
   const preset={base:'http://cli-proxy-api:8317/v1',source:'host',hasKey:true,revision:'abc',canRestore:false};
   const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true};
   context.getRequestHeaders=()=>({'Content-Type':'application/json','X-CSRF-Token':'test-csrf'});
@@ -41,7 +42,17 @@ export function imageHost(context,generate) {
         description:body.description,participants:body.participants,prompt:body.description});
       return new Response(blob,{headers:{'X-Huijing-Image-Id':imageId}});
     }
-    if (url.endsWith('/gallery')) return Response.json({items:[...pictures.values()].sort((a,b)=>b.time-a.time)});
+    if (url.endsWith('/gallery')) {
+      galleryRequests.push(body);
+      const {type,card,actor,limit,cursor}=body;
+      const all=[...pictures.values()].sort((a,b)=>b.time-a.time || b.id.localeCompare(a.id));
+      const scoped=all.filter(i=>!card || (i.card || '-')===card);
+      const filtered=scoped.filter(i=>(type==='all' || (i.type || 'story')===type) && (!actor || i.participants.includes(actor)));
+      const start=cursor ? filtered.findIndex(i=>i.id===cursor)+1 : 0;
+      const items=filtered.slice(start,start+limit);
+      const options=cursor ? {} : {cards:[...new Set(all.map(i=>i.card || '-'))],actors:[...new Set(scoped.flatMap(i=>i.participants))]};
+      return Response.json({items,total:filtered.length,nextCursor:start+limit<filtered.length ? items.at(-1).id : null,...options});
+    }
     if (url.endsWith('/delete')) {
       portraits.delete(id);
       pictures.delete(id);
@@ -59,5 +70,5 @@ export function imageHost(context,generate) {
     }
     throw new Error('unknown image route');
   };
-  return {requests,checks,settings,pictures,restore:()=>{globalThis.fetch=previous;}};
+  return {requests,checks,settings,pictures,galleryRequests,restore:()=>{globalThis.fetch=previous;}};
 }

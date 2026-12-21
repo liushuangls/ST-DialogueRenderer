@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.26.5";
-import { imageHost } from "./image-host.js?v=2.26.5";
-import { contentId } from "../src/portrait-sources.js?v=2.26.5";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.27.0";
+import { imageHost } from "./image-host.js?v=2.27.0";
+import { contentId } from "../src/portrait-sources.js?v=2.27.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.26.5";
-import { AvatarDB } from "../src/storage.js?v=2.26.5";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.26.5";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.26.5";
-import { parseDialogueLine } from "../src/protocol.js?v=2.26.5";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.26.5";
-import { createExtension } from "../src/extension.js?v=2.26.5";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.26.5";
+import { ImageService } from "../src/image-service.js?v=2.27.0";
+import { AvatarDB } from "../src/storage.js?v=2.27.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.27.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.27.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.27.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.27.0";
+import { createExtension } from "../src/extension.js?v=2.27.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.27.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.26.5";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.26.5";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.27.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.27.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -683,7 +683,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.26.5");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.27.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1028,10 +1028,10 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     const album=doc.getElementById('bam-tab-gallery');
     const tiles=()=>album.querySelectorAll('.bam-gallery-tile');
     assert.equal(tiles().length,3);
-    album.querySelector('.bam-gallery-types [value=avatar]').click();
+    album.querySelector('.bam-gallery-types [value=avatar]').click();await tick();
     const names=album.querySelector('[aria-label=按出镜人物筛选]');
     names.value='乙';
-    names.dispatchEvent(new f.dom.window.Event('change'));
+    names.dispatchEvent(new f.dom.window.Event('change'));await tick();
     assert.equal(tiles().length,1);
     tiles()[0].click();
     const viewer=()=>doc.querySelector('.bam-gallery-overlay');
@@ -1051,6 +1051,71 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     assert.ok(host.pictures.has(original));
     assert.equal(await f.db.get(scope,'乙'),null);
     assert.equal(await (await f.db.get(scope,'甲')).imageBlob.text(),'webp2');
+  } finally {host.restore();await f.close();}
+});
+
+test('gallery and picker fetch more pages on demand and never replace newer filters with a late response',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  try {
+    for (let i=1;i<=53;i++) {
+      const id=String(i).padStart(64,'0');
+      host.pictures.set(id,{id,version:String(i),time:i,card:i<=5 ? 'group:2' : 'card:card.png',
+        participants:i<=4 ? ['甲','乙'] : ['甲'],type:i%2 ? 'avatar' : 'story',description:'图片'+i});
+    }
+    const panel=await f.app.openManager({tab:'gallery'});
+    const doc=f.dom.window.document;
+    const album=doc.querySelector('#bam-tab-gallery');
+    const tiles=()=>album.querySelectorAll('.bam-gallery-tile');
+    const more=album.querySelector('.bam-gallery-more');
+    const viewer=()=>doc.querySelector('.bam-gallery-overlay:last-child');
+    const [cards,actors]=album.querySelectorAll('.bam-gallery-filters select');
+    assert.equal(tiles().length,24);
+    assert.equal(album.querySelector('.bam-gallery-count').textContent,'53 张');
+    assert.equal(host.galleryRequests.length,1);
+    assert.deepEqual(host.galleryRequests[0],{type:'all',card:'',actor:'',limit:24,cursor:null});
+    assert.ok([...actors.options].some(o=>o.value==='乙'));
+    assert.ok([...cards.options].some(o=>o.value==='group:2'));
+    const first=tiles()[0];
+    more.click();more.click();await tick();
+    assert.equal(host.galleryRequests.length,2);
+    assert.ok(host.galleryRequests[1].cursor);
+    assert.equal(tiles().length,48);
+    assert.equal(tiles()[0],first);
+    tiles()[47].click();
+    const position=()=>viewer().querySelector('.bam-gallery-position').textContent;
+    assert.equal(position(),'48 / 53');
+    viewer().querySelector('[aria-label=下一张]').click();await tick();
+    assert.equal(position(),'49 / 53');
+    assert.equal(tiles().length,53);
+    assert.ok(more.hidden);
+    viewer().querySelector('[aria-label=上一张]').click();
+    assert.equal(position(),'48 / 53');
+    viewer().querySelector('.bam-back').click();
+    cards.value='group:2'; cards.dispatchEvent(new f.dom.window.Event('change'));await tick();
+    actors.value='乙'; actors.dispatchEvent(new f.dom.window.Event('change'));await tick();
+    assert.equal(tiles().length,4);
+    const service=f.app.controller.imageService;
+    const original=service.post.bind(service);
+    let release;
+    service.post=async (route,body,...args)=>{
+      const response=await original(route,body,...args);
+      if (route==='gallery' && body.type==='story') await new Promise(resolve=>{release=resolve;});
+      return response;
+    };
+    album.querySelector('.bam-gallery-types [value=story]').click();await tick();
+    album.querySelector('.bam-gallery-types [value=avatar]').click();await tick();
+    assert.deepEqual(host.galleryRequests.at(-1),{type:'avatar',card:'group:2',actor:'乙',limit:24,cursor:null});
+    release();await tick();
+    assert.deepEqual([...tiles()].map(t=>t.querySelector('img').alt),['图片3','图片1']);
+    await panel._switchTab('avatar');
+    doc.getElementById('bam-gallery-avatar').click();await tick();
+    assert.equal(viewer().querySelectorAll('.bam-gallery-tile').length,24);
+    viewer().querySelector('.bam-gallery-more').click();await tick();
+    assert.equal(viewer().querySelectorAll('.bam-gallery-tile').length,48);
+    assert.equal(host.galleryRequests.at(-1).type,'all');
+    assert.ok(host.galleryRequests.at(-1).cursor);
+    assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });
 
@@ -1082,18 +1147,18 @@ test('gallery filters by card and cast, redraws the right image, and removes its
     assert.equal(tiles().length,2);
     assert.equal(cards.options.length,3);
     const type=kind=>gallery.querySelector('.bam-gallery-types [value='+kind+']');
-    type('avatar').click();
+    type('avatar').click();await tick();
     assert.equal(tiles().length,0);
     assert.equal(type('avatar').getAttribute('aria-pressed'),'true');
-    type('story').click();
+    type('story').click();await tick();
     assert.equal(tiles().length,2);
     assert.ok(!doc.querySelector('#bam-tab-modules [data-module=image]'));
     assert.ok(gallery.querySelector('#bd-image'));
     assert.equal(doc.querySelector('#bam-nav-mood'),null);
-    filter(names,'丙');
+    filter(names,'丙');await tick();
     assert.equal(tiles().length,1);
     assert.match(tiles()[0].textContent,/乙、丙/);
-    filter(cards,'card:card.png');
+    filter(cards,'card:card.png');await tick();
     assert.equal(names.value,'');
     assert.equal(names.options.length,2);
     assert.equal(tiles().length,1);

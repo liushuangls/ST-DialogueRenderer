@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.26.5";
-import { createExtension } from "../src/extension.js?v=2.26.5";
-import { MODULES } from "../src/modules.js?v=2.26.5";
-import { AvatarDB } from "../src/storage.js?v=2.26.5";
-import { buildColorConfigKey } from "../src/context.js?v=2.26.5";
+import { imageHost } from "./image-host.js?v=2.27.0";
+import { createExtension } from "../src/extension.js?v=2.27.0";
+import { MODULES } from "../src/modules.js?v=2.27.0";
+import { AvatarDB } from "../src/storage.js?v=2.27.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.27.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -738,6 +738,7 @@ try {
     editor().querySelector('.bam-tool-gallery').click();
     await until(()=>viewer()?.querySelector('.bam-gallery-tile'));
     viewer().querySelector('.bam-gallery-types [value=avatar]').click();
+    await until(()=>viewer()?.querySelector('.bam-gallery-reload:not(:disabled)'));
     check(viewer().querySelectorAll('.bam-gallery-tile').length===1 && fits(viewer()),'avatar picker filter');
     viewer().querySelector('.bam-gallery-tile').click();
     await until(()=>sizeLine().endsWith(dimensions()));
@@ -764,18 +765,43 @@ try {
     editor().querySelector('.bam-back').click();
     await manager._switchTab('gallery');
     const refreshed=document.getElementById('bam-tab-gallery');
-    const filterType=value=>refreshed.querySelector('.bam-gallery-types [value='+value+']').click();
+    const filterType=async value=>{
+      refreshed.querySelector('.bam-gallery-types [value='+value+']').click();
+      await until(()=>!refreshed.querySelector('.bam-gallery-reload').disabled);
+    };
     const count=()=>refreshed.querySelectorAll('.bam-gallery-tile').length;
     check(count()===4 && fits(refreshed.querySelector('.bam-gallery-types')),'gallery after leaving preview');
-    filterType('avatar');
+    await filterType('avatar');
     check(count()===2 && refreshed.querySelector('.bam-gallery-tile img').alt===abandoned.value,'unadopted portrait missing');
     await manager.gallery.refresh();
     check(count()===2 && fits(refreshed),'avatar filter lost after reload');
-    filterType('story');
+    await filterType('story');
     check(count()===2,'story type filter');
-    filterType('all');
+    await filterType('all');
     check(count()===4,'all types filter');
     passes.push('PASS 图库保留已采用和未采用的头像、类型筛选、刷新和参考图选取');
+    for (let i=1;i<=47;i++) {
+      const id=String(i).padStart(64,'f');
+      images.pictures.set(id,{id,version:'1',time:i,type:'story',card:'group:8',participants:[i===1?'最后一页的角色':'夏树'],description:'风景'+i});
+    }
+    await manager.gallery.refresh();
+    const more=refreshed.querySelector('.bam-gallery-more');
+    check(count()===24 && !more.hidden && fits(more),'first page size or load-more layout');
+    const originalTile=refreshed.querySelector('.bam-gallery-tile');
+    refreshed.querySelectorAll('.bam-gallery-tile')[23].click();
+    viewer().querySelector('[aria-label=下一张]').click();
+    await until(()=>viewer()?.querySelector('.bam-gallery-position').textContent==='25 / 51');
+    viewer().querySelector('.bam-back').click();
+    check(count()===48 && originalTile.isConnected,'next page replaced existing tiles');
+    more.click();
+    await until(()=>count()===51);
+    check(more.hidden && fits(refreshed),'end of gallery');
+    const actors=refreshed.querySelector('[aria-label=按出镜人物筛选]');
+    actors.value='最后一页的角色';
+    actors.dispatchEvent(new Event('change'));
+    await until(()=>count()===1);
+    check(refreshed.querySelector('.bam-gallery-tile img').alt==='风景1','full album actor filter');
+    passes.push('PASS 图库服务端分页、跨页查看、显示更多和跨页人物筛选');
     manager.close();
     passes.push('PASS 头像提示词、WebP 预览保存、头像回退和独立生图参考图');
   } finally { images.restore(); }

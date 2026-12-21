@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.26.5";
-import { registerImages } from "../server/index.mjs?v=2.26.5";
+import { toWebP } from "../server/webp.mjs?v=2.27.0";
+import { registerImages } from "../server/index.mjs?v=2.27.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -325,6 +325,63 @@ test('every successful avatar preview is saved separately before adoption, even 
   assert.equal((await afterRestart('two','file/:id',{id:nextId})).code,404);
   assert.equal((await send('delete',{id:firstId,version:first.version})).code,200);
   assert.deepEqual((await send('gallery')).body.items,[second]);
+});
+
+test('gallery pages use a stable cursor and filter the whole account before slicing',async t=>{
+  const {send,api,dir}=await fixture(t);
+  const folder=join(dir,'one','huijing-images','pictures');
+  await mkdir(folder);
+  const key=n=>n.toString(16).padStart(64,'0');
+  async function seed(n,timestamp=1700000000) {
+    const path=join(folder,key(n)+'.webp');
+    await writeFile(path,webp);
+    await utimes(path,timestamp,timestamp);
+    if (!n) return; // Unclassified legacy file.
+    const {mtimeNs}=await stat(path,{bigint:true});
+    const card=n===1 ? 'global' : n<=8 ? 'group:7' : 'card:常用.png';
+    await writeFile(path+'.'+mtimeNs+'.json',JSON.stringify({
+      card,type:n%2 ? 'avatar' : 'story',participants:n<=5 ? ['乙','稀有'] : ['甲'],prompt:'prompt-'+n,
+    }));
+  }
+  await Promise.all(Array.from({length:52},(_,i)=>seed(i)));
+  const first=(await send('gallery')).body;
+  assert.equal(first.total,52);
+  assert.equal(first.items.length,24);
+  assert.equal(first.items[0].id,key(51));
+  assert.equal(first.items.at(-1).id,key(28));
+  assert.ok(first.nextCursor);
+  assert.deepEqual(new Set(first.cards),new Set(['card:常用.png','global','group:7','-']));
+  assert.deepEqual(new Set(first.actors),new Set(['甲','乙','稀有']));
+  assert.deepEqual((await api('two','gallery')).body,{items:[],total:0,nextCursor:null,cards:[],actors:[]});
+  const filters={type:'avatar',card:'group:7',actor:'稀有',limit:1};
+  const filtered=(await send('gallery',filters)).body;
+  assert.equal(filtered.total,2);
+  assert.deepEqual(filtered.items.map(i=>i.id),[key(5)]);
+  const last=(await send('gallery',{...filters,cursor:filtered.nextCursor})).body;
+  assert.deepEqual(last.items.map(i=>i.id),[key(3)]);
+  assert.equal(last.nextCursor,null);
+  assert.deepEqual((await send('gallery',{card:'card:常用.png'})).body.actors,['甲']);
+  assert.equal((await send('gallery',{card:'-',type:'story'})).body.items[0].id,key(0));
+  assert.equal((await send('gallery',{card:'global'})).body.total,1);
+  assert.equal((await send('gallery',{actor:'稀'})).body.total,0);
+  assert.equal((await send('gallery',{type:'story',card:'global'})).body.total,0);
+  // A newer insert and deletion of the cursor row must not shift the next page.
+  await seed(52,1700000001);
+  const {id,version}=first.items.at(-1);
+  assert.equal((await send('delete',{id,version})).code,200);
+  const next=(await send('gallery',{cursor:first.nextCursor})).body;
+  assert.equal(next.items.length,24);
+  assert.equal(next.items[0].id,key(27));
+  assert.equal(next.cards,undefined);
+  const end=(await send('gallery',{cursor:next.nextCursor})).body;
+  assert.equal(end.items.length,4);
+  assert.equal(end.nextCursor,null);
+  assert.deepEqual([...first.items,...next.items,...end.items].map(i=>i.id),Array.from({length:52},(_,i)=>key(51-i)));
+  assert.equal((await send('gallery')).body.items[0].id,key(52));
+  for (const invalid of [{type:'other'},{limit:0},{limit:25},{limit:1.5},{card:'../'},
+    {card:[]},{actor:42},{actor:'a'.repeat(129)},{cursor:'invalid'},{cursor:{}}]) {
+    assert.equal((await send('gallery',invalid)).code,400);
+  }
 });
 
 test('gallery is private, lists newest first, replaces metadata, guards stale deletes and accepts legacy images',async t=>{

@@ -1,8 +1,8 @@
-import { pictureUrl } from "./image-service.js?v=2.26.5";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.26.5";
-import { canonicalName } from "./role-rules.js?v=2.26.5";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.26.5";
-import { icon } from "./panel-view.js?v=2.26.5";
+import { pictureUrl } from "./image-service.js?v=2.27.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.27.0";
+import { canonicalName } from "./role-rules.js?v=2.27.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.27.0";
+import { icon } from "./panel-view.js?v=2.27.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -112,23 +112,10 @@ export function bindGallery(panel) {
     const caption = root.querySelector('.bam-gallery-count');
     const types = root.querySelectorAll('.bam-gallery-types button');
     let type = 'all';
-    let all = [];
-    let items = [];
     let revision = 0;
-    let limit = 24;
-    function actorOptions() {
-      const names = new Set(all.filter(matchesCard).flatMap(i=>i.participants));
-      selectOptions(actors,[['','全部人物'],...[...names].sort((a,b)=>a.localeCompare(b,'zh')).map(n=>[n,n])],actors.value);
-    }
-    function matchesCard(item) { return !cards.value || (item.card || '-')===cards.value; }
-    function draw() {
-      items = all.filter(i=>(type==='all' || (i.type || 'story')===type)
-        && matchesCard(i) && (!actors.value || i.participants.includes(actors.value)));
-      caption.textContent = items.length+' 张';
-      status.textContent = items.length ? '' : all.length ? '没有符合条件的图片' : '生成的剧情配图和头像会自动保存在这里。';
-      releaseTiles(grid);
-      grid.replaceChildren();
-      for (const item of items.slice(0,limit)) {
+    const album = {items:[],total:0,nextCursor:null,load};
+    function appendTiles(rows) {
+      for (const item of rows) {
         const tile = doc.createElement('button');
         tile.type = 'button';
         tile.className = 'bam-gallery-tile';
@@ -144,44 +131,68 @@ export function bindGallery(panel) {
         date.textContent = formatTime(item.time);
         tile.append(image,label,date);
         tile.setAttribute('aria-label','查看'+typeName(item)+' · '+label.textContent+' · '+date.textContent);
-        tile.onclick = ()=>viewer(item.id,()=>items,load,picker);
+        tile.onclick = ()=>viewer(item.id,album,picker);
         grid.append(tile);
         layout?.observe(tile);
       }
-      more.hidden = items.length<=limit;
     }
-    async function load() {
+    async function load(append=false) {
+      if (!root.isConnected || (append && (!album.nextCursor || more.disabled))) return false;
       const current = ++revision;
-      if (!root.isConnected) return;
-      reload.disabled = true;
-      status.textContent = '正在加载图库…';
+      const query = {type,card:cards.value,actor:actors.value,limit:24,cursor:append ? album.nextCursor : null};
+      reload.disabled = more.disabled = grid.inert = true;
+      status.textContent = append ? '' : '正在加载图库…';
+      if (append) more.textContent = '加载中…';
+      else {
+        releaseTiles(grid);
+        grid.replaceChildren();
+        more.hidden = true;
+        caption.textContent = '';
+      }
       try {
-        const data = await api('gallery');
-        if (!root.isConnected || current !== revision) return;
-        all = data.items;
-        const keys = [...new Set(all.map(i=>i.card || '-'))];
-        selectOptions(cards,[['','全部角色卡'],...keys.map(key=>[key,cardName(key==='-'?'':key)])],cards.value);
-        actorOptions();
-        draw();
+        const data = await api('gallery',query);
+        if (!root.isConnected || current !== revision) return false;
+        if (!Array.isArray(data.items) || !Number.isInteger(data.total) || data.items.length>query.limit
+            || (!append && (!Array.isArray(data.cards) || !Array.isArray(data.actors)))) {
+          throw new Error('图库分页需要新版绘境服务端，请更新后刷新');
+        }
+        if (!append) {
+          selectOptions(cards,[['','全部角色卡'],...data.cards.map(key=>[key,cardName(key==='-'?'':key)])],query.card);
+          selectOptions(actors,[['','全部人物'],...data.actors.sort((a,b)=>a.localeCompare(b,'zh')).map(n=>[n,n])],query.actor);
+          // A card change or deletion can remove the selected option.
+          if (cards.value!==query.card || actors.value!==query.actor) return load();
+          album.items = [];
+        }
+        album.items.push(...data.items);
+        album.total = data.total;
+        album.nextCursor = data.nextCursor;
+        appendTiles(data.items);
+        caption.textContent = data.total+' 张';
+        status.textContent = album.items.length ? '' : data.cards.length ? '没有符合条件的图片' : '生成的剧情配图和头像会自动保存在这里。';
+        more.hidden = !album.nextCursor;
+        return true;
       } catch (error) {
         if (root.isConnected && current===revision) status.textContent = error.message;
-      } finally { if (current===revision) reload.disabled = false; }
+        return false;
+      } finally {
+        if (current===revision) {
+          reload.disabled = more.disabled = grid.inert = false;
+          more.textContent = '显示更多';
+        }
+      }
     }
     for (const button of types) button.onclick = ()=>{
       if (type===button.value) return;
       type = button.value;
       for (const option of types) option.setAttribute('aria-pressed',String(option===button));
-      limit = 24;
-      draw();
+      void load();
     };
-    cards.onchange = ()=>{limit=24; actorOptions(); draw();};
-    actors.onchange = ()=>{limit=24; draw();};
-    more.onclick = ()=>{limit+=24; draw();};
-    reload.onclick = load;
+    cards.onchange = actors.onchange = reload.onclick = ()=>load();
+    more.onclick = ()=>load(true);
     return load;
   }
 
-  function viewer(id,getItems,reload,picker) {
+  function viewer(id,album,picker) {
     const view = overlay(picker?.title || '图片详情');
     const root = view.root;
     const find = selector=>root.querySelector(selector);
@@ -221,7 +232,7 @@ export function bindGallery(panel) {
     const accept = target.querySelector('button');
     const actions = find('.bam-gallery-actions');
     const redraw = find('[data-action=redraw]');
-    let items = getItems();
+    let items = album.items;
     let index = items.findIndex(i=>i.id===id);
     let busy = false;
     let intent;
@@ -230,7 +241,7 @@ export function bindGallery(panel) {
       index = i;
       const item = items[index];
       if (!item) { view.close(); return; }
-      find('.bam-gallery-position').textContent = (index+1)+' / '+items.length;
+      find('.bam-gallery-position').textContent = (index+1)+' / '+album.total;
       const info = [typeName(item),formatSize(item.fileSize)].filter(Boolean).join(' · ');
       size.textContent = info;
       image.onload = ()=>{
@@ -246,7 +257,7 @@ export function bindGallery(panel) {
       target.hidden = true;
       note.textContent = '';
       prev.disabled = index===0;
-      next.disabled = index===items.length-1;
+      next.disabled = index===items.length-1 && !album.nextCursor;
       if (redraw) {
         redraw.textContent = item.type==='avatar' ? '再生成一张' : '重新生成';
         redraw.disabled = !service.avatarEnabled || !item.description;
@@ -264,7 +275,19 @@ export function bindGallery(panel) {
       catch (error) { note.textContent = error.message; }
       finally { busy = actions.inert = target.inert = false; }
     }
-    function step(delta) { if (!busy && items[index+delta]) show(index+delta); }
+    function step(delta) {
+      if (busy) return;
+      if (items[index+delta]) return show(index+delta);
+      if (delta<0 || !album.nextCursor) return;
+      void perform(async()=>{
+        note.textContent='正在加载下一页…';
+        const loaded=await album.load(true);
+        if (!root.isConnected) return;
+        if (!loaded) throw new Error('下一页加载失败，请重试或返回刷新图库');
+        if (items[index+1]) show(index+1);
+        else show(index);
+      });
+    }
     prev.onclick = ()=>step(-1);
     next.onclick = ()=>step(1);
     image.onclick = ()=>panel._openImagePreview(image.src,people(items[index]));
@@ -370,9 +393,10 @@ export function bindGallery(panel) {
           }
           if (!avatar) panel.onImagesChanged(false);
           if (action==='delete') view.close();
-          await reload();
+          const refreshed = await album.load();
           if (!root.isConnected) return;
-          items=getItems();
+          if (!refreshed) throw new Error('图片已生成，请返回刷新图库');
+          items=album.items;
           show(items.findIndex(i=>i.id===nextId));
         }
       });
