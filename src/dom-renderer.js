@@ -1,16 +1,17 @@
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.20.0";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.20.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.20.0";
+import { storyImage } from "./story-image.js?v=2.21.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.21.0";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.21.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.21.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.20.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.20.0";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.20.0";
-import { bindPicture } from "./personal-image.js?v=2.20.0";
-import { callScreen } from "./call-screen.js?v=2.20.0";
-import { attachment, receipt } from "./chat-extras.js?v=2.20.0";
-import { contactCard, friendCard } from "./contacts.js?v=2.20.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.21.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.21.0";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.21.0";
+import { bindPicture } from "./personal-image.js?v=2.21.0";
+import { callScreen } from "./call-screen.js?v=2.21.0";
+import { attachment, receipt } from "./chat-extras.js?v=2.21.0";
+import { contactCard, friendCard } from "./contacts.js?v=2.21.0";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.20.0";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.21.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -211,6 +212,7 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   const content = inlineContent(doc,entry,line);
   const name = entry.name && speakerName(entry.name, options.userName);
   const type = entry.type;
+  if (type === 'image' && !entry.room) return storyImage(doc,entry,content,options,isAlive);
   if (type === 'rtc') {
     const portrait = participant => {
       const tile = createAvatar(doc,participant);
@@ -243,7 +245,10 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   if (entry.room) {
     const own = nameKey(name) === nameKey(options.userName) || name === '我';
     row = createChatRow(doc, name, own);
-    if (['photo','location','forward','typing'].includes(type)) {
+    if (type === 'image') {
+      row.node.dataset.kind = type;
+      row.node.querySelector('.bd-chat-text').append(storyImage(doc,entry,content,options,isAlive));
+    } else if (['location','forward','typing'].includes(type)) {
       attachment(doc,entry,content,row,options.userName);
     } else {
       const update = chatContent(doc, entry, content, row, assets, isAlive, options);
@@ -337,7 +342,7 @@ export function applyStyles(root, settings) {
 /** Decorate host-formatted DOM; no raw-message regex pass and no code-block iframe. */
 export function decorateMessage(root, assets, options = {}) {
   const { signal, streaming = false } = options;
-  const settings = { ...DEFAULT_SETTINGS, ...options, userName:options.userName ?? '' };
+  const settings = { ...DEFAULT_SETTINGS, ...options, autoImages:[], imageCleanups:[], userName:options.userName ?? '' };
   settings.thoughtEnabled = options.thoughtEnabled ?? settings.enabled;
   const enabled = moduleEnabled(settings, moduleFor('say')) || moduleEnabled(settings, moduleFor('think'));
   if (signal?.aborted) return { dispose() {}, updateStyles() {}, updateAssets() {}, diagnostics: [], count: 0 };
@@ -379,7 +384,13 @@ export function decorateMessage(root, assets, options = {}) {
       if (result.type === 'rtc' && result.participants.every(n=>nameKey(speakerName(n,settings.userName)) === nameKey(settings.userName))) {
         result = {kind:incomplete ? 'incomplete' : 'invalid',reason:'通话需填写对方姓名'};
       }
-      if (result.type === 'receipt') {
+      if (result.type === 'image' && result.room && !settings.onlineEnabled) {
+        parent = null;
+        return {kind:'text'};
+      }
+      if (result.type === 'image' && !result.room && ['moment','post','news'].includes(parent?.type)) {
+        result.attached = true;
+      } else if (result.type === 'receipt') {
         if (receiptTypes.has(parent?.type) && parent.room === result.room) parent.receipt = result.state;
         else result = {kind:incomplete ? 'incomplete' : 'invalid',reason:'回执需要紧跟同一会话的消息'};
         parent = null;
@@ -438,7 +449,11 @@ export function decorateMessage(root, assets, options = {}) {
             return;
           }
           const rendered = renderEntry(doc, entry, line, assets, () => alive, settings, assetUpdates);
-          if (entry.room) {
+          if (entry.attached) {
+            // Keep the interaction container current for following likes, stats and replies.
+            const time = thread.previousElementSibling;
+            (time?.classList.contains('bd-post-time') ? time : thread).before(rendered);
+          } else if (entry.room) {
             if (thread?.dataset.room !== entry.room) {
               thread = element(doc, 'section', 'bd-chat');
               thread.dataset.room = entry.room;
@@ -491,6 +506,7 @@ export function decorateMessage(root, assets, options = {}) {
   function dispose({ replacementRoot } = {}) {
     if (!alive) return;
     alive = false;
+    for (const cleanup of settings.imageCleanups) cleanup();
     const roots = [root];
     // Other renderers may rewrite innerHTML or copy the message root. Tokens survive
     // those copies, so restore our projections while preserving their HTML/iframes.
@@ -526,6 +542,9 @@ export function decorateMessage(root, assets, options = {}) {
   signal?.addEventListener('abort', dispose, { once: true });
   return {
     dispose,
+    generateImages() {
+      for (const generate of settings.autoImages) void generate();
+    },
     updateStyles: settings => { if (alive) applyStyles(root, settings); },
     updateAssets() {
       if (!alive) return;

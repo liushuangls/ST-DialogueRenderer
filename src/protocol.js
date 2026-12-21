@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.20.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.21.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.20.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.21.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -29,7 +29,7 @@ const labels = {
 const fieldLabels = {
   receipt:{state:'消息回执'}, typing:{state:'输入状态'}, friend:{name:'联系人',state:'好友状态',text:'验证消息'},
   contact:{name:'联系人',location:'地区',relation:'关系',text:'签名'}, location:{text:'地址'},
-  photo:{text:'图片描述'}, forward:{text:'转发内容'}, rtc:{text:'通话字幕',time:'时间或时长'},
+  image:{participants:'出镜角色',text:'图片描述'}, forward:{text:'转发内容'}, rtc:{text:'通话字幕',time:'时间或时长'},
   profile:{name:'昵称',likes:'获赞数',text:'简介'}, account:{location:'所在地'}, profileitem:{text:'内容'},
   email:{ title:'主题' }, newscomment:{ name:'昵称', text:'评论' },
   phone:{ name:'联系人', text:'备注' }, post:{ name:'作者' },
@@ -49,12 +49,13 @@ const states = {
   typing:['正在输入','正在录音','输入中断'],
 };
 
-export const receiptTypes = new Set(['chat','voice','reply','sticker','photo','location','forward','pay','gift','poll','announce']);
+export const receiptTypes = new Set(['chat','voice','reply','sticker','image','location','forward','pay','gift','poll','announce']);
 
 // Offsets refer to the line already formatted by the host.
 export function parseDialogueLine(line, { incomplete = false } = {}) {
   const header = markerPattern.exec(line);
-  const type = header?.[1];
+  const legacyPhoto = header?.[1] === 'photo';
+  const type = legacyPhoto ? 'image' : header?.[1];
   if (!moduleFor(type)) return {kind:'text'};
   const invalid = reason => ({ kind: incomplete ? 'incomplete' : 'invalid', reason });
   if (line[header[0].length] !== ':') return invalid('类型后需要英文冒号，例如 @' + type + ':');
@@ -63,6 +64,12 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
   const fieldNames = fieldLabels[type] ? { ...labels, ...fieldLabels[type] } : labels;
   let cursor = header[0].length + 1;
   if (type === 'scene' && line.slice(cursor).split('|').length === 3) fields = ['time','location','weather'];
+  if (legacyPhoto) fields = ['room','name','text'];
+  else if (type === 'image') {
+    const count = line.slice(cursor).split('|',4).length;
+    if (count === 3) return invalid('聊天图片需要会话、发送者、出镜角色和图片描述，无人出镜填 -');
+    if (count === 4) fields = ['room','name','participants','text'];
+  }
   const entry = { kind:'dialogue', type };
   for (const [i, field] of fields.entries()) {
     const last = i === fields.length - 1;
@@ -99,7 +106,13 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
       entry.messages.push({name:match[1].trim(),text:match[2].trim()});
     }
   }
-  if (type === 'photo' && entry.text === '-') return invalid('图片描述不能为空');
+  if (type === 'image') {
+    if (entry.text === '-') return invalid('图片描述不能为空');
+    if (entry.room === '-' || entry.name === '-') return invalid('聊天图片需要会话和发送者');
+    const names = legacyPhoto || entry.participants === '-' ? [] : entry.participants.split(/[、,，]/).map(s=>s.trim());
+    if (names.some(n=>!n || n === '-')) return invalid('出镜角色请用顿号分隔，无人出镜填 -');
+    entry.participants = [...new Set(names)];
+  }
   if (type === 'location' && entry.place === '-' && entry.text === '-') return invalid('位置需要地点或地址');
   if (['friend','contact'].includes(type) && entry.name === '-') return invalid('联系人不能为空');
   if (type === 'scene' && fields.every(field => entry[field] === '-')) return invalid('场景信息全部为空');

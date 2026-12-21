@@ -9,7 +9,6 @@ export const MODULES = [
       ['消息卡片',`@chat:林雪|我|到哪儿了？
 @receipt:林雪|已读
 @location:林雪|林雪|南岸书店|350 米|滨江路 18 号
-@photo:林雪|林雪|书店门口摆着一把蓝色的伞，玻璃窗上还挂着雨珠。
 @forward:林雪|林雪|摄影社的聊天记录|陈砚：我带了两卷胶片。\\n夏树：给我留一卷！\\n陈砚：好，老地方见。
 @typing:林雪|林雪|正在输入`],
       ['好友',`@friend:林雪|收到申请|摄影社群聊|我是今早和你一起拍日出的林雪。
@@ -44,8 +43,7 @@ export const MODULES = [
 @pay:会话|姓名|金额|转账备注
 @gift:会话|姓名|红包祝福
 @call:会话|姓名|简短通话记录
-图片、位置、转发按需写。转发按“姓名：原话”用 \\n 分隔，距离或地址未知填 -。
-@photo:会话|姓名|图片描述
+位置、转发按需写。转发按“姓名：原话”用 \\n 分隔，距离或地址未知填 -。
 @location:会话|姓名|地点|距离|地址
 @forward:会话|姓名|标题|甲：原话\\n乙：原话
 @receipt:会话|已读
@@ -55,6 +53,14 @@ export const MODULES = [
 @contact:姓名|备注|账号|地区|关系|签名
 @friend:姓名|收到申请|来源|验证消息
 状态可换发出申请、已通过、已拒绝、已拉黑、被拉黑、已删除、被删除。` },
+  { id:'image', key:'imagesEnabled', name:'剧情图片', icon:'image', hint:'聊天发图、动态配图与剧情插图',
+    previewLabel:'插图',
+    sample:'@image:-|雨后的书店门口，蓝伞靠着木门，玻璃上挂着水珠。',
+    examples:[['聊天','@image:摄影社|林雪|陈砚|陈砚站在书店窗前，举着刚买的画册。']],
+    prompt:`[剧情图片]
+仅在剧情确有图片时写，每张一行。插图独立写，动态、帖子、新闻的配图紧跟原文，放在互动前。
+@image:出镜角色|画面描述
+出镜只填需保持长相的人名，多人用顿号分隔，无人或只拍物景填 -。描述写清外貌、动作、环境和构图，不写网址。` },
   { id:'rtc', key:'callsEnabled', name:'语音与视频通话', icon:'video', hint:'来电、通话字幕与多人视频',
     previewLabel:'语音',
     sample:'@rtc:语音|通话中|林雪|03:26|-|你到家了没有？',
@@ -156,7 +162,7 @@ export const FORMATS = {
   chat:['room','name','text'], time:['room','text'], notice:['room','text'], recall:['room','name'],
   announce:['room','name','text'], poll:['room','name','question','choices'],
   reply:['room','name','quote','text'], voice:['room','name','seconds','text'],
-  photo:['room','name','text'], location:['room','name','place','distance','text'], forward:['room','name','title','text'],
+  image:['participants','text'], location:['room','name','place','distance','text'], forward:['room','name','title','text'],
   receipt:['room','state'], typing:['room','name','state'],
   contact:['name','remark','handle','location','relation','text'], friend:['name','state','source','text'],
   rtc:['medium','state','participants','time','visual','text'],
@@ -178,6 +184,7 @@ export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'po
 const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post', contact:'chat', friend:'chat' };
 
 export function moduleFor(type) {
+  if (type === 'photo') type = 'image'; // Read old chat records without teaching the alias.
   if (!Object.hasOwn(FORMATS,type)) return null;
   const owner = PARENT[type] || type;
   const id = FORMATS[type][0] === 'room' ? 'chat' : VARIANTS[owner] || owner;
@@ -195,7 +202,7 @@ export const PROMPT_IDS = {
   notify:'dialogue-renderer/phone-notifications', moment:'dialogue-renderer/moments', scene:'dialogue-renderer/scene', post:'dialogue-renderer/social',
   trend:'dialogue-renderer/trends', letter:'dialogue-renderer/letters', memo:'dialogue-renderer/memos',
   sms:'dialogue-renderer/mail', news:'dialogue-renderer/news',
-  rtc:'dialogue-renderer/calls',
+  image:'dialogue-renderer/images', rtc:'dialogue-renderer/calls',
 };
 
 export function combinedPrompt(settings) {

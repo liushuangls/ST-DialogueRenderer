@@ -1,16 +1,18 @@
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.20.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.20.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.20.0";
-import { MODULES } from "./modules.js?v=2.20.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.20.0";
-import { findProfile } from "./social-profile.js?v=2.20.0";
-import { contactHistory } from "./contacts.js?v=2.20.0";
-import { icon } from "./story-cards.js?v=2.20.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.21.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.21.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.21.0";
+import { MODULES } from "./modules.js?v=2.21.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.21.0";
+import { findProfile } from "./social-profile.js?v=2.21.0";
+import { contactHistory } from "./contacts.js?v=2.21.0";
+import { icon } from "./story-cards.js?v=2.21.0";
 
 export class DialogueController {
-  constructor({ getContext, assets, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
+  constructor({ getContext, assets, imageService, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
     this.getContext = getContext;
     this.assets = assets;
+    this.imageService = imageService;
+    this.received = new Map();
     this.onAvatar = onAvatar;
     this.document = document;
     this.ready = ready;
@@ -55,6 +57,21 @@ export class DialogueController {
       const listener = () => this.ready.then(() => this.schedule()).catch(this.onError);
       eventSource.on(event, listener);
       this.listeners.push(() => eventSource.removeListener(event, listener));
+    }
+    // Only a newly received reply can authorize automatic work. Mounting history,
+    // switching chats, reopening settings and restoring a cached page do not.
+    if (eventTypes.MESSAGE_RECEIVED) {
+      const received = (id,type) => {
+        const context = this.getContext();
+        const message = context.chat?.[id];
+        if (!this.settings.masterEnabled || !this.settings.imagesEnabled || this.imageService?.config.mode !== 'auto'
+            || !message || type === 'first_message' || context.streamingProcessor?.isStopped
+            || !/@(?:image|photo):/.test(message.mes)) return;
+        this.received.set(Number(id),{message,body:message.mes,swipe:message.swipe_id});
+        this.ready.then(()=>this.schedule()).catch(this.onError);
+      };
+      eventSource.on(eventTypes.MESSAGE_RECEIVED,received);
+      this.listeners.push(()=>eventSource.removeListener(eventTypes.MESSAGE_RECEIVED,received));
     }
     if (!this.managed) {
       this.observer = new this.document.defaultView.MutationObserver(records => {
@@ -196,6 +213,7 @@ export class DialogueController {
     const key = JSON.stringify([context.characterId, context.groupId, context.getCurrentChatId?.() ?? context.chatId, userName]);
     if (key !== this.chatKey) {
       this.closeProfile();
+      if (this.chatKey !== null) this.received.clear();
       for (const id of [...this.active.keys()]) this.release(id);
       this.assets.cache.clear();
       this.chatKey = key;
@@ -219,10 +237,31 @@ export class DialogueController {
       if (!raw.split('\n').some(line => isDialogueCandidate(line, this.settings))) continue;
       if (content.querySelector('[data-bd-owned]')) continue;
       const streaming = id === streamingId;
+      const message = context.chat[id];
+      const profile = this.profileOptions(context);
+      const chatId = context.getCurrentChatId?.() ?? context.chatId;
+      const imageScope = [profile.bannerScope,chatId,
+        message.send_date ?? id,message.swipe_id ?? 0];
       const view = this.mutate(() => decorateMessage(content, this.assets, {
-        ...this.settings, ...this.profileOptions(context), signal: lease?.signal, streaming, userName, onAvatar:this.onAvatar,
+        ...this.settings, ...profile, signal: lease?.signal, streaming, userName, onAvatar:this.onAvatar,
+        imageService:this.imageService, imageScope,
+        isCurrentChat:()=>{
+          const current = this.getContext();
+          return current.chat[id] === message && (current.getCurrentChatId?.() ?? current.chatId) === chatId;
+        },
       }));
       this.active.set(id, { content, view, streaming });
+    }
+    for (const [id,received] of this.received) {
+      const message = context.chat[id];
+      if (!selected.has(id) || message !== received.message || message.mes !== received.body || message.swipe_id !== received.swipe) {
+        this.received.delete(id);
+        continue;
+      }
+      const entry = this.active.get(id);
+      if (!entry || entry.streaming) continue;
+      this.received.delete(id);
+      if (this.imageService.config.mode === 'auto' && !stream?.isStopped) entry.view.generateImages?.();
     }
     const diagnostics = [...this.active].flatMap(([mesid, entry]) => entry.view.diagnostics.map(issue => ({ mesid, ...issue })));
     const signature = JSON.stringify(diagnostics);
@@ -232,8 +271,20 @@ export class DialogueController {
     }
   }
 
+  refreshImages() {
+    this.received.clear();
+    for (const [id,entry] of this.active) {
+      if (entry.content.querySelector('.bd-story-image')) this.dirty.add(id);
+    }
+    this.reconcile();
+  }
+
   setSettings(settings) {
     const next = readSettings(settings);
+    if (!next.masterEnabled || !next.imagesEnabled) {
+      this.received.clear();
+      this.imageService?.cancel();
+    }
     if (!next.masterEnabled || (this.profileDialog?.contact ? !next.onlineEnabled : !next.socialEnabled)) this.closeProfile();
     const changed = ({key}) => next[key] !== this.settings[key];
     const modulesChanged = next.masterEnabled !== this.settings.masterEnabled || MODULES.some(changed);
@@ -267,6 +318,8 @@ export class DialogueController {
 
   dispose() {
     this.disposed = true;
+    this.received.clear();
+    this.imageService?.cancel();
     this.closeProfile();
     if (this.frame !== null) this.document.defaultView.cancelAnimationFrame(this.frame);
     this.frame = null;

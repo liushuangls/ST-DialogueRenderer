@@ -1,16 +1,17 @@
-import { SOURCE_STORE, PORTRAIT_STORES, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, dropPortraitSource, pruneUnusedSource } from "./portrait-sources.js?v=2.20.0";
-import { builtinPortraitByFile, builtinPortraitUrl } from "./avatar-pool.js?v=2.20.0";
-import { readingSettings, STYLE_DEFAULTS, STYLE_CONFIG_KEYS, normalizeMoodConfig, writeStyleSnapshot, clearStyleSnapshot } from "./config.js?v=2.20.0";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, buildColorConfigKey, extractDisplayName, getAvatarSyncScopeForCharId, getCurrentCharName } from "./context.js?v=2.20.0";
-import { FONT_EXT_FORMAT_MAP, FONT_EXT_MIME_MAP } from "./fonts.js?v=2.20.0";
-import { zipCreate, zipExtract, mimeToExt, extToMime, safeFileName } from "./zip.js?v=2.20.0";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.20.0";
-import { PROTOCOL_VERSION, PROMPT_TEMPLATE_KEY, loadPromptSettings, validatePromptTemplate } from "./protocol.js?v=2.20.0";
+import { SOURCE_STORE, PORTRAIT_STORES, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, dropPortraitSource, pruneUnusedSource } from "./portrait-sources.js?v=2.21.0";
+import { builtinPortraitByFile, builtinPortraitUrl } from "./avatar-pool.js?v=2.21.0";
+import { readingSettings, STYLE_DEFAULTS, STYLE_CONFIG_KEYS, normalizeMoodConfig, writeStyleSnapshot, clearStyleSnapshot } from "./config.js?v=2.21.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, buildColorConfigKey, extractDisplayName, getAvatarSyncScopeForCharId, getCurrentCharName } from "./context.js?v=2.21.0";
+import { FONT_EXT_FORMAT_MAP, FONT_EXT_MIME_MAP } from "./fonts.js?v=2.21.0";
+import { zipCreate, zipExtract, mimeToExt, extToMime, safeFileName } from "./zip.js?v=2.21.0";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.21.0";
+import { PROTOCOL_VERSION, PROMPT_TEMPLATE_KEY, loadPromptSettings, validatePromptTemplate } from "./protocol.js?v=2.21.0";
 
-import { POOL_LAYOUT_KEY, poolSettingNewer, validatePoolSetting } from "./pool-groups.js?v=2.20.0";
+import { POOL_LAYOUT_KEY, poolSettingNewer, validatePoolSetting } from "./pool-groups.js?v=2.21.0";
 
 const DB_NAME = 'BubbleDialogueAvatarsV8';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const STORE_IMAGES = 'story_images';
 const STORE_AVATARS = 'avatars';
 const STORE_CONFIG = 'config';
 const STORE_MOOD_AVATARS = 'mood_avatars';
@@ -47,6 +48,7 @@ class AvatarDB {
           db.createObjectStore(STORE_LOCAL_FONTS, { keyPath: 'id' });
         }
 
+        if (!db.objectStoreNames.contains(STORE_IMAGES)) db.createObjectStore(STORE_IMAGES);
         if (!db.objectStoreNames.contains(SOURCE_STORE)) db.createObjectStore(SOURCE_STORE, {keyPath:'id'});
         for (const name of PORTRAIT_STORES) {
           const store = request.transaction.objectStore(name);
@@ -521,6 +523,17 @@ class AvatarDB {
     const sources = await this.getCssFontSources();
     const filtered = sources.filter(s => s.url !== url);
     await this.setConfig('style_cssFontUrls', JSON.stringify(filtered));
+  }
+
+  // Local-only. Neither the connection settings nor generated output belongs in avatar backups or sync.
+  async readStoryImage(key) {
+    await this._ensureDB();
+    return this._getByKey(STORE_IMAGES,key);
+  }
+
+  async writeStoryImage(key,value) {
+    await this._ensureDB();
+    return writeTransaction(this.db,[STORE_IMAGES],tx=>requestResult(tx.objectStore(STORE_IMAGES).put(value,key)));
   }
 
   // -- 配置管理 --

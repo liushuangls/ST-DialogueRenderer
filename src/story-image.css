@@ -1,0 +1,37 @@
+.bd-content .bd-story-image {
+  --picture-ink:var(--feed-ink,var(--chat-ink,var(--bd-speech-color)));
+  --picture-accent:#34665e;
+  box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr); text-indent:0;
+  width:min(100%,520px); min-width:0; margin:12px auto; overflow:hidden; border-radius:12px;
+  background:color-mix(in srgb,var(--picture-ink) 4%,transparent); color:var(--picture-ink);
+  border:1px solid color-mix(in srgb,var(--picture-ink) 14%,transparent);
+  font:400 14px/1.65 var(--bd-dialogue-font); letter-spacing:normal; text-shadow:none; text-align:left;
+}
+.bd-content[data-bd-color-mode=dark] .bd-story-image { --picture-accent:#9adbc8 }
+.bd-content .bd-chat-text .bd-story-image { width:100%; margin:0; border:none; background:none; border-radius:9px }
+.bd-content :is(.bd-feed,.bd-news) .bd-story-image { margin:9px 0 }
+.bd-content .bd-image-caption { display:flex; align-items:flex-start; gap:9px; padding:12px 14px; min-width:0 }
+.bd-content .bd-image-caption .bd-symbol { width:19px; height:19px; flex:none; margin-top:2px; color:var(--picture-accent) }
+.bd-content .bd-photo-text { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap }
+.bd-content .bd-image-footer { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:0 10px 8px 14px }
+.bd-content .bd-image-status { flex:1; min-width:50px; overflow-wrap:anywhere; font-size:12px; color:inherit }
+:is(.bd-content,#bam-panel) .bd-story-image button {
+  border:0; margin:0; padding:0; cursor:pointer; box-shadow:none; text-shadow:none;
+  background:none; display:block; border-radius:0; width:100%; min-height:0;
+}
+:is(.bd-content,#bam-panel) .bd-story-image .bd-image-action {
+  width:auto; padding:6px 12px; min-height:38px; color:var(--picture-accent);
+  font:600 13px/1.5 system-ui,sans-serif; border-radius:9px;
+  background:color-mix(in srgb,currentColor 10%,transparent);
+}
+.bd-content .bd-story-image .bd-image-action:disabled { opacity:.6; cursor:progress }
+.bd-content .bd-story-image img.bd-image-result {
+  display:block; width:100%; height:auto; max-height:min(60vh,520px); object-fit:contain;
+  padding:0; margin:0; border:0; border-radius:0; box-shadow:none; cursor:zoom-in;
+}
+dialog.bd-image-zoom[open] {
+  position:fixed; inset:0; display:grid; place-items:center; max-height:100dvh; max-width:100vw;
+  width:100%; height:100%; background:transparent; border:0; margin:0; padding:0; cursor:zoom-out;
+}
+dialog.bd-image-zoom::backdrop { background:#000d }
+dialog.bd-image-zoom img { max-width:100%; max-height:100dvh; width:auto; height:auto; object-fit:contain }

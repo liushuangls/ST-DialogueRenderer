@@ -481,8 +481,8 @@ test('opening an existing v8 database preserves avatar/style/font records and le
   connection.close();
   const d = await device('A', new Map(), { indexedDB });
   try {
-    assert.equal(d.db.db.version, 2);
-    assert.deepEqual([...d.db.db.objectStoreNames], [...Object.keys(records),'portrait_sources'].sort());
+    assert.equal(d.db.db.version, 3);
+    assert.deepEqual([...d.db.db.objectStoreNames], [...Object.keys(records),'portrait_sources','story_images'].sort());
     for (const [name, expected] of Object.entries(records)) {
       const actual = await d.db._getByKey(name, expected.alias && name === 'avatars' ? expected.alias : expected.key || expected.id);
       for (const [key, value] of Object.entries(expected)) {
@@ -790,7 +790,7 @@ test('standalone CG imports fail before writing data', async () => {
   try {
     await assert.rejects(d.db.importFromFile(new Blob([JSON.stringify({ type: 'bubble-cg', version: '8.0', groups: [] })]), '_global_'), /无法识别的文件格式/);
     assert.deepEqual(Object.keys(await d.db.getAllConfig()), []);
-    assert.deepEqual([...d.db.db.objectStoreNames], ['avatars', 'config', 'local_fonts', 'mood_avatars', 'portrait_sources']);
+    assert.deepEqual([...d.db.db.objectStoreNames], ['avatars', 'config', 'local_fonts', 'mood_avatars', 'portrait_sources', 'story_images']);
   } finally { d.stop(); }
 });
 

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.20.0";
+import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.21.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.20.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.20.0";
-import { DialogueController } from "../src/controller.js?v=2.20.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.20.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.21.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.21.0";
+import { DialogueController } from "../src/controller.js?v=2.21.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.21.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -30,7 +30,7 @@ const contextFor = chat => ({ chat, characterId: 0, chatId: 'one', extensionSett
 test('counting is by AI replies even with consecutive replies and tool/system/user messages', () => {
   const chat = [{}, { is_user: true }, {}, {}, { is_system: true }, { role: 'tool' }, {}, { extra: { type: 'narrator' } }];
   assert.deepEqual([...recentAiMessageIds(chat, 3)], [6, 3, 2]);
-  assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, thoughtMaskEnabled:true, onlineEnabled:true,
+  assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, thoughtMaskEnabled:true, onlineEnabled:true, imagesEnabled:true,
     puppyDailyEnabled:true, puppySocialEnabled:true, puppyReactionEnabled:true, puppyCompanyEnabled:true,
     callsEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true,
     trendsEnabled:true, lettersEnabled:true, memosEnabled:true, mailEnabled:true, newsEnabled:true,
@@ -858,7 +858,7 @@ test('contact dialog aggregates only this conversation and links to the avatar e
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.20.0");
+  const {MODULES}=await import("../src/modules.js?v=2.21.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');
@@ -1012,5 +1012,36 @@ test('disabled, unknown and uploaded stickers stay separate from the puppy catal
   assert.equal(bubbles[3].querySelector('img').getAttribute('src'),'/custom.gif');
   assert.equal(bubbles[4].textContent,'🤭');
   view.dispose();
+  f.dom.window.close();
+});
+
+test('image descriptions attach to feeds and news across paragraphs, preserve reactions, receipts and standalone art',()=>{
+  const f=fixture();
+  const msg=addMessage(f.document,0,[
+    '@moment:林雪|昨天|下雪了！','','@image:-|下雪的**公园**','@image:陈砚|穿蓝衣服的陈砚',
+    '@like:夏树','@comment:夏树|-|好美！',
+    '@post:社区|我|me|刚刚|早安','@image:-|花园','@stats:1|2|3|4',
+    '@news:校报|今天|校园新闻|春游开始了。','@image:阿言|阿言在合唱','@newscomment:小苏|2|好耶',
+    '第二天，阳光明媚。','@image:-|山谷','@chat:摄影社|小苏|发来看看','@image:摄影社|我|小林|小林在山顶拍照','@receipt:摄影社|已读',
+  ].join('\n'));
+  const raw=msg.innerHTML;
+  const view=decorateMessage(msg,f.assets,{userName:'王五'});
+  assert.deepEqual(view.diagnostics,[]);
+  assert.equal(msg.querySelectorAll('.bd-story-image').length,6);
+  assert.equal(msg.querySelectorAll('.bd-moment .bd-story-image').length,2);
+  assert.equal(msg.querySelector('.bd-moment .bd-story-image strong').textContent,'公园');
+  assert.equal(msg.querySelector('.bd-moment .bd-post-time').previousElementSibling.querySelector('.bd-photo-text').textContent,'穿蓝衣服的陈砚');
+  assert.ok(msg.querySelector('.bd-moment .bd-likes + .bd-comment'));
+  assert.ok(msg.querySelector('.bd-post .bd-story-image + .bd-reactions .bd-post-stats'));
+  assert.ok(msg.querySelector('.bd-news .bd-story-image + .bd-news-replies .bd-news-comment'));
+  assert.equal(msg.querySelector('.bd-segment > .bd-story-image').textContent,'山谷');
+  assert.equal(msg.querySelector('.bd-chat [data-kind=image][data-own=true] .bd-receipt').textContent,'已读');
+  assert.equal(msg.querySelectorAll('.bd-chat').length,1);
+  assert.equal(msg.querySelector('.bd-image-action'),null);
+  view.dispose();
+  assert.equal(msg.innerHTML,raw);
+  const noChat=decorateMessage(msg,f.assets,{onlineEnabled:false});
+  assert.equal(msg.querySelectorAll('.bd-story-image').length,5);
+  noChat.dispose();
   f.dom.window.close();
 });

@@ -109,3 +109,13 @@
   #bam-panel .bam-module-open > svg { display:none }
   #bam-panel .bam-row-actions button { font-size:12px; padding:0 3px }
 }
+
+#bam-panel .bam-module[data-module=image] .bam-badge { background:#e5effb; color:#3963a0 }
+#bam-panel .bam-image-settings { display:grid; gap:9px; margin:16px 0 10px; grid-template-columns:minmax(0,1fr) }
+#bam-panel .bam-image-connection { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); margin:4px 0 }
+#bam-panel .bam-image-connection label:not(.bam-toggle) { display:grid; gap:5px; font-size:13px; font-weight:550 }
+#bam-panel .bam-image-settings .bam-line { justify-content:flex-end; flex-wrap:wrap }
+#bam-panel .bam-image-settings [role=status] { min-width:70px; overflow-wrap:anywhere }
+@media(max-width:640px) {
+  #bam-panel .bam-image-connection :is(input:not([type=checkbox]),select) { font-size:16px }
+}

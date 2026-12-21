@@ -44,7 +44,7 @@
 #bam-panel .bam-primary, #bam-panel .bam-primary:hover { background:var(--solid); color:var(--on-solid); border-color:transparent }
 #bam-panel .bam-primary:not(:disabled):hover { filter:brightness(1.06) }
 #bam-panel :is(.bam-danger,.bam-btn-delete,.bam-upload-delete,[data-state=error]), #bam-panel #bam-sync-error { color:var(--danger) }
-#bam-panel :is(input[type=text],input[type=search],textarea,select) {
+#bam-panel :is(input[type=text],input[type=password],input[type=search],textarea,select) {
   display:block; background-color:var(--surface); border:1px solid var(--line); border-radius:10px;
   padding:9px 12px; font-size:14px; line-height:1.45; color:var(--ink); width:100%; min-height:var(--hit);
 }

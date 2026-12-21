@@ -1,9 +1,10 @@
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.20.0";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.20.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.20.0";
-import { escapeText, icon } from "./panel-view.js?v=2.20.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.20.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.20.0";
+import { bindImagePanel } from "./image-panel.js?v=2.21.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.21.0";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.21.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.21.0";
+import { escapeText, icon } from "./panel-view.js?v=2.21.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.21.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.21.0";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -17,7 +18,8 @@ function moduleHTML(module) {
     </div>
     <div class="bam-module-content" id="bam-module-${id}" hidden>
       <div class="bam-module-preview" aria-label="${name}预览"></div>
-      ${id === 'chat' ? '<small class="bam-profile-tip">点聊天头像看联系人资料，再点资料页头像可换图。图片和转发记录可展开。</small>' : ''}
+      ${id === 'image' ? '<div class="bam-image-settings"></div>' : ''}
+      ${id === 'chat' ? '<small class="bam-profile-tip">点聊天头像看联系人资料，再点资料页头像可换图。点转发记录可展开。</small>' : ''}
       ${id === 'rtc' ? '<small class="bam-profile-tip">剧情通话仅供展示。在聊天正文中点画面上的相机可换图，不会启用设备摄像头。</small>' : ''}
       ${id === 'post' ? '<small class="bam-profile-tip">点帖子头像查看当前聊天里的人物主页。点主页头像换图，点横幅上的相机上传图片。</small>' : ''}
       ${id === 'think' ? `<label class="bam-toggle bam-mask-setting">
@@ -171,7 +173,9 @@ export function bindModules(panel) {
         : '当前使用独立提示词。两项都开启且都恢复默认后，重新使用「提示词」页的合并模板。';
     }
   }
-  const dirty = () => !!root.querySelector('.bam-template.bam-dirty');
+  const dirty = () => !!root.querySelector('.bam-dirty');
+  const markDirty = () => panel.document.getElementById('bam-nav-modules')?.classList.toggle('bam-dirty',dirty());
+  bindImagePanel(root.querySelector('.bam-image-settings'),panel,markDirty);
   for (const module of MODULES) {
     const card = root.querySelector('[data-module="' + module.id + '"]');
     const toggle = card.querySelector(':scope > .bam-line > [role=switch]');
@@ -246,7 +250,7 @@ export function bindModules(panel) {
       const changed = editor.value !== value();
       save.disabled = !changed;
       template.classList.toggle('bam-dirty', changed);
-      panel.document.getElementById('bam-nav-modules')?.classList.toggle('bam-dirty',dirty());
+      markDirty();
       note.textContent = changed ? '未保存' : '';
     };
     editor.addEventListener('input', edited);

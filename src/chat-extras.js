@@ -1,5 +1,5 @@
-import { icon, node } from "./story-cards.js?v=2.20.0";
-import { speakerName } from "./role-rules.js?v=2.20.0";
+import { icon, node } from "./story-cards.js?v=2.21.0";
+import { speakerName } from "./role-rules.js?v=2.21.0";
 
 export function receipt(doc,row,state) {
   const failure = ['发送失败','被拒收','需验证'].includes(state);
@@ -47,12 +47,6 @@ export function attachment(doc,entry,content,row,userName) {
     }
   } else if (entry.type === 'forward') {
     bubble.append(forwarding(doc,entry,userName));
-  } else if (entry.type === 'photo') {
-    const details = node(doc,'details','bd-expand bd-photo');
-    const head = node(doc,'summary','',icon(doc,'photo'));
-    head.append(node(doc,'span','bd-photo-open','查看图片描述'),node(doc,'span','bd-photo-close','收起图片描述'));
-    details.append(head,node(doc,'div','bd-photo-text',content));
-    bubble.append(details);
   } else if (entry.type === 'location') {
     const title = node(doc,'div','bd-map-title',entry.place === '-' ? '位置' : entry.place);
     if (entry.distance !== '-') title.append(node(doc,'span','bd-map-distance',entry.distance));

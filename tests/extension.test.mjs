@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { AvatarDB } from "../src/storage.js?v=2.20.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.20.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.20.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.20.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.20.0";
-import { createExtension } from "../src/extension.js?v=2.20.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.20.0";
+import { ImageService } from "../src/image-service.js?v=2.21.0";
+import { AvatarDB } from "../src/storage.js?v=2.21.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.21.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.21.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.21.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.21.0";
+import { createExtension } from "../src/extension.js?v=2.21.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.21.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.20.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.20.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.21.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.21.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -24,7 +25,7 @@ async function fixture({ syncEnabled = false, settings } = {}) {
   const context = {
     chat: [{ mes: '@say:A|平静|原始内容' }], characterId: 0,
     characters: [{ avatar: 'card.png' }], name1: '测试用户', name2: '测试卡', chatId: 'test', extensionSettings: { dialogue_renderer:settings },
-    eventTypes: { APP_READY: 'ready', CHAT_CHANGED: 'chat' },
+    eventTypes: { APP_READY: 'ready', CHAT_CHANGED: 'chat', MESSAGE_RECEIVED:'received', GENERATION_ENDED:'done' },
     eventSource: {
       on(name, callback) { if (!events.has(name)) events.set(name, new Set()); events.get(name).add(callback); },
       removeListener(name, callback) { events.get(name)?.delete(callback); },
@@ -661,7 +662,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.20.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.21.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -675,5 +676,179 @@ test('batch assignment skips manual and shared portraits, reuses uploaded source
     assert.equal((await f.db.get(card,'丙')).sourceId,(await f.db.get(AVATAR_POOL_SCOPE,'pic')).sourceId);
     await assignFromGroup(f.db,card,groups.find(g=>g.id==='anime'),['丁','戊'],true,n=>done.push(n));
     assert.notEqual((await f.db.get(card,'丁')).builtinFile,(await f.db.get(card,'戊')).builtinFile);
+  } finally { await f.close(); }
+});
+
+const pngData = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const pngResponse = () => Response.json({data:[{b64_json:pngData}]});
+const connection = {provider:'openai',base:'https://images.example.test',model:'gpt-image-2.6-sunburst',key:'fixture-only',references:true};
+
+test('manual images use a local connection, retry errors and restore cached pictures without sending requests',async()=>{
+  const f=await fixture();
+  const original=globalThis.fetch;
+  const calls=[];
+  globalThis.fetch=async (url,init)=>{
+    calls.push({url,init});
+    return calls.length === 1 ? new Response('',{status:429}) : pngResponse();
+  };
+  try {
+    const doc=f.dom.window.document;
+    const body=doc.querySelector('.mes_text');
+    const line='@image:-|窗外细雨';
+    body.innerHTML='<p>'+line+'</p>';
+    f.context.chat[0].mes=line;
+    await tick();
+    assert.equal(body.querySelector('.bd-photo-text').textContent,'窗外细雨');
+    assert.equal(body.querySelector('button'),null);
+    await f.app.openManager({tab:'modules'});
+    doc.querySelector('[data-module=image] .bam-module-open').click();
+    const panel=doc.querySelector('.bam-image-settings');
+    panel.querySelector('[value=manual]').click();
+    panel.querySelector('#bam-image-base').value=connection.base;
+    panel.querySelector('#bam-image-key').value=connection.key;
+    panel.querySelector('.bam-primary').click();
+    await tick();
+    assert.equal(panel.querySelector('#bam-image-key').value,'');
+    assert.equal(calls.length,0);
+    assert.doesNotMatch(JSON.stringify(f.context.extensionSettings),/fixture-only/);
+    assert.doesNotMatch(JSON.stringify(await f.db.getAllConfig()),/fixture-only/);
+    assert.doesNotMatch([...f.prompts.values()].map(v=>v.text).join(''),/@photo:|fixture-only/);
+    assert.match(f.prompts.get('dialogue-renderer/online-chat').text,/@image:会话/);
+    const action=()=>body.querySelector('.bd-image-action');
+    action().click(); action().click();
+    await tick();
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].url,connection.base+'/v1/images/generations');
+    assert.equal(calls[0].init.headers.Authorization,'Bearer fixture-only');
+    assert.deepEqual(JSON.parse(calls[0].init.body),{model:connection.model,prompt:'窗外细雨'});
+    assert.match(body.querySelector('.bd-image-status').textContent,/429/);
+    assert.equal(action().textContent,'重试');
+    action().click(); await tick();
+    assert.equal(calls.length,2);
+    assert.ok(body.querySelector('.bd-image-result'));
+    panel.querySelector('[value=off]').click();
+    panel.querySelector('.bam-primary').click(); await tick();
+    assert.equal(action(),null);
+    assert.equal(body.querySelector('.bd-image-result'),null);
+    panel.querySelector('[value=manual]').click();
+    panel.querySelector('.bam-primary').click(); await tick();
+    assert.equal(calls.length,2);
+    assert.ok(body.querySelector('.bd-image-result'));
+    action().click(); await tick();
+    assert.equal(calls.length,3);
+    assert.equal(f.context.chat[0].mes,line);
+    await f.app.setSettings({imagesEnabled:false});
+    assert.equal(body.textContent,line);
+    assert.doesNotMatch(f.prompts.get('dialogue-renderer/online-chat').text,/@image:/);
+  } finally { globalThis.fetch=original; await f.close(); }
+});
+
+test('auto mode only runs after a new complete reply, deduplicates requests and ignores history and previews',async()=>{
+  const f=await fixture();
+  const original=globalThis.fetch;
+  const calls=[];
+  let finish;
+  globalThis.fetch=(url,init)=>new Promise(resolve=>{calls.push({url,init});finish=()=>resolve(pngResponse());});
+  try {
+    const body=f.dom.window.document.querySelector('.mes_text');
+    const emit=(name,...args)=>{for (const fn of f.events.get(name)) fn(...args);};
+    const message=f.context.chat[0];
+    const render=line=>{message.mes=line;body.innerHTML='<p>'+line+'</p>';};
+    render('@image:-|旧照片');
+    await tick();
+    await f.app.controller.imageService.save({...connection,mode:'auto'});
+    f.app.controller.refreshImages();
+    await f.app.openManager({tab:'modules'});
+    f.dom.window.document.querySelector('[data-module=image] .bam-module-open').click();
+    emit('received',0,'first_message');
+    await tick();
+    assert.equal(calls.length,0);
+    f.context.streamingProcessor={messageId:0,isFinished:false};
+    render('@image:-|新照片');
+    await tick();
+    assert.equal(body.querySelector('.bd-image-action'),null);
+    emit('received',0,'normal'); await tick();
+    assert.equal(calls.length,0);
+    f.context.streamingProcessor.isFinished=true;
+    emit('done'); await tick();
+    assert.equal(calls.length,1);
+    emit('received',0,'normal');
+    f.app.controller.refreshImages();
+    await tick();
+    assert.equal(calls.length,1);
+    finish(); await tick();
+    assert.ok(body.querySelector('.bd-image-result'));
+    await f.app.refresh();
+    f.context.chatId='other';
+    emit('chat'); await tick();
+    assert.equal(body.querySelector('.bd-image-result'),null);
+    f.context.chatId='test';
+    emit('chat'); await tick();
+    assert.ok(body.querySelector('.bd-image-result'));
+    render('@image:-|编辑后'); await tick();
+    assert.equal(body.querySelector('.bd-image-result'),null);
+    assert.equal(calls.length,1);
+    f.context.streamingProcessor.isStopped=true;
+    emit('received',0,'normal'); await tick();
+    assert.equal(calls.length,1);
+  } finally { globalThis.fetch=original; await f.close(); }
+});
+
+test('only assigned cast images go to edits, connection secrets stay with their provider and origin',async()=>{
+  const f=await fixture();
+  const original=globalThis.fetch;
+  const calls=[];
+  globalThis.fetch=async (url,init)=>{
+    if (url.startsWith('blob:')) return original(url,init);
+    calls.push({url,init});
+    return pngResponse();
+  };
+  try {
+    const service=f.app.controller.imageService;
+    await assert.rejects(service.save({...connection,provider:'other',mode:'manual'}),/不支持/);
+    await assert.rejects(service.save({...connection,mode:'auto',base:'https://images.example.test?key=secret'}),/地址/);
+    await service.save({...connection,mode:'manual'});
+    await f.db.add(getCurrentCharId(),'林雪',new Blob(['ref1'],{type:'image/png'}));
+    await f.db.add(getCurrentCharId(),'测试用户',new Blob(['ref2'],{type:'image/webp'}));
+    const picture=service.picture(['session1'],parseDialogueLine('@image:摄影社|小苏|林雪、我、路人|两人向路人问路'),'测试用户');
+    await Promise.all([picture.generate(),picture.generate()]);
+    assert.equal(calls.length,1);
+    const request=calls[0];
+    assert.equal(request.url,connection.base+'/v1/images/edits');
+    const files=request.init.body.getAll('image[]');
+    assert.deepEqual(await Promise.all(files.map(file=>file.text())),['ref1','ref2']);
+    assert.match(request.init.body.get('prompt'),/参考图 1 对应「林雪」.*\n参考图 2 对应「测试用户」/);
+    assert.doesNotMatch(request.init.body.get('prompt'),/小苏/);
+    await service.save({...connection,mode:'manual',base:'https://test.invalid/v1',key:'',references:false});
+    await picture.generate(true);
+    assert.equal(calls[1].init.headers.Authorization,undefined);
+    assert.equal(calls[1].url,'https://test.invalid/v1/images/generations');
+    await service.reset();
+    assert.equal(service.config.mode,'off');
+  } finally { globalThis.fetch=original; await f.close(); }
+});
+
+test('saved image connections are browser-local and isolated across host accounts',async()=>{
+  const f=await fixture();
+  try {
+    const account=()=>{
+      const store=new Map();
+      return {getItem:key=>store.get(key),setItem:(key,value)=>store.set(key,value),store};
+    };
+    const one=account();
+    const two=account();
+    const load=async storage=>{
+      const service=new ImageService(f.db,f.app.assets,storage);
+      await service.init();
+      return service;
+    };
+    const first=await load(one);
+    await first.save({...connection,mode:'auto'});
+    assert.equal(one.store.size,1);
+    assert.doesNotMatch([...one.store.values()].join(''),/fixture-only|images.example/);
+    assert.equal((await load(one)).config.key,connection.key);
+    assert.equal((await load(two)).config.mode,'off');
+    await first.reset();
+    assert.equal((await load(one)).config.key,'');
   } finally { await f.close(); }
 });

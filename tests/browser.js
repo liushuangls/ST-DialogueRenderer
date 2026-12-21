@@ -1,7 +1,7 @@
-import { createExtension } from "../src/extension.js?v=2.20.0";
-import { MODULES } from "../src/modules.js?v=2.20.0";
-import { AvatarDB } from "../src/storage.js?v=2.20.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.20.0";
+import { createExtension } from "../src/extension.js?v=2.21.0";
+import { MODULES } from "../src/modules.js?v=2.21.0";
+import { AvatarDB } from "../src/storage.js?v=2.21.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.21.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -9,7 +9,7 @@ const check = (condition, message) => { if (!condition) throw new Error(message)
 const events = new Map(); const prompts = new Map();
 const context = {
   chat: [], characters: [{ avatar: 'demo.png' }], characterId: 0, name1: '测试用户', name2: '测试卡', chatId: 'preview', extensionSettings: {},
-  eventTypes: { APP_READY: 'ready', CHAT_CHANGED: 'chat', CHARACTER_MESSAGE_RENDERED: 'rendered' },
+  eventTypes: { APP_READY: 'ready', CHAT_CHANGED: 'chat', CHARACTER_MESSAGE_RENDERED: 'rendered', MESSAGE_RECEIVED:'received' },
   eventSource: {
     on(name, callback) { if (!events.has(name)) events.set(name, new Set()); events.get(name).add(callback); },
     removeListener(name, callback) { events.get(name)?.delete(callback); },
@@ -494,11 +494,18 @@ try {
     return preview;
   };
   const chatCards=example('chat','消息卡片');
-  for (const name of ['photo','forward']) {
-    const detail=chatCards.querySelector('.bd-'+name);
-    detail.querySelector('summary').click();
-    check(detail.open && fits(detail),'expanded attachment '+name);
-  }
+  const forwarded = chatCards.querySelector('.bd-forward');
+  forwarded.querySelector('summary').click();
+  check(forwarded.open && fits(forwarded),'expanded forward');
+  const chatImage = example('image','聊天').querySelector('.bd-story-image');
+  check(fits(chatImage) && chatImage.querySelector('.bd-photo-text').textContent.includes('陈砚')
+    && !chatImage.querySelector('button'), 'chat image description');
+  example('image','插图');
+  const imageSettings = modules.querySelector('.bam-image-settings');
+  imageSettings.querySelector('[value=manual]').click();
+  check(fits(imageSettings) && imageSettings.querySelector('#bam-image-base').offsetWidth > 100,'image settings overflow');
+  imageSettings.querySelector('[value=off]').click();
+  passes.push('PASS 剧情图片、聊天发图与本机生图设置');
   check(chatCards.querySelector('.bd-map').offsetHeight>50 && chatCards.querySelector('.bd-typing-dots'),'map and typing');
   check(example('chat','好友').querySelector('.bd-receipt-failed'),'blocked message');
   example('chat','聊天');
@@ -609,6 +616,47 @@ try {
   } finally { window.confirm=confirmRestore; }
   check(getComputedStyle(participant.querySelector('.dc-msg-avatar')).visibility==='visible','failed to restore video avatar');
   passes.push('PASS 联系人记录与头像入口、通话图片按人复用、恢复头像和异常回退');
+  // Stand in for the paid service with a packaged PNG. No API key or network endpoint needed.
+  const realFetch = window.fetch;
+  const imageFile = await (await realFetch('/assets/portraits/s04.png')).blob();
+  const encoded = btoa(String.fromCharCode(...new Uint8Array(await imageFile.arrayBuffer())));
+  const requests = [];
+  try {
+    window.fetch = async (url,options)=>{
+      if (!String(url).startsWith('https://mock.invalid/')) return realFetch(url,options);
+      requests.push({url,options});
+      return Response.json({data:[{b64_json:encoded}]});
+    };
+    const story = addMessage('@moment:小雪|今天|一起出发！\n@image:-|海边的日出\n@like:小陈');
+    await until(()=>story.querySelector('.bd-photo-text'));
+    check(!story.querySelector('.bd-image-action'),'generation unexpectedly enabled');
+    await app.openManager({tab:'modules'});
+    const box = document.querySelector('.bam-image-settings');
+    box.querySelector('[value=auto]').click();
+    box.querySelector('#bam-image-base').value='https://mock.invalid/v1';
+    box.querySelector('.bam-primary').click();
+    await until(()=>story.querySelector('.bd-image-action'));
+    manager.close();
+    check(requests.length===0,'historical image auto-generated');
+    story.querySelector('.bd-image-action').click();
+    await until(()=>story.querySelector('.bd-image-result')?.naturalWidth);
+    check(fits(story.querySelector('.bd-story-image')) && requests.length===1,'manual image overflow');
+    story.querySelector('.bd-image-preview').click();
+    const zoom=document.querySelector('dialog.bd-image-zoom[open]');
+    check(zoom && zoom.querySelector('img').src===story.querySelector('.bd-image-result').src,'image zoom');
+    zoom.click();
+    story.querySelector('.bd-image-action').click();
+    await until(()=>requests.length===2 && !story.querySelector('[aria-busy=true]'));
+    const photo=addMessage('@image:摄影社|小雪|-|车窗外的城市灯火');
+    for (const fn of events.get('received')) fn(context.chat.length-1,'normal');
+    await until(()=>photo.querySelector('.bd-image-result')?.naturalWidth);
+    check(fits(photo.querySelector('.bd-chat')) && requests.length===3,'auto chat image');
+    await app.setSettings({imagesEnabled:false});
+    await app.setSettings({imagesEnabled:true});
+    await until(()=>photo.querySelector('.bd-image-result')?.naturalWidth);
+    check(requests.length===3 && !document.querySelector('.bd-image-zoom'),'cached image restore');
+    passes.push('PASS 模拟生图、查看大图、重新生成、新消息自动生图和缓存恢复');
+  } finally { window.fetch = realFetch; }
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
   output.textContent = passes.join('\n') + '\nFAIL ' + (error.stack || error.message);

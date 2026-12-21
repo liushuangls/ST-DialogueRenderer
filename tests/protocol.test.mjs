@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.20.0";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.20.0";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.20.0";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.20.0";
-import { findProfile, profileKey } from "../src/social-profile.js?v=2.20.0";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.21.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.21.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.21.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.21.0";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.21.0";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -217,5 +217,24 @@ test('saved full prompt is injected verbatim and defaults are used only before c
   }) }), prompt);
   for (const value of ['', '   ', null]) {
     await assert.rejects(buildInjectionPrompt({ getAllConfig: async () => ({ prompt_template: value }) }), /不能为空|必须是文本/);
+  }
+});
+
+test('one image marker separates sender, cast and scenery, old photos remain readable',()=>{
+  const portrait = parseDialogueLine('@image:摄影社|我|小林、阿雪，小林|在咖啡店合照 | 胶片');
+  assert.equal(portrait.room,'摄影社');
+  assert.equal(portrait.name,'我');
+  assert.deepEqual(portrait.participants,['小林','阿雪']);
+  assert.equal(portrait.text,'在咖啡店合照 | 胶片');
+  assert.deepEqual(parseDialogueLine('@image:-|风景').participants,[]);
+  assert.deepEqual(parseDialogueLine('@image:阿雪|独照').participants,['阿雪']);
+  const old = parseDialogueLine('@photo:摄影社|我|猫 | 凳子');
+  assert.equal(old.type,'image');
+  assert.equal(old.text,'猫 | 凳子');
+  assert.deepEqual(old.participants,[]);
+  assert.deepEqual(conversationNames({chat:[{mes:'@image:摄影社|我|小林、阿雪|在咖啡店合照'}],name1:'我本人'}),['小林','阿雪','我本人']);
+  for (const line of ['@image:|-','@image:甲、-|合照','@image:甲、|合照','@image:-|-','@image:群|-|-|风景','@image:群|甲|风景']) {
+    assert.equal(parseDialogueLine(line).kind,'invalid',line);
+    assert.equal(parseDialogueLine(line,{incomplete:true}).kind,'incomplete');
   }
 });
