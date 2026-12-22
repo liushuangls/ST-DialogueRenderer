@@ -1,5 +1,5 @@
-import { GLOBAL_CHAR_ID } from "./context.js?v=2.27.0";
-import { parseDialogueLine } from "./protocol.js?v=2.27.0";
+import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope } from "./context.js?v=2.28.0";
+import { parseDialogueLine } from "./protocol.js?v=2.28.0";
 
 export const nameKey = value => value.trim().normalize('NFKC').toLowerCase();
 
@@ -29,6 +29,18 @@ export function updateAliases(rule, name, input, assigned = []) {
 
 export function speakerName(name, userName = '') {
   return /^(我|\{\{user\}\})$/i.test(name) ? userName || '我' : name;
+}
+
+export function roleResolver(context, settings, globalFallback) {
+  const card = context.characters?.[context.characterId]?.avatar;
+  const rules = settings.portraitRules || {};
+  const local = card && (context.groupId == null || context.groupId === '')
+    ? rules[storageCharIdFromSyncScope('character-avatar:'+card)] : null;
+  const user = context.name1?.trim() || '我';
+  return value => {
+    const primary = canonicalName(local,speakerName(value,user));
+    return globalFallback ? canonicalName(rules[GLOBAL_CHAR_ID],primary) : primary;
+  };
 }
 
 function storyBody(message) {

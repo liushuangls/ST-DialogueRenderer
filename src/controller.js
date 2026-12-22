@@ -1,12 +1,13 @@
-import { storyCardScope } from "./context.js?v=2.27.0";
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.27.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.27.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.27.0";
-import { MODULES } from "./modules.js?v=2.27.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.27.0";
-import { findProfile } from "./social-profile.js?v=2.27.0";
-import { contactHistory } from "./contacts.js?v=2.27.0";
-import { icon } from "./story-cards.js?v=2.27.0";
+import { storyCardScope } from "./context.js?v=2.28.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.28.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.28.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.28.0";
+import { MODULES } from "./modules.js?v=2.28.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.28.0";
+import { findProfile } from "./social-profile.js?v=2.28.0";
+import { contactHistory } from "./contacts.js?v=2.28.0";
+import { icon } from "./story-cards.js?v=2.28.0";
+import { createBankReader } from "./bank.js?v=2.28.0";
 
 export class DialogueController {
   constructor({ getContext, assets, imageService, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
@@ -29,6 +30,7 @@ export class DialogueController {
     this.disposed = false;
     this.managed = chatSurface?.isManagedOwnershipRequired?.() === true;
     this.settings = readSettings(getContext().extensionSettings?.[SETTINGS_KEY]);
+    this.readBank = createBankReader();
     // Registration must be synchronous, before the first managed projection.
     if (this.managed) this.registration = chatSurface.registerParticipant({
       id: 'dialogue-renderer/message-content',
@@ -51,7 +53,7 @@ export class DialogueController {
   start() {
     const { eventSource, eventTypes } = this.getContext();
     for (const name of ['APP_READY', 'CHAT_CHANGED', 'CHAT_LOADED', 'CHARACTER_MESSAGE_RENDERED',
-      'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED',
+      'MESSAGE_UPDATED', 'MESSAGE_EDITED', 'MESSAGE_SWIPED', 'MESSAGE_SWIPE_DELETED', 'MESSAGE_DELETED', 'MORE_MESSAGES_LOADED',
       'GENERATION_ENDED', 'GENERATION_STOPPED', 'PERSONA_CHANGED', 'PERSONA_UPDATED']) {
       const event = eventTypes[name];
       if (!event) continue;
@@ -146,6 +148,10 @@ export class DialogueController {
     };
   }
 
+  bankHistory() {
+    return this.readBank(this.getContext(),this.settings,this.assets.settings.style_globalAvatarFallback);
+  }
+
   closeProfile() {
     const active = this.profileDialog;
     if (!active) return;
@@ -219,9 +225,11 @@ export class DialogueController {
       ? recentAiMessageIds(context.chat || [], this.settings.recentAiCount) : new Set();
     const stream = context.streamingProcessor;
     const streamingId = stream && !stream.isFinished && !stream.isStopped ? stream.messageId : null;
+    const bank = this.settings.masterEnabled && this.settings.bankEnabled ? this.bankHistory() : null;
     for (const [id, entry] of this.active) {
       const moved = !this.managed && Number(entry.content.closest('.mes[mesid]')?.getAttribute('mesid')) !== id;
-      if (!selected.has(id) || !entry.content.isConnected || moved || this.dirty.has(id) || entry.streaming !== (id === streamingId)) this.release(id);
+      const bankChanged = entry.bankBefore!==bank?.before.get(id);
+      if (!selected.has(id) || !entry.content.isConnected || moved || this.dirty.has(id) || bankChanged || entry.streaming !== (id === streamingId)) this.release(id);
     }
     this.dirty.clear();
     for (const id of selected) {
@@ -241,13 +249,14 @@ export class DialogueController {
         message.send_date ?? id,message.swipe_id ?? 0];
       const view = this.mutate(() => decorateMessage(content, this.assets, {
         ...this.settings, ...profile, signal: lease?.signal, streaming, userName, onAvatar:this.onAvatar,
+        bankBefore:streaming ? bank?.accounts : bank?.before.get(id), bankResolve:bank?.resolve,
         imageService:this.imageService, imageScope,
         isCurrentChat:()=>{
           const current = this.getContext();
           return current.chat[id] === message && (current.getCurrentChatId?.() ?? current.chatId) === chatId;
         },
       }));
-      this.active.set(id, { content, view, streaming });
+      this.active.set(id, { content, view, streaming, bankBefore:bank?.before.get(id) });
     }
     for (const [id,received] of this.received) {
       const message = context.chat[id];

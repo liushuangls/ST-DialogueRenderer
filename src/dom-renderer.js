@@ -1,17 +1,19 @@
-import { storyImage } from "./story-image.js?v=2.27.0";
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.27.0";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.27.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.27.0";
+import { storyImage } from "./story-image.js?v=2.28.0";
+import { applyBank, isBank } from "./bank.js?v=2.28.0";
+import { bankCard } from "./bank-card.js?v=2.28.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.28.0";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.28.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.28.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.27.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.27.0";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.27.0";
-import { bindPicture } from "./personal-image.js?v=2.27.0";
-import { callScreen } from "./call-screen.js?v=2.27.0";
-import { attachment, receipt } from "./chat-extras.js?v=2.27.0";
-import { contactCard, friendCard } from "./contacts.js?v=2.27.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.28.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.28.0";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.28.0";
+import { bindPicture } from "./personal-image.js?v=2.28.0";
+import { callScreen } from "./call-screen.js?v=2.28.0";
+import { attachment, receipt } from "./chat-extras.js?v=2.28.0";
+import { contactCard, friendCard } from "./contacts.js?v=2.28.0";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.27.0";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.28.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -209,6 +211,7 @@ function trackAvatar(row, name, mood, assets, isAlive, updates) {
 }
 
 function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
+  if (entry.account) return bankCard(doc,entry.account);
   const content = inlineContent(doc,entry,line);
   const name = entry.name && speakerName(entry.name, options.userName);
   const type = entry.type;
@@ -349,6 +352,8 @@ export function decorateMessage(root, assets, options = {}) {
   if (root.classList.contains('bd-content') || root.hasAttribute('data-bd-view')) throw new Error('该消息已经由绘境接管');
   const doc = root.ownerDocument;
   const diagnostics = [];
+  const accounts = new Map(options.bankBefore);
+  const resolveOwner = options.bankResolve || (value=>speakerName(value,settings.userName));
   let markerIndex = 0;
   let count = 0;
   let lastTextNode = null;
@@ -388,7 +393,18 @@ export function decorateMessage(root, assets, options = {}) {
         parent = null;
         return {kind:'text'};
       }
-      if (result.type === 'image' && !result.room && ['moment','post','news'].includes(parent?.type)) {
+      if (isBank(result)) {
+        if (incomplete) return {kind:'incomplete'};
+        const account = applyBank(accounts,result,resolveOwner);
+        if (account.error) result = {kind:'invalid',reason:account.error};
+        else if (parent?.account && nameKey(parent.account.name)===nameKey(account.name)) {
+          parent.account = account;
+          result.grouped = true;
+        } else {
+          result.account = account;
+          parent = result;
+        }
+      } else if (result.type === 'image' && !result.room && ['moment','post','news'].includes(parent?.type)) {
         result.attached = true;
       } else if (result.type === 'receipt') {
         if (receiptTypes.has(parent?.type) && parent.room === result.room) parent.receipt = result.state;
@@ -443,7 +459,7 @@ export function decorateMessage(root, assets, options = {}) {
         const entry = parsed[index];
         if (entry.kind === 'dialogue') {
           narration = null;
-          if (entry.type === 'receipt') return;
+          if (entry.type === 'receipt' || entry.grouped) return;
           if (PARENT[entry.type] === 'profile') {
             appendProfileDetail(thread,entry,inlineContent(doc,entry,line));
             return;

@@ -1,7 +1,11 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.27.0";
-import { STICKER_SCOPE } from "./context.js?v=2.27.0";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.28.0";
+import { STICKER_SCOPE } from "./context.js?v=2.28.0";
 
 const drawings = {
+  bank:'M2 8l10-5 10 5H2ZM3 20h18M5 17h14M6 11v6m6-6v6m6-6v6',
+  hidden:'M3 3l18 18M9 5Q16 3 22 12l-3 4M6 6Q4 8 2 12q8 11 16 6M9 9a4 4 0 0 0 6 6',
+  incoming:'M18 6 6 18M6 7v11h11',
+  outgoing:'M6 18 18 6M7 6h11v11',
   video:'M3 5h12v14H3zM15 10l6-4v12l-6-4z',
   mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6',
   speaker:'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14',

@@ -1,14 +1,15 @@
-import { ImageService } from "./image-service.js?v=2.27.0";
-import { AvatarDB } from "./storage.js?v=2.27.0";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.27.0";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.27.0";
-import { buildInjectionPrompt } from "./protocol.js?v=2.27.0";
-import { RenderAssets } from "./assets.js?v=2.27.0";
-import { DialogueController } from "./controller.js?v=2.27.0";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.27.0";
+import { ImageService } from "./image-service.js?v=2.28.0";
+import { balancePrompt } from "./bank.js?v=2.28.0";
+import { AvatarDB } from "./storage.js?v=2.28.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.28.0";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.28.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.28.0";
+import { RenderAssets } from "./assets.js?v=2.28.0";
+import { DialogueController } from "./controller.js?v=2.28.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.28.0";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.27.0";
-import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.27.0";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.28.0";
+import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.28.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -23,6 +24,7 @@ export function createExtension({ getContext, document = globalThis.document,
   let panelPromise;
   let controls;
   let promptRevision = 0;
+  let replacing;
   let diagnostics = [];
   const listeners = [];
   const report = error => {
@@ -51,6 +53,20 @@ export function createExtension({ getContext, document = globalThis.document,
     if (diagnostics.length > 5) controls.diagnostics.textContent += `\n另有 ${diagnostics.length - 5} 处格式问题。`;
   }
 
+  const bankModule = MODULES.find(m=>m.id==='bank');
+  function syncBank() {
+    if (disposed) return;
+    const ctx = getContext();
+    let text = '';
+    if (moduleEnabled(settings,bankModule)) {
+      const last = (ctx.chat?.length || 0)-1;
+      const omit = replacing && ctx.chat?.[last]===replacing ? last : null;
+      text = (settings.modulePrompts.bank ?? bankModule.prompt) + balancePrompt(controller.bankHistory(),omit);
+    }
+    ctx.setExtensionPrompt(PROMPT_IDS.bank,text,1,0,false,0);
+    panel?.modules?.updateAccounts();
+  }
+
   async function syncPrompt() {
     const revision = ++promptRevision;
     await ready;
@@ -62,6 +78,7 @@ export function createExtension({ getContext, document = globalThis.document,
     if (disposed || revision !== promptRevision) return;
     // Use the original joint template verbatim until the user splits the two modules.
     for (const module of MODULES) {
+      if (module.id==='bank') { syncBank(); continue; }
       let text = '';
       if (moduleEnabled(settings,module)) {
         text = settings.modulePrompts[module.id] ?? module.prompt;
@@ -121,10 +138,11 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.27.0").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.28.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:changed=>controller.refreshImages(changed),
+          bankAccounts:()=>controller.bankHistory().accounts,
           getSettings: () => settings, updateSettings:setSettings, getReadingSettings: () => assets.settings,
           resolvePreviewAvatar: (name, mood) => assets.resolve(name, mood),
           onPreview: previewStyles, onClose: () => previewStyles(null), onRefresh: refresh,
@@ -229,12 +247,34 @@ export function createExtension({ getContext, document = globalThis.document,
     context.eventSource.on(event, initialized);
     listeners.push(() => context.eventSource.removeListener(event, initialized));
     const chatChanged = () => {
+      replacing = null;
       assets.cache.clear();
       syncPrompt().catch(report);
       if (syncEnabled) avatarSync.refreshCurrentScope({ publishLocal: true }).then(refresh).catch(report);
     };
     context.eventSource.on(context.eventTypes.CHAT_CHANGED, chatChanged);
     listeners.push(() => context.eventSource.removeListener(context.eventTypes.CHAT_CHANGED, chatChanged));
+    // Both hosts emit this before dropping the old reply for a swipe or regeneration.
+    const beforeGeneration = context.eventTypes.GENERATION_AFTER_COMMANDS || context.eventTypes.GENERATION_STARTED;
+    if (beforeGeneration) {
+      const prepare = type=>{
+        replacing = type==='swipe' || type==='regenerate' ? getContext().chat?.at(-1) : null;
+        syncBank();
+      };
+      context.eventSource.on(beforeGeneration,prepare);
+      listeners.push(()=>context.eventSource.removeListener(beforeGeneration,prepare));
+    }
+    for (const key of ['CHAT_LOADED','MESSAGE_UPDATED','MESSAGE_EDITED','MESSAGE_SWIPED','MESSAGE_SWIPE_DELETED',
+      'MESSAGE_DELETED','MESSAGE_RECEIVED','GENERATION_STOPPED','GENERATION_ENDED','PERSONA_CHANGED']) {
+      const event = context.eventTypes[key];
+      if (!event) continue;
+      const update = ()=>{
+        if (['MESSAGE_RECEIVED','GENERATION_STOPPED','GENERATION_ENDED'].includes(key)) replacing = null;
+        syncBank();
+      };
+      context.eventSource.on(event,update);
+      listeners.push(()=>context.eventSource.removeListener(event,update));
+    }
     const resume = () => {
       if (document.visibilityState === 'hidden' || disposed) return;
       refreshImages().catch(report);

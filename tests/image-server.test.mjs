@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.27.0";
-import { registerImages } from "../server/index.mjs?v=2.27.0";
+import { toWebP } from "../server/webp.mjs?v=2.28.0";
+import { registerImages } from "../server/index.mjs?v=2.28.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};

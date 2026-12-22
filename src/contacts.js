@@ -1,7 +1,6 @@
-import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope } from "./context.js?v=2.27.0";
-import { parseDialogueLine, receiptTypes } from "./protocol.js?v=2.27.0";
-import { canonicalName, nameKey, socialLines, speakerName } from "./role-rules.js?v=2.27.0";
-import { icon, node } from "./story-cards.js?v=2.27.0";
+import { parseDialogueLine, receiptTypes } from "./protocol.js?v=2.28.0";
+import { nameKey, roleResolver, socialLines, speakerName } from "./role-rules.js?v=2.28.0";
+import { icon, node } from "./story-cards.js?v=2.28.0";
 
 const labels = {image:'图片',location:'位置',forward:'聊天记录',voice:'语音',sticker:'表情',pay:'转账',gift:'红包',poll:'群投票',announce:'群公告'};
 
@@ -17,14 +16,8 @@ function summary(entry) {
 // infer friends or messages from narrative prose, private thinking or other swipes.
 export function contactHistory(context, name, settings, globalFallback) {
   const user = context.name1?.trim() || '我';
-  const card = context.characters?.[context.characterId]?.avatar;
-  const rules = settings.portraitRules || {};
-  const local = card && (context.groupId == null || context.groupId === '')
-    ? rules[storageCharIdFromSyncScope('character-avatar:'+card)] : null;
-  const key = value => {
-    const primary = canonicalName(local,speakerName(value,user));
-    return nameKey(globalFallback ? canonicalName(rules[GLOBAL_CHAR_ID],primary) : primary);
-  };
+  const resolve = roleResolver(context,settings,globalFallback);
+  const key = value => nameKey(resolve(value));
   const person = key(name);
   const self = key(user);
   const groups = new Map();

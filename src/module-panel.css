@@ -30,6 +30,7 @@
 #bam-panel .bam-module[data-module=notify] .bam-badge { background:#e4eaff; color:#485fb4 }
 #bam-panel .bam-module[data-module=sms] .bam-badge { background:#dff1fc; color:#226b99 }
 #bam-panel .bam-module[data-module=news] .bam-badge { background:#fbe5e4; color:#a23636 }
+#bam-panel .bam-module[data-module=bank] .bam-badge { background:#daf1ec; color:#146b62 }
 #bam-panel .bam-module-preview .bd-lock-card:first-child { margin-top:0 }
 #bam-panel .bam-module-preview .bd-lock-card:last-child { margin-bottom:0 }
 #bam-panel .bam-module[data-module=moment] .bam-badge { background:#fce6ed; color:#aa4866 }

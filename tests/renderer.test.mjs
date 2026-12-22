@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.27.0";
+import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.28.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.27.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.27.0";
-import { DialogueController } from "../src/controller.js?v=2.27.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.27.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.28.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.28.0";
+import { DialogueController } from "../src/controller.js?v=2.28.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.28.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -33,9 +33,11 @@ test('counting is by AI replies even with consecutive replies and tool/system/us
   assert.deepEqual(readSettings(), { masterEnabled:true, enabled:true, thoughtEnabled:true, thoughtMaskEnabled:true, onlineEnabled:true, imagesEnabled:true,
     puppyDailyEnabled:true, puppySocialEnabled:true, puppyReactionEnabled:true, puppyCompanyEnabled:true,
     callsEnabled:true, notificationsEnabled:true, momentsEnabled:true, sceneEnabled:true, socialEnabled:true,
-    trendsEnabled:true, lettersEnabled:true, memosEnabled:true, mailEnabled:true, newsEnabled:true,
+    trendsEnabled:true, lettersEnabled:true, memosEnabled:true, mailEnabled:true, newsEnabled:true, bankEnabled:true,
     recentAiCount:3, modulePrompts:{}, portraitRules:{} });
   assert.equal(readSettings({ enabled: false, recentAiCount: 2 }).onlineEnabled, true);
+  assert.equal(readSettings({bankEnabled:false}).bankEnabled,false);
+  assert.throws(()=>readSettings({bankEnabled:1}),/银行账户/);
   for (const key of ['masterEnabled','enabled','thoughtEnabled','thoughtMaskEnabled','onlineEnabled','notificationsEnabled','momentsEnabled','sceneEnabled','socialEnabled','trendsEnabled','lettersEnabled','memosEnabled','mailEnabled','newsEnabled']) {
     assert.equal(readSettings({[key]:false})[key],false, key);
   }
@@ -44,6 +46,58 @@ test('counting is by AI replies even with consecutive replies and tool/system/us
   assert.throws(() => readSettings({ onlineEnabled:'true' }), /在线聊天/);
   assert.throws(() => readSettings({ recentAiCount: 0 }), /1–100/);
   assert.throws(() => readSettings({ recentAiCount: 2.5 }), /1–100/);
+});
+
+test('bank display groups consecutive lines, shows point-in-time balances and restores host markup',()=>{
+  const f=fixture();
+  const text=['@bank:林雪|青川银行|0082|CNY|10000','','@txn:林雪|稿费|+3500','@balance:林雪',
+    '一个月后。','@bank:林雪|-|-|CNY|23000','@txn:林雪|今天|房租|-3000',
+    '@bank:我|-|-|JPY|8000','@balance:陌生人','@txn:乙|无账户|-3000'].join('\n');
+  const content=addMessage(f.document,0,text);
+  const original=content.innerHTML;
+  const view=decorateMessage(content,f.assets,{userName:'小雨'});
+  const cards=content.querySelectorAll('.bd-bank');
+  assert.equal(cards.length,4);
+  assert.match(cards[0].querySelector('.bd-bank-amount').textContent,/13,500\.00/);
+  assert.match(cards[1].querySelector('.bd-bank-amount').textContent,/20,000\.00/);
+  assert.match(cards[1].textContent,/青川银行.*0082/);
+  assert.equal(cards[1].querySelectorAll('.bd-bank-row').length,2);
+  assert.equal(cards[1].querySelector('.bd-bank-summary').textContent,'房租');
+  assert.equal(cards[1].querySelector('.bd-bank-time').textContent,'今天');
+  assert.match(cards[2].textContent,/小雨.*JPY.*8,000$/);
+  assert.match(cards[3].textContent,/暂无余额记录/);
+  assert.equal(view.diagnostics.length,1);
+  assert.match(view.diagnostics[0].reason,/未入账/);
+  cards[1].querySelector('.bd-bank-eye').click();
+  assert.doesNotMatch(cards[1].textContent,/20,000|3,500|3,000/);
+  cards[1].querySelector('.bd-bank-eye').click();
+  assert.match(cards[1].textContent,/20,000/);
+  view.dispose();
+  assert.equal(content.innerHTML,original);
+  assert.equal(decorateMessage(content,f.assets,{bankEnabled:false}).count,0);
+  f.dom.window.close();
+});
+
+test('bank recalculation uses prior unmounted messages and updates after a past change',()=>{
+  const f=fixture();
+  const chat=[{mes:'@bank:甲|-|-|CNY|20000'},{mes:'@txn:甲|房租|-5000'},{mes:'@balance:甲'}];
+  const context=contextFor(chat);
+  context.extensionSettings.dialogue_renderer={recentAiCount:1};
+  const content=addMessage(f.document,2,chat[2].mes);
+  const controller=new DialogueController({getContext:()=>context,assets:f.assets,document:f.document});
+  const amount=()=>content.querySelector('.bd-bank-amount').textContent;
+  controller.reconcile();
+  assert.match(amount(),/15,000\.00/);
+  chat[1].mes='@txn:甲|稿费|+3000';
+  controller.reconcile();
+  assert.match(amount(),/23,000\.00/);
+  chat[1].mes='普通叙述';
+  controller.reconcile();
+  assert.match(amount(),/20,000\.00/);
+  controller.setSettings({bankEnabled:false});
+  assert.equal(content.textContent,'@balance:甲');
+  controller.dispose();
+  f.dom.window.close();
 });
 
 test('explicit speech/thought types preserve rich text, avatars and exact DOM restoration', async () => {
@@ -904,7 +958,7 @@ test('contact dialog aggregates only this conversation and links to the avatar e
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.27.0");
+  const {MODULES}=await import("../src/modules.js?v=2.28.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

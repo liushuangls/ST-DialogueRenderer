@@ -146,6 +146,19 @@ export const MODULES = [
 仅展示剧情中的新闻报道。每条一行，正文用 \\n 换行。若有热评，逐条紧跟报道。来源、时间、点赞数未知填 -。
 @news:来源|时间|标题|正文
 @newscomment:昵称|点赞数|评论` },
+  { id:'bank', key:'bankEnabled', name:'银行账户', icon:'bank', hint:'个人余额与重要收支',
+    sample:`@bank:林雪|星野银行|0628|CNY|10330
+@txn:林雪|工资到账|+12500
+@txn:林雪|房租|-4500
+@txn:林雪|购置相机|-5800
+@txn:林雪|摄影稿费|+3000`,
+    prompt:`[银行账户]
+每人一个账户，按需出现，姓名保持一致，用户可写“我”。每条独占一行。
+@bank:姓名|银行|0628|CNY|20000
+@txn:姓名|摘要|-3000
+@balance:姓名
+首次用 @bank 按人物身份设余额，时间跳跃后可按背景收支校准。示例数值按剧情替换，银行或四位尾号未知填 -，币种用三字母代码。只查询用 @balance。
+已有账户仅用 @txn 记工资、房租、大额转账等重要收支，收入用 +，支出用 -。已计入余额的不重复记。吃饭、通勤等日常小额支出不记流水、不展示账户，校准时一并考虑。勿为记账安排剧情。` },
   { id:'trend', key:'trendsEnabled', name:'热搜榜', icon:'trend', hint:'平台、排名、热度与趋势标记',
     sample:`@trend:同城|1|爆|286 万|今晚有机会看到极光
 @trend:同城|2|热|124 万|海边观景台延长开放
@@ -186,6 +199,7 @@ export const FORMATS = {
   news:['source','time','title','text'], newscomment:['name','likes','text'],
   moment:['name','time','text'], like:['text'], comment:['name','target','text'],
   scene:['date','time','location','weather'],
+  bank:['name','bank','tail','currency','amount'], txn:['name','summary','amount'], balance:['name'],
   trend:['platform','rank','badge','heat','text'],
   letter:['target','name','date','text'], note:['name','text'],
   memo:['title','time','text'], diary:['title','date','text'],
@@ -195,7 +209,8 @@ export const FORMATS = {
 };
 export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post', newscomment:'news',
   account:'profile', profileitem:'profile' };
-const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post', contact:'chat', friend:'chat' };
+const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post', contact:'chat', friend:'chat',
+  txn:'bank', balance:'bank' };
 
 export function moduleFor(type) {
   if (type === 'photo') type = 'image'; // Read old chat records without teaching the alias.
@@ -216,7 +231,7 @@ export const PROMPT_IDS = {
   notify:'dialogue-renderer/phone-notifications', moment:'dialogue-renderer/moments', scene:'dialogue-renderer/scene', post:'dialogue-renderer/social',
   trend:'dialogue-renderer/trends', letter:'dialogue-renderer/letters', memo:'dialogue-renderer/memos',
   sms:'dialogue-renderer/mail', news:'dialogue-renderer/news',
-  image:'dialogue-renderer/images', rtc:'dialogue-renderer/calls',
+  image:'dialogue-renderer/images', rtc:'dialogue-renderer/calls', bank:'dialogue-renderer/bank',
 };
 
 export function combinedPrompt(settings) {

@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.27.0";
-import { createExtension } from "../src/extension.js?v=2.27.0";
-import { MODULES } from "../src/modules.js?v=2.27.0";
-import { AvatarDB } from "../src/storage.js?v=2.27.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.27.0";
+import { imageHost } from "./image-host.js?v=2.28.0";
+import { createExtension } from "../src/extension.js?v=2.28.0";
+import { MODULES } from "../src/modules.js?v=2.28.0";
+import { AvatarDB } from "../src/storage.js?v=2.28.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.28.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -448,6 +448,17 @@ try {
   await tick();
   const samples = modules.querySelectorAll('.bam-module-preview');
   check(samples.length === MODULES.length-1 && [...samples].every(el=>fits(el) && el.querySelector('[data-bd-owned]')), 'module preview overflow');
+  const bank=modules.querySelector('[data-module=bank]');
+  const sampleAccount=bank.querySelector('.bd-bank');
+  check(fits(sampleAccount) && fits(sampleAccount.querySelector('.bd-bank-amount')) && sampleAccount.innerText.includes('15,530.00'),'bank preview');
+  sampleAccount.querySelector('.bd-bank-eye').click();
+  sampleAccount.querySelector('.bd-bank-toggle').click();
+  check(!sampleAccount.innerText.includes('15,530') && sampleAccount.querySelectorAll('.bd-bank-row').length===4
+    && !sampleAccount.innerText.includes('12,500'),'masked amounts and expanded history');
+  sampleAccount.querySelector('.bd-bank-eye').click();
+  check(sampleAccount.innerText.includes('12,500.00') && fits(sampleAccount.querySelector('.bd-bank-rows')),'income and expense layout');
+  check(!prompts.get('dialogue-renderer/bank').includes('15,530'),'preview changed balance prompt');
+  passes.push('PASS 银行账户预览、金额隐藏、展开流水与窄屏排版');
   for (const selector of ['.bd-trends','.bd-letter','.bd-note','.bd-memo','.bd-diary','[data-kind=poll]','[data-kind=announce]','.bd-sms','.bd-email','.bd-news']) {
     const card = modules.querySelector(selector);
     check(card && fits(card) && card.getBoundingClientRect().width > 100, 'missing or overflowing card '+selector);
