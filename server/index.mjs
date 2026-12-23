@@ -1,10 +1,11 @@
 import { cardScope, galleryItem, picturePath, registerGallery, result, savePicture } from './gallery.mjs';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { toWebP } from './webp.mjs';
-import { imageConnections, RequestError } from './connection.mjs';
+import { imageConnections } from './connection.mjs';
+import { publicError, RequestError } from './errors.mjs';
 
 const WEBP_QUALITY = {story:95,avatar:98};
 
@@ -52,13 +53,6 @@ function parseInput(body,allowReferences) {
   return {description,participants,references:images};
 }
 
-function failure(error) {
-  if (error instanceof RequestError) return error.message;
-  if (error.name === 'TimeoutError') return '生图超时，请稍后重试';
-  return ({401:'请检查服务端生图密钥',403:'上游拒绝访问',404:'请检查服务端地址和模型',429:'额度不足或请求过于频繁'})[error.cause]
-    || '生图或保存失败，请检查服务端连接和磁盘空间';
-}
-
 // Authentication and CSRF checks are performed by Luker before mounting the router.
 export function registerImages(router,readSecret,options={}) {
   const connections = imageConnections({readJSON,atomicWrite,readSecret,...options});
@@ -73,8 +67,8 @@ export function registerImages(router,readSecret,options={}) {
         const scope = {directories,dir:join(directories.root,'huijing-images')};
         await handle(scope,req,res);
       } catch (error) {
-        if (!res.headersSent) res.status(error instanceof RequestError ? error.status : 500)
-          .json({error:error instanceof RequestError ? error.message : '绘境服务端处理失败，请检查服务器配置'});
+        const failure = publicError(error);
+        if (!res.headersSent) res.status(failure.status).json({error:failure.message});
       }
     });
   }
@@ -116,9 +110,24 @@ export function registerImages(router,readSecret,options={}) {
     res.json({...await result(path),imported});
   });
 
-  async function render(provider,connection,input,quality) {
+  async function renderAndSave(path,provider,connection,input,details) {
+    try { await mkdir(dirname(path),{recursive:true,mode:0o700}); }
+    catch (error) { throw publicError(error,'无法创建酒馆图库目录'); }
     const bytes = await provider.generate(connection,input,AbortSignal.timeout(240000));
-    return toWebP(bytes,mime(bytes),quality);
+    let output;
+    try {
+      output = await toWebP(bytes,mime(bytes),WEBP_QUALITY[details.type]);
+    } catch (error) {
+      if (error instanceof RequestError) throw new RequestError(502,'生图服务返回的图片格式无效');
+      throw new RequestError(500,'图片解码或 WebP 转换失败');
+    }
+    try {
+      await savePicture(path,output,{...details,participants:input.participants,
+        model:connection.model,prompt:provider.prompt(input)});
+    } catch (error) {
+      throw publicError(error,'图片已生成，但写入酒馆图库失败');
+    }
+    return output;
   }
 
   // A preview is a complete gallery image even if the client never adopts it.
@@ -128,18 +137,12 @@ export function registerImages(router,readSecret,options={}) {
     const input = parseInput(req.body || {},state.references);
     if (input.participants.length !== 1 || input.references.length > 1) throw new RequestError(400,'头像只支持单人');
     const card = req.body.card === 'global' ? 'global' : cardScope(req.body.card);
-    const {description,participants} = input;
+    const {description} = input;
     const id = randomBytes(32).toString('hex');
-    await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
     input.size = '1024x1024';
     input.transparent = true;
     input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
-    let bytes;
-    try {
-      bytes = await render(provider,connection,input,WEBP_QUALITY.avatar);
-      await savePicture(picturePath(scope.dir,id),bytes,{type:'avatar',card,participants,description,
-        model:connection.model,prompt:provider.prompt(input)});
-    } catch (error) { throw new RequestError(502,failure(error)); }
+    const bytes = await renderAndSave(picturePath(scope.dir,id),provider,connection,input,{type:'avatar',card,description});
     res.set('X-Huijing-Image-Id',id);
     res.set('X-Content-Type-Options','nosniff');
     res.type('image/webp').send(bytes);
@@ -150,7 +153,7 @@ export function registerImages(router,readSecret,options={}) {
     failures.delete(path);
     try { await task(); }
     catch (error) {
-      failures.set(path,failure(error));
+      failures.set(path,publicError(error).message);
       if (failures.size > 256) failures.delete(failures.keys().next().value);
     } finally { running.delete(path); }
   }
@@ -171,10 +174,7 @@ export function registerImages(router,readSecret,options={}) {
     if (body.replace && current.state === 'empty') throw new RequestError(409,'图片已删除，请刷新');
     if (current.state === 'ready' && body.replace !== current.version) return res.json(current);
     running.set(path,work(path,async()=>{
-      await mkdir(join(scope.dir,'pictures'),{recursive:true,mode:0o700});
-      const output = await render(provider,connection,input,WEBP_QUALITY.story);
-      await savePicture(path,output,{type:'story',card,participants:input.participants,description:input.description,
-        model:connection.model,prompt:provider.prompt(input)});
+      await renderAndSave(path,provider,connection,input,{type:'story',card,description:input.description});
     }));
     res.status(202).json({state:'pending'});
   });

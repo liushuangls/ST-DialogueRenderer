@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.28.0";
-import { imageHost } from "./image-host.js?v=2.28.0";
-import { contentId } from "../src/portrait-sources.js?v=2.28.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.28.1";
+import { imageHost } from "./image-host.js?v=2.28.1";
+import { contentId } from "../src/portrait-sources.js?v=2.28.1";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.28.0";
-import { AvatarDB } from "../src/storage.js?v=2.28.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.28.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.28.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.28.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.28.0";
-import { createExtension } from "../src/extension.js?v=2.28.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.28.0";
+import { ImageService } from "../src/image-service.js?v=2.28.1";
+import { AvatarDB } from "../src/storage.js?v=2.28.1";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.28.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.28.1";
+import { parseDialogueLine } from "../src/protocol.js?v=2.28.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.28.1";
+import { createExtension } from "../src/extension.js?v=2.28.1";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.28.1";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.28.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.28.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.28.1";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.28.1";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -746,7 +746,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.28.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.28.1");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -817,6 +817,59 @@ test('manual images only call the authenticated host, retry errors and restore s
     assert.equal(body.textContent,line);
     assert.doesNotMatch(f.prompts.get('dialogue-renderer/online-chat').text,/@image:/);
   } finally { restore(); await f.close(); }
+});
+
+test('story images, gallery redraw and avatar preview show the server moderation stage and keep the old picture',async()=>{
+  const f=await fixture();
+  const input='输入审核未通过，提示词被拦截';
+  const output='输出审核未通过，生成的图片被拦截';
+  const host=imageHost(f.context,n=>{
+    if (n===1) return Response.json({state:'empty',error:input});
+    if (n===2) return null;
+    if (n===3) return Response.json({state:'ready',version:'2',error:output});
+    return Response.json({error:input},{status:502});
+  });
+  try {
+    const doc=f.dom.window.document;
+    const body=doc.querySelector('.mes_text');
+    await f.app.controller.imageService.refresh({mode:'manual'});
+    const line='@image:-|书店木门';
+    f.context.chat[0].mes=line;
+    body.innerHTML='<p>'+line+'</p>';
+    await tick();
+    const action=body.querySelector('.bd-image-action');
+    const message=body.querySelector('.bd-image-status');
+    action.click(); await tick();
+    assert.equal(message.textContent,input);
+    assert.equal(action.textContent,'重试');
+    action.click(); await tick();
+    assert.equal(message.textContent,'');
+    const image=body.querySelector('.bd-image-result');
+    assert.ok(image);
+    const panel=await f.app.openManager({tab:'gallery'});
+    doc.defaultView.confirm=()=>true;
+    doc.querySelector('.bam-gallery-tile').click();
+    doc.querySelector('[data-action=redraw]').click();await tick();
+    assert.equal(doc.querySelector('.bam-gallery-note').textContent,output);
+    assert.equal(body.querySelector('.bd-image-result'),image);
+    doc.querySelector('.bam-gallery-overlay .bam-back').click();
+    host.pictures.get(host.requests[1].body.id).error=output;
+    f.app.controller.refreshImages(false);await tick();
+    assert.equal(body.querySelector('.bd-image-result'),image);
+    assert.equal(message.textContent,'上次重绘失败，'+output);
+    await panel._switchTab('avatar');
+    doc.getElementById('bam-new-avatar').click();await tick();
+    const editor=doc.querySelector('#bam-portrait-tool');
+    editor.querySelector('input[type=text]').value='甲';
+    const prompt=editor.querySelector('textarea');
+    prompt.value='微笑';
+    prompt.dispatchEvent(new f.dom.window.Event('input'));
+    editor.querySelector('.bam-tool-start').click();await tick();
+    assert.equal(editor.querySelector('.bam-tool-status').textContent,input);
+    assert.ok(editor.querySelector('.bam-tool-save').hidden);
+    assert.equal(host.requests.length,4);
+    assert.equal(host.pictures.size,1);
+  } finally {host.restore();await f.close();}
 });
 
 test('auto mode only runs after a new complete reply, deduplicates requests and ignores history and previews',async()=>{

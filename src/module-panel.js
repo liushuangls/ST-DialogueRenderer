@@ -1,12 +1,12 @@
-import { bindImagePanel } from "./image-panel.js?v=2.28.0";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.28.0";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.28.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.28.0";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.28.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.28.0";
-import { bankCard } from "./bank-card.js?v=2.28.0";
-import { readingPaletteId } from "./config.js?v=2.28.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.28.0";
+import { bindImagePanel } from "./image-panel.js?v=2.28.1";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.28.1";
+import { MODULES, combinedPrompt } from "./modules.js?v=2.28.1";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.28.1";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.28.1";
+import { decorateMessage } from "./dom-renderer.js?v=2.28.1";
+import { bankCard } from "./bank-card.js?v=2.28.1";
+import { readingPaletteId } from "./config.js?v=2.28.1";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.28.1";
 
 function moduleHTML(module) {
   const {id, name, hint} = module;

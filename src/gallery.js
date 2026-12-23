@@ -1,8 +1,8 @@
-import { pictureUrl } from "./image-service.js?v=2.28.0";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.28.0";
-import { canonicalName } from "./role-rules.js?v=2.28.0";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.28.0";
-import { icon } from "./panel-view.js?v=2.28.0";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.28.1";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.28.1";
+import { canonicalName } from "./role-rules.js?v=2.28.1";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.28.1";
+import { icon } from "./panel-view.js?v=2.28.1";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -266,13 +266,13 @@ export function bindGallery(panel) {
       }
       find('.bam-scroll').scrollTop = 0;
     }
-    async function perform(fn) {
+    async function perform(fn,formatError=error=>error.message) {
       if (busy) return;
       busy = true;
       actions.inert = target.inert = true;
       note.textContent = '';
       try { await fn(items[index]); }
-      catch (error) { note.textContent = error.message; }
+      catch (error) { note.textContent = formatError(error); }
       finally { busy = actions.inert = target.inert = false; }
     }
     function step(delta) {
@@ -399,7 +399,7 @@ export function bindGallery(panel) {
           items=album.items;
           show(items.findIndex(i=>i.id===nextId));
         }
-      });
+      },action==='redraw' ? imageErrorMessage : undefined);
     };
     show(index);
   }

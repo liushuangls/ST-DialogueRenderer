@@ -8,8 +8,10 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.28.0";
-import { registerImages } from "../server/index.mjs?v=2.28.0";
+import { toWebP } from "../server/webp.mjs?v=2.28.1";
+import { registerImages } from "../server/index.mjs?v=2.28.1";
+import { openaiImages } from "../server/openai-images.mjs?v=2.28.1";
+import { publicError } from "../server/errors.mjs?v=2.28.1";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -26,6 +28,7 @@ async function fixture(t,output=b64) {
     for await (const chunk of req) parts.push(chunk);
     const data=Buffer.concat(parts);
     upstream.push({url:req.url,headers:req.headers,data});
+    if (typeof output==='function') return output(res);
     await wait(50);
     if (data.includes('限流')) {
       res.writeHead(429);
@@ -155,6 +158,96 @@ test('multipart generation preserves reference order, and failed redraw keeps or
   assert.match(failed.error,/额度不足/);
   assert.doesNotMatch(JSON.stringify(failed),/private/);
   assert.deepEqual((await send('file/:id',{id})).body,webp);
+});
+
+test('input and output moderation survive polling, redraw and avatar errors without disclosing upstream data',async t=>{
+  let stage='input';
+  const {send,result,api,upstream}=await fixture(t,res=>{
+    if (stage==='success') return res.end(JSON.stringify({data:[{b64_json:b64}]}));
+    res.writeHead(400,{'Content-Type':'application/json'});
+    res.end(JSON.stringify({error:{message:'Your request was rejected by the safety system. private-token',
+      type:'image_generation_user_error',code:'moderation_blocked',
+      moderation_details:{moderation_stage:stage,categories:['private-category']}}}));
+  });
+  await send('settings',{save:prefs});
+  const withRef={...payload,participants:['甲'],references:[{name:'甲',data:b64}]};
+  await send('generate',withRef);
+  const blocked=await result();
+  assert.equal(blocked.state,'empty');
+  assert.match(blocked.error,/输入审核未通过.*提示词或参考图/);
+  assert.doesNotMatch(blocked.error,/private|磁盘|输出审核/);
+  assert.equal((await api('two','status',{id})).body.error,undefined);
+  assert.deepEqual((await send('gallery')).body.items,[]);
+  stage='success';
+  await send('generate',payload);
+  const ready=await result();
+  assert.equal(ready.state,'ready');
+  assert.equal(ready.error,undefined);
+  stage='output';
+  await send('generate',{...withRef,replace:ready.version});
+  const redraw=await result();
+  assert.equal(redraw.version,ready.version);
+  assert.match(redraw.error,/输出审核未通过.*生成的图片/);
+  assert.doesNotMatch(redraw.error,/private|输入审核/);
+  assert.deepEqual((await send('file/:id',{id})).body,webp);
+  const avatar=await send('avatar',withRef);
+  assert.equal(avatar.code,502);
+  assert.equal(avatar.body.error,redraw.error);
+  stage='input';
+  const textOnly=await send('avatar',{...withRef,references:[]});
+  assert.match(textOnly.body.error,/输入审核未通过/);
+  assert.doesNotMatch(textOnly.body.error,/参考图/);
+  stage=undefined;
+  const unknown=await send('avatar',withRef);
+  assert.match(unknown.body.error,/未说明审核阶段/);
+  assert.doesNotMatch(unknown.body.error,/private|输入审核|输出审核/);
+  assert.equal((await send('gallery')).body.items.length,1);
+  assert.equal(upstream.length,6);
+});
+
+test('upstream failures identify the cause without relaying arbitrary JSON, HTML or network errors',async()=>{
+  const generate=request=>openaiImages.generate({base:'https://example.org',model:prefs.model,key:'private',request},
+    payload,AbortSignal.timeout(10000));
+  for (const [status,body,pattern] of [
+    [400,{error:{code:'content_policy_violation'}},/未说明审核阶段/],
+    [400,{error:{code:'moderation_blocked',moderation_details:{moderation_stage:'private'}}},/未说明审核阶段/],
+    [400,{error:{message:'Your request was rejected by the safety system. private'}},/未说明审核阶段/],
+    [400,{error:{moderation_details:{categories:['private']}}},/未说明审核阶段/],
+    [400,{error:{message:'private',type:'image_generation_user_error',code:'invalid_value'}},/请求参数/],
+    [400,{error:{code:'invalid_image'}},/参考图无效/],
+    [401,'private',/密钥验证失败/],[403,'private',/拒绝访问/],[404,'private',/接口或模型/],
+    [404,{error:{code:'model_not_found'}},/模型不存在/],
+    [413,'private',/请求过大/],
+    [429,{error:{code:'insufficient_quota',message:'private'}},/额度不足/],
+    [429,{error:{code:'rate_limit_exceeded'}},/过于频繁/],
+    [502,'<html>private</html>',/服务暂时不可用.*502/],
+    [503,'private'.repeat(10000),/服务暂时不可用.*503/],[504,'private',/响应超时/],
+    [200,{error:{code:'moderation_blocked',moderation_details:{moderation_stage:'output'}}},/输出审核/],
+    [200,'<html>private</html>',/JSON/],[200,{data:[]},/未返回图片数据/],
+  ]) {
+    await assert.rejects(generate(async()=>new Response(typeof body==='string'?body:JSON.stringify(body),{status})),error=>{
+      assert.match(error.message,pattern);
+      assert.doesNotMatch(error.message,/private|<html>|磁盘/);
+      return true;
+    });
+  }
+  for (const [code,pattern] of [['ECONNREFUSED',/拒绝连接/],['ETIMEDOUT',/超时/],['ENOTFOUND',/域名/],['ECONNRESET',/中断/]]) {
+    await assert.rejects(generate(async()=>{throw new TypeError('private',{cause:{code}});}),pattern);
+  }
+  for (const [code,pattern] of [['ENOSPC',/空间/],['EDQUOT',/配额/],['EACCES',/权限/],['EROFS',/只读/]]) {
+    assert.match(publicError({code,message:'private'}).message,pattern);
+  }
+});
+
+test('invalid image bytes and failed WebP conversion have distinct messages',async t=>{
+  const {send,result}=await fixture(t,'aW52YWxpZA==');
+  await send('settings',{save:prefs});
+  await send('generate',payload);
+  assert.match((await result()).error,/图片格式无效/);
+  const broken=await fixture(t,png.subarray(0,26).toString('base64'));
+  await broken.send('settings',{save:prefs});
+  const error=await broken.send('avatar',{...payload,participants:['甲']});
+  assert.match(error.body.error,/图片解码或 WebP 转换失败/);
 });
 
 test('old results can migrate without overwriting shared pictures or contacting the provider',async t=>{

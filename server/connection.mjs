@@ -2,15 +2,12 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { openaiImages } from './openai-images.mjs';
+import { RequestError } from './errors.mjs';
 
 const providers = new Map([['openai',openaiImages]]);
 const secretKey = 'api_key_huijing_images';
 const defaults = ['gpt-image-2.6-sunburst','gpt-image-2.6','gpt-image-2.6-flare'];
 const validModel = id=>typeof id === 'string' && /^[\w.-][\w./:-]{0,127}$/.test(id);
-
-export class RequestError extends Error {
-  constructor(status,message) { super(message); this.status = status; }
-}
 
 function modelsOf(values) {
   if (!Array.isArray(values) || !values.length || values.length > 64 || !values.every(validModel)) {

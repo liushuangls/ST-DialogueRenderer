@@ -1,7 +1,7 @@
 import { link, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { RequestError } from './connection.mjs';
+import { RequestError } from './errors.mjs';
 
 export function picturePath(dir,id) {
   if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new RequestError(400,'图片编号无效');

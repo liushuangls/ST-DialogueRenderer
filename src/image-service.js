@@ -1,12 +1,19 @@
-import { storyCardScope } from "./context.js?v=2.28.0";
-import { contentId } from "./portrait-sources.js?v=2.28.0";
-import { speakerName } from "./role-rules.js?v=2.28.0";
+import { storyCardScope } from "./context.js?v=2.28.1";
+import { contentId } from "./portrait-sources.js?v=2.28.1";
+import { speakerName } from "./role-rules.js?v=2.28.1";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
 
 const off = {mode:'off',references:true,model:'',models:[],provider:''};
 const offline = '未连接绘境服务端，当前仅显示图片描述';
+
+export function imageErrorMessage(error) {
+  if (error.name==='TimeoutError') return '等待酒馆响应超时，请刷新确认生图结果';
+  if (error.name==='AbortError') return '已停止等待生图结果';
+  if (error instanceof TypeError) return '无法连接酒馆服务端，请检查网络';
+  return error.message;
+}
 
 async function encode(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -53,8 +60,17 @@ export class ImageService {
       if (blob.type !== 'image/webp' || !blob.size) throw new Error('未收到 WebP 头像，请更新绘境服务端');
       return {blob,id:response.headers.get('X-Huijing-Image-Id')};
     }
-    const data = await response.json().catch(()=>null);
-    if (!response.ok || !data) throw new Error(data?.error || '绘境服务端请求失败（'+response.status+'）');
+    const data = await response.json().catch(error=>{
+      if (signal?.aborted) throw signal.reason || error;
+      return null;
+    });
+    if (!response.ok || !data) {
+      if (typeof data?.error==='string' && data.error) throw new Error(data.error);
+      if (response.status===413) throw new Error('发往酒馆的请求过大，请检查参考图大小');
+      if (response.status===504) throw new Error('等待酒馆响应超时，请刷新确认生图结果');
+      if (response.ok) throw new Error('酒馆返回的数据格式异常，请刷新后重试');
+      throw new Error('绘境服务端请求失败（'+response.status+'）');
+    }
     return data;
   }
 
@@ -161,7 +177,7 @@ export class ImageService {
       if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);
       if (state.state === 'empty' && !generate) return null;
       if (state.state !== 'ready' || !/^\d+$/.test(state.version)) throw new Error('未能读取服务器上的图片，请重试');
-      return {url:pictureUrl({id,version:state.version}),version:state.version};
+      return {url:pictureUrl({id,version:state.version}),version:state.version,error:state.error};
     };
     return {
       load: signal => this.pending.get(key)?.promise ?? run(false,null,false,signal),
@@ -169,7 +185,7 @@ export class ImageService {
         if (this.pending.has(key)) return this.pending.get(key).promise;
         if (this.config.mode === 'off') throw new Error('生图已关闭');
         const controller = new AbortController();
-        const timer = setTimeout(()=>controller.abort(),270000);
+        const timer = setTimeout(()=>controller.abort(new DOMException('生图等待超时','TimeoutError')),270000);
         const promise = run(true,replace,automatic,controller.signal).finally(()=>{
           clearTimeout(timer);
           if (this.pending.get(key)?.controller === controller) this.pending.delete(key);

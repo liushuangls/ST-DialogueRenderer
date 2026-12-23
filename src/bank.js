@@ -1,5 +1,5 @@
-import { parseDialogueLine } from "./protocol.js?v=2.28.0";
-import { nameKey, roleResolver, socialLines } from "./role-rules.js?v=2.28.0";
+import { parseDialogueLine } from "./protocol.js?v=2.28.1";
+import { nameKey, roleResolver, socialLines } from "./role-rules.js?v=2.28.1";
 
 const bankMarker = /@(?:bank|txn|balance):/;
 export const isBank = entry => ['bank','txn','balance'].includes(entry.type);

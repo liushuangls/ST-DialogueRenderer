@@ -1,6 +1,7 @@
-import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.28.0";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.28.0";
-import { icon } from "./panel-view.js?v=2.28.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.28.1";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.28.1";
+import { icon } from "./panel-view.js?v=2.28.1";
+import { imageErrorMessage } from "./image-service.js?v=2.28.1";
 
 export function openPortraitTool(panel,trigger,mode,name) {
   if (panel.portraitTool) return;
@@ -117,7 +118,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
       checkScope();
       await action();
     } catch (error) {
-      if (alive()) message(error.name === 'AbortError' ? '生成已取消或超时' : error.message,true);
+      if (alive()) message(generating ? imageErrorMessage(error) : error.message,true);
     } finally {
       busy = false;
       if (alive()) update();
@@ -153,7 +154,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
       const target = name || panel.roles.canonical(input.value.trim());
       if (!target || !prompt.value.trim()) throw new Error('请填写角色名和提示词');
       request = new AbortController();
-      const timer = setTimeout(()=>request.abort(),270000);
+      const timer = setTimeout(()=>request.abort(new DOMException('生图等待超时','TimeoutError')),270000);
       update();
       message('正在生成，完成后自动保存到图库。');
       try {

@@ -1,5 +1,5 @@
-import { icon, multilineBody, node } from "./story-cards.js?v=2.28.0";
-import { nameKey, speakerName } from "./role-rules.js?v=2.28.0";
+import { icon, multilineBody, node } from "./story-cards.js?v=2.28.1";
+import { nameKey, speakerName } from "./role-rules.js?v=2.28.1";
 
 // Controls, time and captions are part of the story. No media devices or running clock.
 function controls(doc,state,video) {

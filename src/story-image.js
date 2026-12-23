@@ -1,4 +1,5 @@
-import { button, icon, node } from "./story-cards.js?v=2.28.0";
+import { button, icon, node } from "./story-cards.js?v=2.28.1";
+import { imageErrorMessage } from "./image-service.js?v=2.28.1";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');
@@ -64,8 +65,7 @@ export function storyImage(doc,entry,content,options,isAlive) {
     action.setAttribute('aria-label','重新生成');
   }
   function fail(error) {
-    status.textContent = error.name === 'AbortError' ? '请求已取消或超时' :
-      error instanceof TypeError ? '无法连接酒馆服务端' : error.message;
+    status.textContent = imageErrorMessage(error);
     if (!version) {
       action.textContent = '重试';
       action.setAttribute('aria-label','重试');
@@ -99,7 +99,10 @@ export function storyImage(doc,entry,content,options,isAlive) {
     reading = new AbortController();
     const {signal} = reading;
     picture.load(signal).then(result=>{
-      if (isAlive() && !signal.aborted) { show(result); if (result) status.textContent = ''; }
+      if (isAlive() && !signal.aborted) {
+        show(result);
+        if (result) status.textContent = result.error ? '上次重绘失败，'+result.error : '';
+      }
     }).catch(error=>{
       if (isAlive() && !signal.aborted) fail(error);
     }).finally(()=>{reading = null;});
