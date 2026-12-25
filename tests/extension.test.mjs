@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.29.0";
-import { imageHost } from "./image-host.js?v=2.29.0";
-import { contentId } from "../src/portrait-sources.js?v=2.29.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.30.0";
+import { imageHost } from "./image-host.js?v=2.30.0";
+import { contentId } from "../src/portrait-sources.js?v=2.30.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.29.0";
-import { AvatarDB } from "../src/storage.js?v=2.29.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.29.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.29.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.29.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.29.0";
-import { createExtension } from "../src/extension.js?v=2.29.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.29.0";
+import { ImageService } from "../src/image-service.js?v=2.30.0";
+import { AvatarDB } from "../src/storage.js?v=2.30.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.30.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.30.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.30.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.30.0";
+import { createExtension } from "../src/extension.js?v=2.30.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.30.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.29.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.29.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.30.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.30.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -140,64 +140,52 @@ test('default injection covers every record with parseable fields and keeps disa
   } finally { await f.close(); }
 });
 
-test('bank prompt follows the selected branch, excludes the reply being replaced and never counts everyday chat',async()=>{
+test('bank module only injects its static format and shows no current-account ledger',async()=>{
   const f=await fixture();
   const slot=()=>f.prompts.get(PROMPT_IDS.bank).text;
   const emit=async (event,...args)=>{
-    for (const fn of f.events.get(event)) await fn(...args);
+    for (const fn of f.events.get(event) || []) await fn(...args);
   };
   try {
-    assert.match(slot(),/日常小额支出不记流水/);
+    const format=MODULES.find(m=>m.id==='bank').prompt;
+    assert.equal(slot(),format);
     const {chat}=f.context;
     chat[0].mes='@bank:我|初夏银行|0706|CNY|15000';
-    chat.push({mes:'打车花了 35 元，买了一杯咖啡。\n@pay:小叶|我|35|车费\n@gift:小叶|我|10|谢谢'});
-    await emit('before','normal');
-    assert.match(slot(),/测试用户 CNY 15000$/);
-    assert.doesNotMatch(slot(),/初夏银行|0706|车费|咖啡/);
-    chat.push({mes:'@txn:我|房租|-3500\n@bank:小叶|分行|0523|JPY|83000'});
-    await emit('received',2,'normal');
-    assert.match(slot(),/测试用户 CNY 11500\n- 小叶 JPY 83000/);
-    for (const mode of ['swipe','regenerate']) {
+    chat.push({mes:'几个月后。\n@bank:小叶|分行|0523|JPY|83000\n@txn:周五|稿费|+5000'});
+    await emit('received',1,'normal');
+    for (const mode of ['normal','swipe','regenerate']) {
       await emit('before',mode);
-      assert.match(slot(),/测试用户 CNY 15000$/);
-      assert.doesNotMatch(slot(),/小叶 JPY/);
+      assert.equal(slot(),format);
       await emit('done');
-      assert.match(slot(),/测试用户 CNY 11500/);
     }
-    chat[2].mes='@txn:我|租房押金|-2000';
-    await emit('swiped',2);
-    assert.match(slot(),/测试用户 CNY 13000$/);
     chat[0].mes='@bank:我|-|-|CNY|23000';
     await emit('edited',0);
-    assert.match(slot(),/测试用户 CNY 21000$/);
+    await emit('swiped',1);
     chat.pop();await emit('deleted');
-    assert.match(slot(),/测试用户 CNY 23000$/);
+    assert.equal(slot(),format);
     const panel=await f.app.openManager({tab:'modules'});
     const bank=f.dom.window.document.querySelector('[data-module=bank]');
     bank.querySelector('.bam-module-open').click();
+    assert.doesNotMatch(bank.textContent,/当前聊天账户|23,000/);
+    assert.equal(bank.querySelectorAll('.bd-bank-row').length,3);
     bank.querySelector('.bam-examples button:last-child').click();
     assert.equal(bank.querySelectorAll('.bd-bank').length,1);
-    assert.match(bank.querySelector('.bd-bank-amount').textContent,/23,000\.00/);
+    assert.equal(bank.querySelector('.bd-bank-ledger'),null);
     bank.querySelector('#bd-bank').click();await tick();
     assert.equal(slot(),'');
-    assert.equal(bank.querySelector('.bd-bank'),null);
     assert.equal(f.context.extensionSettings.dialogue_renderer.bankEnabled,false);
     assert.match(f.prompts.get(PROMPT_IDS.chat).text,/@chat:/);
-    await emit('before','normal');
-    assert.equal(slot(),'');
     bank.querySelector('#bd-bank').click();await tick();
-    assert.match(slot(),/测试用户 CNY 23000$/);
-    chat.push({mes:'@txn:我|年终奖|+12000'});
-    await emit('received',2,'normal');
-    assert.match(bank.querySelector('.bd-bank-amount').textContent,/35,000\.00/);
-    assert.equal(bank.querySelectorAll('.bd-bank').length,1);
+    assert.equal(slot(),format);
     panel.close();
     await f.app.setSettings({masterEnabled:false});
     assert.equal(slot(),'');
-    await f.app.setSettings({masterEnabled:true});
+    const custom='按剧情给出余额。';
+    await f.app.setSettings({masterEnabled:true,modulePrompts:{bank:custom}});
+    assert.equal(slot(),custom);
     f.context.chat=[]; f.context.chatId='other';
     await emit('chat');await tick();
-    assert.doesNotMatch(slot(),/当前剧情账户余额|测试用户 CNY/);
+    assert.equal(slot(),custom);
   } finally {await f.close();}
   assert.equal(slot(),'');
 });
@@ -746,7 +734,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.29.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.30.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

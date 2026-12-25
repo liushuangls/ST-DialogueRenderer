@@ -42,7 +42,6 @@
 }
 .bd-content .bd-bank-label { font-size:13px; color:#ffffffda; margin-top:14px }
 .bd-content .bd-bank-amount { color:#fff; font-size:30px; font-size:clamp(23px,8.6cqi,34px); font-weight:650; line-height:1.17; letter-spacing:-.02em }
-.bd-content .bd-bank-unavailable { margin-top:18px; color:#ffffffda }
 :is(.bd-content,#bam-panel) .bd-bank button {
   display:inline-flex; align-items:center; justify-content:center; gap:5px;
   cursor:pointer; border:0; min-width:0; min-height:0; padding:0; margin:0; color:inherit;
@@ -73,4 +72,3 @@
   .bd-content .bd-bank-value { font-size:14px }
 }
 #bam-panel .bam-module-preview .bd-bank { margin-block:0 }
-#bam-panel .bam-accounts { display:grid; gap:12px; font-size:13px; color:var(--muted) }

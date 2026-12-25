@@ -1,8 +1,8 @@
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.29.0";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.29.0";
-import { canonicalName } from "./role-rules.js?v=2.29.0";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.29.0";
-import { icon } from "./panel-view.js?v=2.29.0";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.30.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.30.0";
+import { canonicalName } from "./role-rules.js?v=2.30.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.30.0";
+import { icon } from "./panel-view.js?v=2.30.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');

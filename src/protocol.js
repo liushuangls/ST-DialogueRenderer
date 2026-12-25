@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.29.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.30.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.29.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.30.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -28,7 +28,7 @@ const labels = {
 };
 
 const fieldLabels = {
-  bank:{name:'户主',amount:'余额'}, txn:{name:'户主',amount:'收支金额'}, balance:{name:'户主'},
+  bank:{name:'户主',amount:'余额'}, txn:{name:'户主',amount:'收支金额'},
   receipt:{state:'消息回执'}, typing:{state:'输入状态'}, friend:{name:'联系人',state:'好友状态',text:'验证消息'},
   contact:{name:'联系人',location:'地区',relation:'关系',text:'签名'}, location:{text:'地址'},
   image:{participants:'出镜角色',text:'图片描述'}, forward:{text:'转发内容'}, rtc:{text:'通话字幕',time:'时间或时长'},
@@ -50,6 +50,8 @@ const states = {
   receipt:['已读','未读','已送达','发送失败','被拒收','需验证'],
   typing:['正在输入','正在录音','输入中断'],
 };
+
+export const requiresWholeUnits = currency=>currency==='JPY' || currency==='KRW';
 
 export const receiptTypes = new Set(['chat','voice','reply','sticker','image','location','forward','pay','gift','poll','announce']);
 
@@ -120,22 +122,21 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
   if (['friend','contact'].includes(type) && entry.name === '-') return invalid('联系人不能为空');
   if (type === 'scene' && fields.every(field => entry[field] === '-')) return invalid('场景信息全部为空');
   if (type === 'profile' && entry.name === '-') return invalid('主页需要昵称');
-  if (type === 'bank' || type === 'txn' || type === 'balance') {
-    if (entry.name === '-' || entry.name.length > 64 || /[|<>\x00-\x1f]/.test(entry.name)
-        || (/[{}]/.test(entry.name) && !/^\{\{user\}\}$/i.test(entry.name))) return invalid('请使用有效的账户姓名');
+  if (type === 'bank' || type === 'txn') {
+    if (entry.name && (entry.name === '-' || entry.name.length > 64 || /[|<>\x00-\x1f]/.test(entry.name)
+        || (/[{}]/.test(entry.name) && !/^\{\{user\}\}$/i.test(entry.name)))) return invalid('请使用有效的账户姓名');
     if (type === 'bank') {
       if (!/^(?:\d{4}|-)$/.test(entry.tail)) return invalid('账户尾号只填四位数字或 -');
       if (!/^[a-z]{3}$/i.test(entry.currency)) return invalid('币种请使用 CNY、JPY 等三字母代码');
       entry.currency = entry.currency.toUpperCase();
     }
     if (type === 'txn' && entry.summary === '-') return invalid('请填写交易摘要');
-    if (type !== 'balance') {
-      const parts = /^([+-]?)((?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3}))(?:\.(\d{1,2}))?$/.exec(entry.amount);
-      if (!parts) return invalid('金额请填写数字，最多两位小数');
-      const units = Number(parts[2].replaceAll(',',''))*100 + Number((parts[3] || '').padEnd(2,'0'));
-      if (type === 'txn' && (!parts[1] || !units)) return invalid('收支需标明 + 或 -，且金额不能为零');
-      entry.cents = parts[1] === '-' ? -units : units;
-    }
+    const parts = /^([+-]?)((?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3}))(?:\.(\d{1,2}))?$/.exec(entry.amount);
+    if (!parts) return invalid('金额请填写数字，最多两位小数');
+    const units = Number(parts[2].replaceAll(',',''))*100 + Number((parts[3] || '').padEnd(2,'0'));
+    if (type === 'txn' && (!parts[1] || !units)) return invalid('收支需标明 + 或 -，且金额不能为零');
+    entry.cents = parts[1] === '-' ? -units : units;
+    if (requiresWholeUnits(entry.currency) && entry.cents%100) return invalid(entry.currency+' 金额需为整数');
   }
   if (type === 'account') {
     if (!['认证','已认证','未认证','-'].includes(entry.verified)) return invalid('认证状态应为认证、未认证或 -');

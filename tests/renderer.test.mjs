@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.29.0";
+import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.30.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.29.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.29.0";
-import { DialogueController } from "../src/controller.js?v=2.29.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.29.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.30.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.30.0";
+import { DialogueController } from "../src/controller.js?v=2.30.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.30.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -48,54 +48,85 @@ test('counting is by AI replies even with consecutive replies and tool/system/us
   assert.throws(() => readSettings({ recentAiCount: 2.5 }), /1–100/);
 });
 
-test('bank display groups consecutive lines, shows point-in-time balances and restores host markup',()=>{
+test('bank snapshots show the stated balance and only their own adjacent rows in written order',()=>{
   const f=fixture();
-  const text=['@bank:林雪|青川银行|0082|CNY|10000','','@txn:林雪|稿费|+3500','@balance:林雪',
-    '一个月后。','@bank:林雪|-|-|CNY|23000','@txn:林雪|今天|房租|-3000',
-    '@bank:我|-|-|JPY|8000','@balance:陌生人','@txn:乙|无账户|-3000'].join('\n');
+  const text=['@bank:林雪|青川银行|0082|CNY|10000','','@txn:周五|稿费|+3500','@txn:周三|房租|-3000',
+    '三个月后，林雪再次出场。','@bank:林雪|-|-|CNY|23000','@txn:今天|工资|+9000',
+    '@bank:林雪|-|-|CNY|24000','@bank:我|-|-|JPY|8000'].join('\n');
   const content=addMessage(f.document,0,text);
   const original=content.innerHTML;
   const view=decorateMessage(content,f.assets,{userName:'小雨'});
   const cards=content.querySelectorAll('.bd-bank');
   assert.equal(cards.length,4);
-  assert.match(cards[0].querySelector('.bd-bank-amount').textContent,/13,500\.00/);
-  assert.match(cards[1].querySelector('.bd-bank-amount').textContent,/20,000\.00/);
-  assert.match(cards[1].textContent,/青川银行.*0082/);
-  assert.equal(cards[1].querySelectorAll('.bd-bank-row').length,2);
-  assert.equal(cards[1].querySelector('.bd-bank-summary').textContent,'房租');
+  assert.match(cards[0].querySelector('.bd-bank-amount').textContent,/10,000\.00/);
+  assert.match(cards[0].textContent,/青川银行.*0082/);
+  assert.deepEqual([...cards[0].querySelectorAll('.bd-bank-summary')].map(n=>n.textContent),['稿费','房租']);
+  assert.match(cards[1].querySelector('.bd-bank-amount').textContent,/23,000\.00/);
+  assert.doesNotMatch(cards[1].textContent,/青川银行|0082|稿费|房租/);
+  assert.equal(cards[1].querySelectorAll('.bd-bank-row').length,1);
   assert.equal(cards[1].querySelector('.bd-bank-time').textContent,'今天');
-  assert.match(cards[2].textContent,/小雨.*JPY.*8,000$/);
-  assert.match(cards[3].textContent,/暂无余额记录/);
-  assert.equal(view.diagnostics.length,1);
-  assert.match(view.diagnostics[0].reason,/未入账/);
+  assert.match(cards[2].textContent,/24,000\.00/);
+  assert.equal(cards[2].querySelector('.bd-bank-ledger'),null);
+  assert.match(cards[3].textContent,/小雨.*JPY.*8,000$/);
+  assert.equal(view.diagnostics.length,0);
   cards[1].querySelector('.bd-bank-eye').click();
-  assert.doesNotMatch(cards[1].textContent,/20,000|3,500|3,000/);
+  assert.doesNotMatch(cards[1].textContent,/23,000|9,000/);
+  assert.match(cards[0].textContent,/10,000/);
   cards[1].querySelector('.bd-bank-eye').click();
-  assert.match(cards[1].textContent,/20,000/);
+  assert.match(cards[1].textContent,/23,000/);
   view.dispose();
   assert.equal(content.innerHTML,original);
   assert.equal(decorateMessage(content,f.assets,{bankEnabled:false}).count,0);
   f.dom.window.close();
 });
 
-test('bank recalculation uses prior unmounted messages and updates after a past change',()=>{
+test('bank rows cannot cross narration or owners, and partial streaming amounts never flash',()=>{
   const f=fixture();
-  const chat=[{mes:'@bank:甲|-|-|CNY|20000'},{mes:'@txn:甲|房租|-5000'},{mes:'@balance:甲'}];
+  const content=addMessage(f.document,0,['@bank:小雪|银行|0023|JPY|12000','@txn:小雪|周五|稿费|+500',
+    '@txn:小雪|退款|+800','@txn:小雨|周四|不属于她|+100','@bank:小雪|-|-|JPY|8000','@txn:今天|错误|-0.10',
+    '她关掉了手机。','@txn:昨天|房租|-5000','@balance:小雪'].join('\n'));
+  const view=decorateMessage(content,f.assets);
+  assert.deepEqual([...content.querySelectorAll('.bd-bank-time')].map(n=>n.textContent),['周五']);
+  assert.equal(content.querySelectorAll('.bd-bank-row').length,2);
+  assert.match(content.textContent,/@balance:小雪/);
+  assert.match(view.diagnostics[0].reason,/户主/);
+  assert.match(view.diagnostics[1].reason,/整数/);
+  assert.match(view.diagnostics[2].reason,/紧跟/);
+  view.dispose();
+  const tail=addMessage(f.document,1,'@bank:甲|-|-|CNY|13000\n@txn:昨天|工资|+20');
+  const live=decorateMessage(tail,f.assets,{streaming:true});
+  assert.equal(tail.querySelectorAll('.bd-bank-row').length,0);
+  assert.match(tail.querySelector('.bd-bank-amount').textContent,/13,000/);
+  live.dispose();
+  const partial=addMessage(f.document,2,'@bank:甲|-|-|CNY|1');
+  const next=decorateMessage(partial,f.assets,{streaming:true});
+  assert.equal(next.count,0);
+  assert.equal(next.diagnostics.length,0);
+  f.dom.window.close();
+});
+
+test('editing earlier messages cannot change or unmask a current bank snapshot',()=>{
+  const f=fixture();
+  const chat=[{mes:'@bank:甲|-|-|CNY|20000'},{mes:'@txn:甲|房租|-5000'},{mes:'@bank:甲|-|-|CNY|43000'}];
   const context=contextFor(chat);
   context.extensionSettings.dialogue_renderer={recentAiCount:1};
   const content=addMessage(f.document,2,chat[2].mes);
   const controller=new DialogueController({getContext:()=>context,assets:f.assets,document:f.document});
-  const amount=()=>content.querySelector('.bd-bank-amount').textContent;
   controller.reconcile();
-  assert.match(amount(),/15,000\.00/);
+  const amount=content.querySelector('.bd-bank-amount');
+  const eye=content.querySelector('.bd-bank-eye');
+  assert.match(amount.textContent,/43,000\.00/);
+  eye.click();
+  chat[0].mes='@bank:甲|-|-|CNY|96000';
   chat[1].mes='@txn:甲|稿费|+3000';
   controller.reconcile();
-  assert.match(amount(),/23,000\.00/);
-  chat[1].mes='普通叙述';
-  controller.reconcile();
-  assert.match(amount(),/20,000\.00/);
+  assert.equal(content.querySelector('.bd-bank-amount'),amount);
+  assert.match(amount.textContent,/••/);
+  eye.click();
+  assert.match(amount.textContent,/43,000\.00/);
+  assert.equal(content.querySelectorAll('.bd-bank-row').length,0);
   controller.setSettings({bankEnabled:false});
-  assert.equal(content.textContent,'@balance:甲');
+  assert.equal(content.textContent,chat[2].mes);
   controller.dispose();
   f.dom.window.close();
 });
@@ -958,7 +989,7 @@ test('contact dialog aggregates only this conversation and links to the avatar e
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.29.0");
+  const {MODULES}=await import("../src/modules.js?v=2.30.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

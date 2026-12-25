@@ -1,19 +1,18 @@
-import { storyImage } from "./story-image.js?v=2.29.0";
-import { applyBank, isBank } from "./bank.js?v=2.29.0";
-import { bankCard } from "./bank-card.js?v=2.29.0";
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.29.0";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes } from "./protocol.js?v=2.29.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.29.0";
+import { storyImage } from "./story-image.js?v=2.30.0";
+import { bankCard } from "./bank-card.js?v=2.30.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.30.0";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.30.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.30.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.29.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.29.0";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.29.0";
-import { bindPicture } from "./personal-image.js?v=2.29.0";
-import { callScreen } from "./call-screen.js?v=2.29.0";
-import { attachment, receipt } from "./chat-extras.js?v=2.29.0";
-import { contactCard, friendCard } from "./contacts.js?v=2.29.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.30.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.30.0";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.30.0";
+import { bindPicture } from "./personal-image.js?v=2.30.0";
+import { callScreen } from "./call-screen.js?v=2.30.0";
+import { attachment, receipt } from "./chat-extras.js?v=2.30.0";
+import { contactCard, friendCard } from "./contacts.js?v=2.30.0";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.29.0";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.30.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -211,7 +210,7 @@ function trackAvatar(row, name, mood, assets, isAlive, updates) {
 }
 
 function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
-  if (entry.account) return bankCard(doc,entry.account);
+  if (entry.type === 'bank') return bankCard(doc,entry);
   const content = inlineContent(doc,entry,line);
   const name = entry.name && speakerName(entry.name, options.userName);
   const type = entry.type;
@@ -352,7 +351,6 @@ export function decorateMessage(root, assets, options = {}) {
   if (root.classList.contains('bd-content') || root.hasAttribute('data-bd-view')) throw new Error('该消息已经由绘境接管');
   const doc = root.ownerDocument;
   const diagnostics = [];
-  const accounts = new Map(options.bankBefore);
   const resolveOwner = options.bankResolve || (value=>speakerName(value,settings.userName));
   let markerIndex = 0;
   let count = 0;
@@ -393,16 +391,21 @@ export function decorateMessage(root, assets, options = {}) {
         parent = null;
         return {kind:'text'};
       }
-      if (isBank(result)) {
-        if (incomplete) return {kind:'incomplete'};
-        const account = applyBank(accounts,result,resolveOwner);
-        if (account.error) result = {kind:'invalid',reason:account.error};
-        else if (parent?.account && nameKey(parent.account.name)===nameKey(account.name)) {
-          parent.account = account;
-          result.grouped = true;
+      if (incomplete && (result.type === 'bank' || result.type === 'txn')) return {kind:'incomplete'};
+      if (result.type === 'bank') {
+        result.name = resolveOwner(result.name);
+        result.transactions = [];
+        parent = result;
+      } else if (result.type === 'txn') {
+        if (parent?.type !== 'bank') result = {kind:'invalid',reason:'流水需要紧跟银行账户'};
+        else if (result.name && nameKey(resolveOwner(result.name))!==nameKey(parent.name)) {
+          result = {kind:'invalid',reason:'流水与上方账户的户主不一致'};
+        } else if (requiresWholeUnits(parent.currency) && result.cents%100) {
+          result = {kind:'invalid',reason:parent.currency+' 金额需为整数'};
         } else {
-          result.account = account;
-          parent = result;
+          // Older three-field rows put the owner's name in the time slot.
+          if (nameKey(resolveOwner(result.time))===nameKey(parent.name)) result.time = '';
+          parent.transactions.push(result);
         }
       } else if (result.type === 'image' && !result.room && ['moment','post','news'].includes(parent?.type)) {
         result.attached = true;
@@ -459,7 +462,7 @@ export function decorateMessage(root, assets, options = {}) {
         const entry = parsed[index];
         if (entry.kind === 'dialogue') {
           narration = null;
-          if (entry.type === 'receipt' || entry.grouped) return;
+          if (entry.type === 'receipt' || entry.type === 'txn') return;
           if (PARENT[entry.type] === 'profile') {
             appendProfileDetail(thread,entry,inlineContent(doc,entry,line));
             return;

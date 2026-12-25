@@ -1,88 +1,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyBank, balancePrompt, createBankReader } from "../src/bank.js?v=2.29.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.29.0";
-import { storageCharIdFromSyncScope } from "../src/context.js?v=2.29.0";
+import { parseDialogueLine, isDialogueCandidate } from "../src/protocol.js?v=2.30.0";
+import { MODULES, PARENT, moduleFor } from "../src/modules.js?v=2.30.0";
 
-const settings={portraitRules:{}};
-const post=mes=>({mes});
+test('a snapshot provides an exact balance and optional signed, dated display rows',()=>{
+  const card=parseDialogueLine('@bank:甲|银行|0123|cny|1,000.10');
+  assert.equal(card.cents,100010);
+  assert.equal(card.currency,'CNY');
+  assert.equal(card.tail,'0123');
+  assert.equal(parseDialogueLine('@bank:我|-|-|CNY|0').cents,0);
+  assert.equal(parseDialogueLine('@bank:{{user}}|-|-|JPY|10000').cents,1000000);
+  const row=parseDialogueLine('@txn:12月20日|年终奖金|+50,000');
+  assert.equal(row.time,'12月20日');
+  assert.equal(row.summary,'年终奖金');
+  assert.equal(row.cents,5000000);
+  assert.equal(row.name,undefined);
+  assert.equal(PARENT.txn,'bank');
+  assert.equal(moduleFor('txn').id,'bank');
+  assert.equal(parseDialogueLine('@txn:-|房租|-4500.50').cents,-450050);
+  assert.equal(parseDialogueLine('@txn:甲|周五|稿费|+130').time,'周五');
+});
 
-test('account amounts are exact, signed transactions only, and malformed or missing data never changes balances',()=>{
-  const accounts=new Map();
-  const apply=line=>applyBank(accounts,parseDialogueLine(line),name=>name);
-  assert.equal(apply('@balance:甲').missing,true);
-  assert.match(apply('@txn:甲|无账户|-30').error,/未入账/);
-  assert.equal(accounts.size,0);
-  const first=apply('@bank:甲|银行|0123|cny|1,000.10');
-  assert.equal(first.cents,100010);
-  assert.equal(first.tail,'0123');
-  assert.equal(apply('@txn:甲|车票|-0.20').cents,99990);
-  assert.equal(apply('@txn:甲|周五|退款|+0.10').cents,100000);
-  assert.equal(apply('@balance:甲').latest.count,2);
-  assert.equal(first.latest,undefined);
-  assert.equal(apply('@bank:甲|-|-|CNY|0').cents,0);
-  assert.equal(apply('@balance:甲').tail,'0123');
-  assert.equal(apply('@bank:乙|银行|-|JPY|10000').cents,1000000);
-  assert.match(apply('@txn:乙|误差|-0.1').error,/整数/);
-  assert.equal(apply('@balance:乙').cents,1000000);
+test('invalid balances or rows stay unrendered and a retired balance query is inert',()=>{
   for (const line of ['@bank:甲|银行|123456789|CNY|0','@bank:甲|银行|1234|元|100','@bank:甲|-|-|CNY|12,3',
-    '@bank:甲|-|-|CNY|NaN','@bank:甲|-|-|CNY|123.456','@txn:甲|午饭|15','@txn:甲|-|+1',
-    '@txn:甲|早餐|+0','@txn:甲|购物|-1e5','@balance:-','@balance:甲|乙','@balance:{{random}}']) {
+    '@bank:甲|-|-|CNY|NaN','@bank:甲|-|-|CNY|123.456','@bank:甲|-|-|JPY|1.25','@bank:乙|-|-|KRW|7.01',
+    '@bank:{{random}}|-|-|CNY|300','@bank:-|-|-|CNY|1','@txn:昨天|稿费|15','@txn:周二|-|+1',
+    '@txn:昨天|退款|+0','@txn:今天|购物|-1e5','@txn:|稿费|+300','@txn:上周|+35']) {
     assert.equal(parseDialogueLine(line).kind,'invalid',line);
-    assert.equal(parseDialogueLine(line,{incomplete:true}).kind,'incomplete',line);
   }
+  assert.equal(parseDialogueLine('@balance:甲').kind,'text');
+  assert.equal(isDialogueCandidate('@balance:甲'),false);
+  assert.equal(isDialogueCandidate('@txn:周五|稿费|+130',{bankEnabled:false}),false);
 });
 
-test('snapshots recalibrate without inventing transactions and a query never replays a debit twice',()=>{
-  const read=createBankReader();
-  const context={chat:[
-    post('@bank:甲|青川银行|0123|CNY|20000'),
-    post('@txn:甲|衣服|-1500\n@balance:甲'),
-    post('一个月过去了。\n@bank:甲|青川银行|0123|CNY|26000'),
-    post('@pay:甲|我|2000|转账\n@txn:甲|转账到账|+2000'),
-    post('@balance:甲\n@balance:甲'),
-  ]};
-  const ledger=read(context,settings);
-  const account=ledger.accounts.get('甲');
-  assert.equal(account.cents,2800000);
-  assert.equal(account.latest.count,2);
-  assert.equal(account.latest.prior.summary,'衣服');
-  assert.equal(ledger.before.get(2).get('甲').cents,1850000);
-  assert.equal(ledger.before.get(3).get('甲').cents,2600000);
-  assert.equal(read(context,settings),ledger);
-  assert.equal(createBankReader()(context,settings).accounts.get('甲').cents,2800000);
-  context.chat[3].swipes=['@txn:甲|转账到账|+2000','@txn:甲|午饭|-20'];
-  context.chat[3].swipe_id=1;
-  context.chat[3].mes=context.chat[3].swipes[1];
-  assert.equal(read(context,settings).accounts.get('甲').cents,2598000);
-  context.chat.splice(2,1);
-  assert.equal(read(context,settings).accounts.get('甲').cents,1848000);
-  context.chat[0].mes='@bank:甲|-|-|CNY|4000';
-  assert.equal(read(context,settings).accounts.get('甲').cents,248000);
-  context.chat=[];
-  assert.equal(read(context,settings).accounts.size,0);
-});
-
-test('only current, complete story records count, including aliases but excluding other chats and protected examples',()=>{
-  const read=createBankReader();
-  const rule={portraitRules:{[storageCharIdFromSyncScope('character-avatar:card.png')]:{aliases:[{name:'林雪',aliases:['小雪']}]}}};
-  const fake='@txn:小雪|不计入|+900';
-  const context={name1:'小雨',characterId:0,characters:[{avatar:'card.png'}],chat:[
-    post('@bank:小雪|青川银行|8765|CNY|10\n@bank:我|-|-|USD|100'),
-    {mes:fake,is_user:true},{mes:fake,is_system:true},{mes:fake,role:'tool'},{mes:fake,extra:{type:'narrator'}},
-    post('<think>\n'+fake+'\n</think>\n~~~\n'+fake+'\n~~~\n<details>\n'+fake+'\n</details>'),
-    post('@txn:林雪|咖啡|-2.50\n@txn:{{user}}|入账|+0.01'),
-  ]};
-  const current=read(context,rule);
-  assert.equal(current.accounts.size,2);
-  assert.equal(current.accounts.get('林雪').cents,750);
-  assert.equal(current.accounts.get('小雨').cents,10001);
-  assert.equal(balancePrompt(current),'\n[当前剧情账户余额]\n- 林雪 CNY 7.50\n- 小雨 USD 100.01');
-  assert.doesNotMatch(balancePrompt(current),/青川|8765|咖啡|入账/);
-  assert.equal(balancePrompt(current,6),'\n[当前剧情账户余额]\n- 林雪 CNY 10\n- 小雨 USD 100');
-  context.streamingProcessor={messageId:6,isFinished:false};
-  assert.equal(read(context,rule).accounts.get('林雪').cents,1000);
-  context.streamingProcessor.isFinished=true;
-  assert.equal(read(context,rule).accounts.get('林雪').cents,750);
-  assert.equal(read({...context,chatId:'other',chat:[post('@balance:林雪')]},rule).accounts.size,0);
+test('bank instructions account for background cash flow without demanding an exhaustive ledger',()=>{
+  const bank=MODULES.find(item=>item.id==='bank');
+  assert.match(bank.prompt,/当前余额/);
+  assert.match(bank.prompt,/时间跳跃.*久未出场.*工资.*日常开销/);
+  assert.match(bank.prompt,/近期重要收支.*日常小额消费略过/);
+  assert.doesNotMatch(bank.prompt,/@balance|@txn:姓名|起始余额/);
+  for (const text of [bank.sample,...bank.examples.map(([,text])=>text)]) {
+    const lines=text.split('\n').map(line=>parseDialogueLine(line));
+    assert.equal(lines[0].type,'bank');
+    assert.ok(lines.slice(1).every(line=>line.type==='txn'));
+  }
 });

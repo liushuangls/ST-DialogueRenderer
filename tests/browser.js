@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.29.0";
-import { createExtension } from "../src/extension.js?v=2.29.0";
-import { MODULES } from "../src/modules.js?v=2.29.0";
-import { AvatarDB } from "../src/storage.js?v=2.29.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.29.0";
+import { imageHost } from "./image-host.js?v=2.30.0";
+import { createExtension } from "../src/extension.js?v=2.30.0";
+import { MODULES } from "../src/modules.js?v=2.30.0";
+import { AvatarDB } from "../src/storage.js?v=2.30.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.30.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -457,8 +457,12 @@ try {
     && !sampleAccount.innerText.includes('12,500'),'masked amounts and expanded history');
   sampleAccount.querySelector('.bd-bank-eye').click();
   check(sampleAccount.innerText.includes('12,500.00') && fits(sampleAccount.querySelector('.bd-bank-rows')),'income and expense layout');
-  check(!prompts.get('dialogue-renderer/bank').includes('15,530'),'preview changed balance prompt');
-  passes.push('PASS 银行账户预览、金额隐藏、展开流水与窄屏排版');
+  check(sampleAccount.querySelector('.bd-bank-time').innerText==='12月20日','wrong transaction order');
+  bank.querySelector('.bam-examples button:last-child').click();
+  check(!bank.querySelector('.bd-bank-ledger') && bank.querySelector('.bd-bank-amount').innerText.includes('28,650.00'),'balance only preview');
+  bank.querySelector('.bam-examples button:first-child').click();
+  check(bank.querySelectorAll('.bd-bank-row').length===3 && !prompts.get('dialogue-renderer/bank').includes('15530'),'bank preview isolation');
+  passes.push('PASS 账户快照、仅余额预览、金额隐藏、展开流水与窄屏排版');
   for (const selector of ['.bd-trends','.bd-letter','.bd-note','.bd-memo','.bd-diary','[data-kind=poll]','[data-kind=announce]','.bd-sms','.bd-email','.bd-news']) {
     const card = modules.querySelector(selector);
     check(card && fits(card) && card.getBoundingClientRect().width > 100, 'missing or overflowing card '+selector);

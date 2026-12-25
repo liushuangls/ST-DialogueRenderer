@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.29.0";
-import { registerImages } from "../server/index.mjs?v=2.29.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.29.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.29.0";
-import { publicError } from "../server/errors.mjs?v=2.29.0";
+import { toWebP } from "../server/webp.mjs?v=2.30.0";
+import { registerImages } from "../server/index.mjs?v=2.30.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.30.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.30.0";
+import { publicError } from "../server/errors.mjs?v=2.30.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};

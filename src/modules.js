@@ -146,19 +146,20 @@ export const MODULES = [
 仅展示剧情中的新闻报道。每条一行，正文用 \\n 换行。若有热评，逐条紧跟报道。来源、时间、点赞数未知填 -。
 @news:来源|时间|标题|正文
 @newscomment:昵称|点赞数|评论` },
-  { id:'bank', key:'bankEnabled', name:'银行账户', icon:'bank', hint:'个人余额与重要收支',
-    sample:`@bank:林雪|星野银行|0628|CNY|10330
-@txn:林雪|工资到账|+12500
-@txn:林雪|房租|-4500
-@txn:林雪|购置相机|-5800
-@txn:林雪|摄影稿费|+3000`,
+  { id:'bank', key:'bankEnabled', name:'银行账户', icon:'bank', hint:'当前余额与近期重要收支',
+    previewLabel:'带流水',
+    sample:`@bank:林雪|星野银行|0628|CNY|15530
+@txn:12月20日|摄影稿费|+3000
+@txn:12月18日|购置相机|-5800
+@txn:12月15日|房租|-4500
+@txn:12月10日|工资到账|+12500`,
+    examples:[['仅余额','@bank:林雪|星野银行|0628|CNY|28650']],
     prompt:`[银行账户]
-每人一个账户，按需出现，姓名保持一致，用户可写“我”。每条独占一行。
+仅在剧情需要查看账户时展示，每人一个账户，每条独占一行。
 @bank:姓名|银行|0628|CNY|20000
-@txn:姓名|摘要|-3000
-@balance:姓名
-首次用 @bank 按人物身份设余额，时间跳跃后可按背景收支校准。示例数值按剧情替换，银行或四位尾号未知填 -，币种用三字母代码。只查询用 @balance。
-已有账户仅用 @txn 记工资、房租、大额转账等重要收支，收入用 +，支出用 -。已计入余额的不重复记。吃饭、通勤等日常小额支出不记流水、不展示账户，校准时一并考虑。勿为记账安排剧情。` },
+@txn:12月20日|年终奖金|+5000
+每次用 @bank 给出已含收支的当前余额。以剧情明确的金额为准，否则结合上次余额、人物身份、家庭经济状况和经过的时间推算。时间跳跃或久未出场时也考虑未写出的工资、投资收益、房租和日常开销。
+示例数值按剧情替换，用户可写“我”，银行或四位尾号未知填 -，币种用三字母代码。可紧跟若干 @txn，按从新到旧列出时间、摘要、带正负号的金额。仅列近期重要收支，日常小额消费略过。` },
   { id:'trend', key:'trendsEnabled', name:'热搜榜', icon:'trend', hint:'平台、排名、热度与趋势标记',
     sample:`@trend:同城|1|爆|286 万|今晚有机会看到极光
 @trend:同城|2|热|124 万|海边观景台延长开放
@@ -199,7 +200,7 @@ export const FORMATS = {
   news:['source','time','title','text'], newscomment:['name','likes','text'],
   moment:['name','time','text'], like:['text'], comment:['name','target','text'],
   scene:['date','time','location','weather'],
-  bank:['name','bank','tail','currency','amount'], txn:['name','summary','amount'], balance:['name'],
+  bank:['name','bank','tail','currency','amount'], txn:['time','summary','amount'],
   trend:['platform','rank','badge','heat','text'],
   letter:['target','name','date','text'], note:['name','text'],
   memo:['title','time','text'], diary:['title','date','text'],
@@ -208,9 +209,8 @@ export const FORMATS = {
   post:['platform','name','handle','time','text'], quote:['name','handle','text'], stats:['replies','reposts','likes','views'], postreply:['name','handle','text'],
 };
 export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'post', postreply:'post', newscomment:'news',
-  account:'profile', profileitem:'profile' };
-const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post', contact:'chat', friend:'chat',
-  txn:'bank', balance:'bank' };
+  account:'profile', profileitem:'profile', txn:'bank' };
+const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post', contact:'chat', friend:'chat' };
 
 export function moduleFor(type) {
   if (type === 'photo') type = 'image'; // Read old chat records without teaching the alias.
