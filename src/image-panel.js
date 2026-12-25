@@ -11,6 +11,8 @@ export function bindImagePanel(root,panel,onDirty) {
     <details class="bam-image-api bam-options">
       <summary>生图 API 配置<small class="bam-image-source"></small></summary>
       <div class="bam-image-fields">
+        <label>接口格式<select id="bam-image-format"></select></label>
+        <small class="bam-format-note"></small>
         <label>接口地址（Base URL）<input type="text" id="bam-image-base" autocomplete="off" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://example.com/v1"></label>
         <label>API Key<input type="password" id="bam-image-key" autocomplete="new-password" autocapitalize="none" spellcheck="false"></label>
         <small class="bam-key-note"></small>
@@ -35,6 +37,7 @@ export function bindImagePanel(root,panel,onDirty) {
       <button type="button" class="bam-primary">保存设置</button>
     </div>`;
   const field = id=>root.querySelector('#bam-image-'+id);
+  const format = field('format');
   const model = field('model');
   const models = field('models');
   const base = field('base');
@@ -51,9 +54,13 @@ export function bindImagePanel(root,panel,onDirty) {
   const hints = {off:'只显示图片描述，不请求生图服务。',manual:'在图片描述下点「生成图片」时才发送请求。',
     auto:'仅自动生成新收到的 AI 回复配图。历史图片仍可手动生成。'};
   let config;
+  let activeFormat;
+  const drafts = new Map();
   let busy = false;
   const list = ()=>[...new Set(models.value.split(/[\n,，]/).map(s=>s.trim()).filter(Boolean))];
-  const baseChanged = ()=>base.value.trim().replace(/\/+$/,'') !== config.api?.base;
+  const address = ()=>base.value.trim().replace(/\/+$/,'');
+  const baseChanged = ()=>address() !== config.api?.base || format.value !== (config.api?.format ?? 'openai');
+  const selected = ()=>config.api?.formats?.find(item=>item.id===format.value);
   const apiChanged = ()=>!!config.api && (baseChanged() || !!key.value.trim() || list().join('\n') !== config.models.join('\n'));
   function choices(names,selected) {
     model.replaceChildren();
@@ -67,13 +74,21 @@ export function bindImagePanel(root,panel,onDirty) {
   function update() {
     root.querySelector('.bam-image-hint').textContent = hints[mode()];
     root.querySelector('.bam-image-connection').hidden = mode() === 'off';
-    const needsKey = !config.api?.hasKey || baseChanged();
-    key.placeholder = needsKey ? '请填写接口密钥' : '已保存，留空不修改';
-    root.querySelector('.bam-key-note').textContent = config.api?.hasKey && baseChanged()
-      ? '地址已更改，请重新填写对应的密钥。' : '密钥仅保存在酒馆服务器。替换密钥只影响绘境。';
+    const preset = selected();
+    const host = config.api?.source==='host' && preset?.host && address()===preset.base;
+    const needsKey = !config.api?.hasKey || (baseChanged() && !host);
+    key.placeholder = needsKey ? '请填写接口密钥' : host ? '留空沿用酒馆密钥' : '已保存，留空不修改';
+    root.querySelector('.bam-key-note').textContent = config.api?.hasKey && needsKey
+      ? '接口已更改，请重新填写对应的密钥。' : '密钥仅保存在酒馆服务器。替换密钥只影响绘境。';
+    const google = format.value==='gemini';
+    base.placeholder = google ? 'https://generativelanguage.googleapis.com/v1beta' : 'https://api.openai.com/v1';
+    root.querySelector('.bam-format-note').textContent = !preset ? '更新绘境服务端后可切换到 Google Gemini。'
+      : google ? '使用 Gemini 原生接口，支持 Google 官方和 CPA 的 /v1beta 地址。'
+      : '支持 /v1 图片接口。CPA 可直接在模型中选择 GPT Image 或 Nano Banana。';
     const changed = apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references;
     root.classList.toggle('bam-dirty',changed);
     for (const input of root.querySelectorAll('input,textarea,select,button')) input.disabled = busy || !!service.error;
+    format.disabled ||= !config.api?.formats;
     reload.disabled = busy;
     save.disabled ||= !changed;
     status.textContent = service.error || (changed ? '未保存' : config.api?.hasKey === false ? '请先配置生图 API' : config.provider+' · 服务端已连接');
@@ -82,6 +97,15 @@ export function bindImagePanel(root,panel,onDirty) {
   function populate() {
     config = service.config;
     for (const radio of root.querySelectorAll('[type=radio]')) radio.checked = radio.value === config.mode;
+    drafts.clear();
+    format.replaceChildren();
+    for (const item of config.api?.formats ?? [{id:'openai',label:'OpenAI 兼容'}]) {
+      const option = panel.document.createElement('option');
+      option.value = item.id;
+      option.textContent = item.label;
+      format.append(option);
+    }
+    activeFormat = format.value = config.api?.format ?? 'openai';
     models.value = config.models.join('\n');
     choices(config.models,config.model);
     references.checked = config.references;
@@ -96,6 +120,17 @@ export function bindImagePanel(root,panel,onDirty) {
     update();
   }
   function edited(event) {
+    if (event.target === format && activeFormat!==format.value) {
+      // Save only non-secret draft fields when exploring another API.
+      drafts.set(activeFormat,{base:base.value,models:models.value,model:model.value});
+      activeFormat = format.value;
+      const next = drafts.get(activeFormat);
+      const preset = selected();
+      key.value = '';
+      base.value = next?.base ?? preset.base;
+      models.value = next?.models ?? preset.models.join('\n');
+      choices(list(),next?.model ?? model.value);
+    }
     if (event.target === models) choices(list(),model.value);
     if (api.contains(event.target)) note.textContent = '';
     update();
@@ -104,6 +139,7 @@ export function bindImagePanel(root,panel,onDirty) {
   root.addEventListener('change',edited);
   function draft() {
     const value = {base:base.value.trim()};
+    if (config.api?.formats) value.format = format.value;
     if (key.value.trim()) value.key = key.value.trim();
     return value;
   }

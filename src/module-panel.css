@@ -132,5 +132,5 @@
 #bam-panel .bam-image-fields .bam-image-test-status { color:var(--accent) }
 #bam-panel .bam-image-fields textarea { height:6.8em; min-height:5em; margin:0; font-family:ui-monospace,monospace }
 @media(max-width:640px) {
-  #bam-panel .bam-image-fields input:is([type=text],[type=password]) { font-size:16px }
+  #bam-panel .bam-image-fields :is(input[type=text],input[type=password],select) { font-size:16px }
 }

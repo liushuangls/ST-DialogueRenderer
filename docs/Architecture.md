@@ -40,13 +40,13 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 `controller.js` 依据 MESSAGE_RECEIVED 标记新回复，流式结束且消息和 swipe 仍匹配时触发一次。历史重挂载只读结果。视图在 `story-image.js` 中根据服务器版本更新图片。前台恢复时同步模式和成图，版本没变时不重建图片节点。`image-service.js` 只访问同源的 `/api/plugins/huijing-images`，按卡片或群组、会话、消息时间、swipe、出镜人和图片描述计算稳定标识。IndexedDB v3 的 story_images 只用于读取和移除旧记录。
 
-`server/index.mjs` 在 Luker 登录与 CSRF 中间件后挂载路由，按 req.user.directories.root 隔离配置与文件。`server/connection.mjs` 将可选的管理员预设 connection.json 与账号自己的 settings.json 分开。密钥按绑定 ID 从宿主 readSecret 读取。绘境专用密钥由宿主 SecretManager 写入独立的 api_key_huijing_images 分组，保存失败时撤回新记录，保存成功后只移除已替换的专用记录。浏览器收到地址、密钥来源、是否已配置、模型和偏好，不接收密钥或密钥 ID。更换地址必须输入新密钥。自定义 HTTPS 地址走宿主的私网请求过滤，所有请求禁止重定向。测试连接仅读取模型列表，不保存草稿。配置版本防止旧页面覆盖其他设备的新设置。收到任务后返回 pending，浏览器轮询状态。任务在同一进程内按账号和图片编号去重，原子替换成图，重新生成需匹配上次读取的版本。浏览器断开后服务端继续工作，宿主本身重启会中断未完成的任务。
+`server/index.mjs` 在 Luker 登录与 CSRF 中间件后挂载路由，按 req.user.directories.root 隔离配置与文件。`server/connection.mjs` 将可选的管理员预设 connection.json 与账号自己的 settings.json 分开。密钥按绑定 ID 从宿主 readSecret 读取。绘境专用密钥由宿主 SecretManager 写入独立的 api_key_huijing_images 分组，保存失败时撤回新记录，保存成功后只移除已替换的专用记录。浏览器收到地址、密钥来源、是否已配置、模型和偏好，不接收密钥或密钥 ID。绘境专用密钥只在原格式、原地址复用。管理员可以通过 connection.json 的 alternate 显式授权同源代理的另一格式共用酒馆密钥。自定义 HTTPS 地址走宿主的私网请求过滤，所有请求禁止重定向。测试连接仅读取模型列表，不保存草稿。配置版本防止旧页面覆盖其他设备的新设置。收到任务后返回 pending，浏览器轮询状态。任务在同一进程内按账号和图片编号去重，原子替换成图，重新生成需匹配上次读取的版本。浏览器断开后服务端继续工作，宿主本身重启会中断未完成的任务。
 
-`server/openai-images.mjs` 封装请求和返回值解析。提供方接收服务端连接、描述、出镜名单、参考图字节和 AbortSignal，返回图片字节。新增实现时在服务端 providers 注册，浏览器无需处理厂商凭证或请求格式。`server/webp.mjs` 用独立线程串行转码 PNG 和 JPEG，限制解码像素及内存，并直接保留已有 WebP。服务端按用途指定画质，剧情配图及旧配图迁移用 95，头像用 98。编码线程独立设置透明通道质量为 100。每张图片只保留一份成图，不把上游返回正文透传给浏览器。
+`server/connection.mjs` 按 `api.format` 选择接口，旧配置保持 OpenAI 兼容。测试连接使用草稿中的格式。服务端提供格式选项、预设地址和模型列表。`server/openai-images.mjs` 使用 Images API，包括通过 CPA 暴露的 Nano Banana。`server/gemini-images.mjs` 使用 `x-goog-api-key` 和 `generateContent`，验证模型路径，读取首个候选项的非思考图片。`server/image-request.mjs` 共享提示词和请求错误处理。提供方接收服务端连接、描述、出镜名单、参考图字节和 AbortSignal，返回图片字节。新增实现时在服务端 providers 注册，浏览器无需处理厂商凭证或请求格式。`server/webp.mjs` 用独立线程串行转码 PNG 和 JPEG，限制解码像素及内存，并直接保留已有 WebP。服务端按用途指定画质，剧情配图及旧配图迁移用 95，头像用 98。编码线程独立设置透明通道质量为 100。每张图片只保留一份成图，不把上游返回正文透传给浏览器。
 
 ### 生图错误
 
-`openai-images.mjs` 从上游错误响应中最多读取 64 KiB，根据结构化的 `moderation_details.moderation_stage` 区分输入和输出审核。阶段未知时不从通用拒绝文案或类别推断阶段，普通 HTTP 400 也不归为审核失败。适配器只返回本地定义的提示。网络、转码和写入错误在各自处理阶段分类。
+Gemini 以 `promptFeedback.blockReason` 识别输入拦截，以候选项的安全类 `finishReason` 识别输出拦截，纯文本回复不入库。`image-request.mjs` 从上游错误响应中最多读取 64 KiB，根据结构化的 `moderation_details.moderation_stage` 区分输入和输出审核。阶段未知时不从通用拒绝文案或类别推断阶段，普通 HTTP 400 也不归为审核失败。适配器只返回本地定义的提示。网络、转码和写入错误在各自处理阶段分类。
 
 `errors.mjs` 统一处理允许返回给浏览器的错误。头像请求直接返回错误，剧情图片的异步任务按账号和图片路径暂存最近的失败消息，下一次任务开始时清除。重绘失败不覆盖已有成图，刷新状态时可以同时返回旧图版本与错误提示。服务重启后不会恢复历史失败记录。
 
@@ -66,7 +66,7 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 `portrait-reference.js` 在已有角色图片分区保留 `image-reference` 这一专用差分 ID。情绪分组使用固定白名单，专用图不出现在情绪列表及计数中。参考图与头像共用源文件、改名事务、删除、备份和同步流程。生图时先按别名和全局回退规则确定角色，在该角色所在分区内优先选专属图，再选有效的指定头像。自动头像池与占位图不参与生图。
 
-`portrait-tool.js` 的编辑视图独立于角色列表，后台同步重绘列表不会重置草稿。生成头像使用同源 `POST /api/plugins/huijing-images/avatar`，服务端校验模式和单人输入，复用图片服务并指定 1024×1024 和透明背景。OpenAI 适配器为头像的文生图和参考图编辑请求统一设置 `background=transparent` 和 `output_format=png`，服务端转为 WebP 时保留透明通道，普通剧情配图不设置这两个参数。
+`portrait-tool.js` 的编辑视图独立于角色列表，后台同步重绘列表不会重置草稿。生成头像使用同源 `POST /api/plugins/huijing-images/avatar`，服务端校验模式和单人输入，复用图片服务并请求透明背景。Gemini 头像设置 1:1，支持时请求 1K，Nano Banana 3 额外设置 `imageConfig.background=TRANSPARENT`。OpenAI 适配器为头像的文生图和参考图编辑请求统一请求 1024×1024，设置 `background=transparent` 和 `output_format=png`，服务端转为 WebP 时保留透明通道，普通剧情配图不设置这两个参数。
 
 每次成功生成的头像以独立随机 ID 和 `type=avatar` 写入图库，全局角色使用 `card=global`。写入成功后，服务端返回同一份 WebP 和 `X-Huijing-Image-Id` 响应头。用户采用后才写入角色头像库，按原有文件哈希去重和同步。退出编辑只释放预览 URL 并中止客户端等待，服务端已收到的任务仍会继续。
 

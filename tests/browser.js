@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.28.1";
-import { createExtension } from "../src/extension.js?v=2.28.1";
-import { MODULES } from "../src/modules.js?v=2.28.1";
-import { AvatarDB } from "../src/storage.js?v=2.28.1";
-import { buildColorConfigKey } from "../src/context.js?v=2.28.1";
+import { imageHost } from "./image-host.js?v=2.29.0";
+import { createExtension } from "../src/extension.js?v=2.29.0";
+import { MODULES } from "../src/modules.js?v=2.29.0";
+import { AvatarDB } from "../src/storage.js?v=2.29.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.29.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -532,6 +532,14 @@ try {
   check(fits(imageApi) && imageApi.querySelector('#bam-image-base').offsetWidth > 100,'API fields overflow');
   check(imageApi.querySelector('input[type=password]').value==='' && !imageApi.querySelector('.bam-test-images').disabled,'write-only secret');
   check(imageApi.querySelector('#bam-image-models').value.includes('sunburst'),'models not initialized');
+  const format=imageApi.querySelector('#bam-image-format');
+  format.value='gemini';
+  format.dispatchEvent(new Event('change',{bubbles:true}));
+  check(format.offsetWidth>100 && fits(imageApi) && imageApi.querySelector('#bam-image-base').value.endsWith('/v1beta'),'Gemini selector overflow or base');
+  check(imageSettings.querySelector('#bam-image-model').value==='gemini-nano-banana-3','Banana model missing');
+  format.value='openai';
+  format.dispatchEvent(new Event('change',{bubbles:true}));
+  check(!imageSettings.classList.contains('bam-dirty'),'format switch failed to restore draft');
   imageApi.open=false;
   await manager._switchTab('modules');
   passes.push('PASS 图库独立设置、聊天发图与生图 API');

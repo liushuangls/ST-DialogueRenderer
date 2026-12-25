@@ -8,10 +8,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.28.1";
-import { registerImages } from "../server/index.mjs?v=2.28.1";
-import { openaiImages } from "../server/openai-images.mjs?v=2.28.1";
-import { publicError } from "../server/errors.mjs?v=2.28.1";
+import { toWebP } from "../server/webp.mjs?v=2.29.0";
+import { registerImages } from "../server/index.mjs?v=2.29.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.29.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.29.0";
+import { publicError } from "../server/errors.mjs?v=2.29.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -28,7 +29,7 @@ async function fixture(t,output=b64) {
     for await (const chunk of req) parts.push(chunk);
     const data=Buffer.concat(parts);
     upstream.push({url:req.url,headers:req.headers,data});
-    if (typeof output==='function') return output(res);
+    if (typeof output==='function') return output(res,req);
     await wait(50);
     if (data.includes('限流')) {
       res.writeHead(429);
@@ -518,4 +519,146 @@ test('gallery is private, lists newest first, replaces metadata, guards stale de
   assert.equal((await send('generate',{...payload,replace:latest.version})).code,409);
   await assert.rejects(readFile(join(folder,id+'.webp.'+latest.version+'.json')),e=>e.code==='ENOENT');
   assert.deepEqual((await send('gallery')).body.items.map(i=>i.id),[legacy]);
+});
+
+const banana='gemini-nano-banana-3';
+const geminiResult={candidates:[{finishReason:'STOP',content:{parts:[
+  {thought:true,inlineData:{mimeType:'image/png',data:'invalid'}},
+  {text:'ignored'}, {inlineData:{mimeType:'image/png',data:b64}},
+]}}]};
+
+test('one CPA allows Banana via OpenAI Images and its explicitly paired Gemini endpoint without changing GPT defaults',async t=>{
+  const {send,dir,upstream,result,mount,stored}=await fixture(t,(res,req)=>{
+    if (req.url==='/v1/models') return res.end(JSON.stringify({data:[{id:prefs.model},{id:banana},{id:'gpt-text'}]}));
+    if (req.url.startsWith('/v1beta/models?')) return res.end(JSON.stringify({models:[
+      {name:'models/'+prefs.model},{name:'models/'+banana,supportedGenerationMethods:['generateContent']},
+      {name:'models/gemini-3-pro-image'},{name:'models/imagen-4.0-generate-001'},{name:'models/gemini-3-flash'},
+    ]}));
+    res.end(JSON.stringify(req.url.startsWith('/v1/') ? {data:[{b64_json:b64}]} : geminiResult));
+  });
+  const path=join(dir,'one','huijing-images','connection.json');
+  const host=JSON.parse(await readFile(path));
+  const base=host.base.replace(/v1$/,'v1beta');
+  const native={format:'gemini',base,models:[banana]};
+  const initial=(await send('settings')).body;
+  assert.equal(initial.api.format,'openai');
+  assert.equal((await send('test',{...native,revision:initial.api.revision})).code,400);
+  host.alternate={provider:'gemini',base,models:[banana]};
+  await writeFile(path,JSON.stringify(host));
+  const config=(await send('settings')).body;
+  const revision=config.api.revision;
+  assert.equal(config.model,prefs.model);
+  assert.equal(config.api.formats.find(f=>f.id==='gemini').base,base);
+  const compatible={base:host.base,format:'openai',models:[prefs.model,banana]};
+  assert.deepEqual((await send('test',{revision,...compatible})).body.models,compatible.models);
+  assert.deepEqual((await send('test',{revision,...native})).body.models,[banana,'gemini-3-pro-image']);
+  assert.equal(upstream[0].headers.authorization,'Bearer private-token');
+  assert.equal(upstream[1].headers['x-goog-api-key'],'private-token');
+  assert.equal(upstream[1].headers.authorization,undefined);
+  assert.equal(upstream.length,2);
+  assert.equal((await send('settings')).body.api.revision,revision);
+  const saved=(await send('settings',{save:{...prefs,model:banana,revision,api:compatible}})).body;
+  await send('generate',payload);
+  assert.equal((await result()).state,'ready');
+  assert.equal(upstream[2].url,'/v1/images/generations');
+  assert.equal(JSON.parse(upstream[2].data).model,banana);
+  const refs=[{name:'甲',data:b64},{name:'乙',data:webp.toString('base64')}];
+  const input={...payload,participants:['甲','乙'],references:refs};
+  await send('generate',{...input,id:'b'.repeat(64)});
+  assert.equal((await result('b'.repeat(64))).state,'ready');
+  assert.equal(upstream[3].url,'/v1/images/edits');
+  assert.match(upstream[3].data.toString(),/name="image\[\]"/);
+  const next=(await send('settings',{save:{...prefs,mode:'auto',model:'models/'+banana,
+    revision:saved.api.revision,api:{...native,models:['models/'+banana]}}})).body;
+  assert.equal(next.api.format,'gemini');
+  assert.equal(next.model,banana);
+  assert.equal(next.api.source,'host');
+  assert.equal(stored.size,0);
+  assert.deepEqual((await mount()('one','settings')).body,next);
+  assert.doesNotMatch(JSON.stringify(next),/private-token|fixture-id/);
+  const another='c'.repeat(64);
+  await send('generate',{...input,id:another,automatic:true});
+  assert.equal((await result(another)).state,'ready');
+  assert.equal(upstream[4].url,'/v1beta/models/'+banana+':generateContent');
+  assert.equal(upstream[4].headers['x-goog-api-key'],'private-token');
+  const story=JSON.parse(upstream[4].data);
+  assert.deepEqual(story.generationConfig,{responseModalities:['IMAGE']});
+  const parts=story.contents[0].parts;
+  assert.deepEqual(parts.slice(0,2).map(p=>p.inlineData),[{mimeType:'image/png',data:b64},{mimeType:'image/webp',data:refs[1].data}]);
+  assert.match(parts[2].text,/参考图 1 对应「甲」.*\n参考图 2 对应「乙」/);
+  const [item]=(await send('gallery')).body.items;
+  assert.equal(item.prompt,parts[2].text);
+  assert.equal(item.model,banana);
+  assert.deepEqual((await send('file/:id',{id:another})).body,webp);
+  const avatar=await send('avatar',{...payload,participants:['甲'],references:[refs[0]]});
+  assert.equal(avatar.code,200);
+  assert.deepEqual(avatar.body,await toWebP(png,'image/png',98));
+  const portrait=JSON.parse(upstream[5].data);
+  assert.deepEqual(portrait.generationConfig.imageConfig,{imageSize:'1K',aspectRatio:'1:1',background:'TRANSPARENT'});
+  assert.match(portrait.contents[0].parts[1].text,/背景完全透明/);
+  assert.equal((await send('gallery',{type:'avatar'})).body.items[0].model,banana);
+  const restored=(await send('settings',{save:{...prefs,restore:true,revision:next.api.revision}})).body;
+  assert.equal(restored.api.format,'openai');
+  assert.equal(restored.model,prefs.model);
+  assert.equal(restored.api.base,host.base);
+});
+
+test('Gemini public endpoints normalize Google URLs, reject unsafe model paths and never reuse a secret outside its binding',async t=>{
+  const {api,send,network,stored,dir}=await fixture(t);
+  const state=(await api('new','settings')).body;
+  const base='https://generativelanguage.googleapis.com';
+  const config={base,format:'gemini',models:[banana],key:'new-google-key'};
+  const save={...prefs,model:banana,revision:state.api.revision,api:config};
+  for (const model of ['../admin','bad/../admin','models/..','a:b','foo?key=xyz','a//b','x%2fy']) {
+    assert.equal((await api('new','settings',{save:{...save,model,api:{...config,models:[model]}}})).code,400);
+  }
+  assert.equal((await api('new','settings',{save:{...save,api:{...config,format:'other'}}})).code,400);
+  assert.equal(stored.size,0);
+  const saved=(await api('new','settings',{save})).body;
+  assert.equal(saved.api.base,base+'/v1beta');
+  assert.equal(saved.api.source,'custom');
+  assert.doesNotMatch(JSON.stringify(saved),/new-google-key/);
+  const revision=saved.api.revision;
+  assert.equal((await api('new','test',{format:'openai',revision,base:saved.api.base})).code,400);
+  assert.equal((await api('new','test',{format:'gemini',revision,base:'https://unrelated.example'})).code,400);
+  assert.equal(network.length,0);
+  await api('new','avatar',{...payload,participants:['甲']});
+  assert.equal(network[0].url,base+'/v1beta/models/'+banana+':generateContent');
+  assert.equal(network[0].options.headers['x-goog-api-key'],'new-google-key');
+  assert.equal(network[0].options.redirect,'error');
+  const url=saved.api.base+'/models/'+banana+':generateContent';
+  const next=await api('new','settings',{save:{...save,revision,api:{...config,base:url,key:''}}});
+  assert.equal(next.body.api.base,saved.api.base);
+  const path=join(dir,'one','huijing-images','connection.json');
+  const host=JSON.parse(await readFile(path));
+  await writeFile(path,JSON.stringify({...host,alternate:{provider:'gemini',base}}));
+  assert.equal((await send('settings')).code,503);
+});
+
+test('native Gemini paginates, ignores thought images, and distinguishes input, output and no-image responses',async()=>{
+  const seen=[];
+  const connection={base:'https://example.org/v1beta',key:'key',model:banana,
+    request:async(url,options)=>{
+      seen.push(url);
+      assert.equal(options.headers['x-goog-api-key'],'key');
+      return Response.json(seen.length===1 ? {models:[{name:'models/first'}],nextPageToken:'a&b'} : {models:[{name:'models/'+banana}]});
+    }};
+  assert.deepEqual(await geminiImages.models(connection),['first',banana]);
+  assert.equal(new URL(seen[1]).searchParams.get('pageToken'),'a&b');
+  const generate=(body,status=200)=>geminiImages.generate({...connection,request:async()=>Response.json(body,{status})},payload);
+  for (const [body,status,message] of [
+    [{promptFeedback:{blockReason:'SAFETY',blockReasonMessage:'private'}},200,/输入审核/],
+    [{candidates:[{finishReason:'IMAGE_SAFETY',finishMessage:'private'}]},200,/输出审核/],
+    [{candidates:[{finishReason:'NO_IMAGE',content:{parts:[{thought:true,inlineData:{data:b64}},{text:'private'}]}}]},200,/未返回图片/],
+    [{error:{details:[{reason:'API_KEY_INVALID'}],message:'private'}},400,/密钥验证失败/],
+    [{error:{message:'private'}},429,/过于频繁/],
+  ]) await assert.rejects(generate(body,status),error=>message.test(error.message) && !error.message.includes('private'));
+  assert.deepEqual(await generate({candidates:[{content:{parts:[{inline_data:{mime_type:'image/png',data:b64}}]}}]}),png);
+  const request=async(url,options)=>{
+    const data=JSON.parse(options.body);
+    assert.deepEqual(data.generationConfig.imageConfig,{aspectRatio:'1:1'});
+    assert.deepEqual(data.contents[0].parts,[{text:payload.description}]);
+    return Response.json(geminiResult);
+  };
+  await geminiImages.generate({...connection,request,model:'gemini-2.5-flash-image'},{...payload,transparent:true});
 });

@@ -5,7 +5,11 @@ export function imageHost(context,generate) {
   const portraits=new Map();
   const checks=[];
   const galleryRequests=[];
-  const preset={base:'http://cli-proxy-api:8317/v1',source:'host',hasKey:true,revision:'abc',canRestore:false};
+  const formats=[
+    {id:'openai',label:'OpenAI 兼容',base:'http://cli-proxy-api:8317/v1',models:['gpt-image-2.6-sunburst','gemini-nano-banana-3'],host:true},
+    {id:'gemini',label:'Google Gemini（Nano Banana）',base:'http://cli-proxy-api:8317/v1beta',models:['gemini-nano-banana-3'],host:true},
+  ];
+  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false};
   const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true};
   context.getRequestHeaders=()=>({'Content-Type':'application/json','X-CSRF-Token':'test-csrf'});
   const previous=globalThis.fetch;
@@ -19,13 +23,15 @@ export function imageHost(context,generate) {
     const id=body.id;
     if (url.endsWith('/test')) {
       checks.push(body);
+      if (body.format==='gemini') return Response.json({models:formats[1].models});
       return Response.json({models:['gpt-image-2.6-sunburst','gpt-image-2.6-flare']});
     }
     if (url.endsWith('/settings')) {
       const {api,restore,revision,...prefs}=body.save || {};
       if (api) {
         settings.models=api.models;
-        settings.api={base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true};
+        settings.provider=formats.find(f=>f.id===api.format).label;
+        settings.api={formats,format:api.format,base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true};
       }
       if (restore) settings.api={...preset};
       return Response.json(Object.assign(settings,prefs));

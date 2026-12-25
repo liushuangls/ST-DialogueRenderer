@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyBank, balancePrompt, createBankReader } from "../src/bank.js?v=2.28.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.28.1";
-import { storageCharIdFromSyncScope } from "../src/context.js?v=2.28.1";
+import { applyBank, balancePrompt, createBankReader } from "../src/bank.js?v=2.29.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.29.0";
+import { storageCharIdFromSyncScope } from "../src/context.js?v=2.29.0";
 
 const settings={portraitRules:{}};
 const post=mes=>({mes});

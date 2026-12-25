@@ -142,21 +142,29 @@ https://github.com/liushuangls/ST-DialogueRenderer
 在「角色头像」展开角色右侧的箭头。
 
 - 「生图参考图」显示当前使用的图片。上传一张 2 MB 以内的 JPG、PNG 或 WebP，预览后点「保存参考图」。聊天头像不会改变。专属参考图跟随该角色改名、同步、导入导出和删除。更换头像会保留专属参考图。「恢复使用头像」只移除专属参考图。
-- 「生成头像」在剧情图片和 AI 生图都已开启时显示。输入提示词，点「生成预览」。无论是否使用参考图，默认请求 1024 × 1024 的透明背景头像，以 WebP 保存。透明效果取决于上游模型支持，剧情配图仍沿用原有背景设置。有可用参考图时可单独关闭使用参考图的开关。顶部的「生成头像」也可以直接填写新角色名和提示词，从零创建头像。
+- 「生成头像」在剧情图片和 AI 生图都已开启时显示。输入提示词，点「生成预览」。无论是否使用参考图，OpenAI 兼容格式请求 1024 × 1024 透明头像，Gemini 原生格式请求正方形头像，Nano Banana 3 额外开启原生透明背景。两种格式均以 WebP 保存。透明效果取决于上游模型支持，剧情配图仍沿用原有背景设置。有可用参考图时可单独关闭使用参考图的开关。顶部的「生成头像」也可以直接填写新角色名和提示词，从零创建头像。
 - 每次点击「生成预览」或「重新生成」都会请求当前生图模型，可能消耗额度。每张成功生成的头像都会自动保存到「图库 → 生成头像」，返回或重新生成也会保留。点预览可以看大图，点「用作头像」才会设置并同步角色头像。旧版未采用的预览没有存档，无法补录。
 
 ### 生图 API 配置
 
-进入「渲染设置 → 图库 → 剧情图片设置 → 生图 API 配置」。即使关闭 AI 生图，也可以先配置和测试连接。仅支持 OpenAI 兼容图片接口。
+进入「渲染设置 → 图库 → 剧情图片设置 → 生图 API 配置」。即使关闭 AI 生图，也可以先配置和测试连接。切换接口格式需要把扩展和服务端插件都升级到 2.29.0 或更高版本。旧配置默认沿用 OpenAI 兼容格式。
 
-1. 填写接口地址，例如 `https://example.com/v1`。只填域名时自动补上 `/v1`。新地址使用 HTTPS。管理员预先指定的内网地址可以继续使用。
-2. 首次连接或更换地址时输入 API Key。地址不变时留空可沿用已保存的密钥。绘境专用密钥由酒馆在当前账号下保管，保存后输入框清空，旧 Key 不会回显。替换生图密钥不影响原有聊天密钥。
+| 接口格式 | Base URL 示例 | 模型 |
+| --- | --- | --- |
+| OpenAI 兼容 | `https://api.openai.com/v1` | GPT Image |
+| OpenAI 兼容，使用支持 Gemini 图片的 CPA | `https://proxy.example.com/v1` | GPT Image、`gemini-nano-banana-3` |
+| Google Gemini（Nano Banana） | `https://generativelanguage.googleapis.com/v1beta` 或 CPA 的 `https://proxy.example.com/v1beta` | `gemini-nano-banana-3`、`gemini-3.1-flash-image` 等 |
+
+使用 CPA 时，保留 OpenAI 兼容格式即可在模型下拉框切换 GPT Image 和 Nano Banana。若没有看到 Banana，先点「测试连接」读取模型。切换到 Google Gemini 格式可直接使用原生 `generateContent` 接口。模型可用性以服务商和账号实际权限为准。
+
+1. 选择接口格式，检查接口地址。只填域名时按格式补上 `/v1` 或 `/v1beta`。新地址使用 HTTPS。管理员预先指定的内网地址可以继续使用。
+2. 使用 Google 官方地址时填 Google API Key，使用 CPA 时填 CPA 的密钥。首次连接或更换地址、格式时需填写对应密钥。地址和格式不变时留空可沿用已保存的密钥。若管理员预设了同一代理的两个接口，两者可以共用酒馆密钥。绘境专用密钥由酒馆在当前账号下保管，保存后输入框清空，旧 Key 不会回显。替换生图密钥不影响原有聊天密钥。
 3. 点「测试连接」让服务器请求 `/models`，只检查连接和模型列表，不生成图片。测试成功会将识别到的图片模型填入草稿。接口未提供模型列表时，可以手动编辑「可用模型」，每行填写一个模型 ID。
 4. 选择生成模式和模型，点「保存设置」。其他设备回到前台或点「刷新」会读取同一账号的配置。若出现配置冲突提示，刷新后再编辑。已由管理员预设连接的账号可以点「恢复酒馆连接」，确认后清除绘境专用密钥，恢复原有地址、密钥和模型列表。
 
 ### 安装绘境生图服务（Luker）
 
-只阅读图片描述无需安装服务。要生成图片，服务器管理员还需安装后端插件。浏览器扩展和服务端插件使用同一仓库，分别安装。当前支持 OpenAI 兼容接口，测试宿主为 Luker 2.9.0。
+只阅读图片描述无需安装服务。要生成图片，服务器管理员还需安装后端插件。浏览器扩展和服务端插件使用同一仓库，分别安装。支持 OpenAI 兼容和 Google Gemini 原生接口，测试宿主为 Luker 2.9.0。
 
 1. 在 Luker 的 `config.yaml` 启用 `enableServerPlugins`，只安装信任的插件。把本仓库的 `server/` 复制到 `plugins/huijing-images/`，使入口为 `plugins/huijing-images/index.mjs`。也可从管理页把本仓库安装为服务端插件，入口由 `package.json` 指定。Luker 2.9.0 自带所需的 pngjs、jpeg-js 和 @jsquash/webp。
 2. 重启 Luker，在「图库 → 剧情图片设置 → 生图 API 配置」填写接口信息。图片保存在账号目录 `huijing-images/pictures/`。备份时保留此目录、`settings.json` 和酒馆密钥库。
@@ -168,11 +176,18 @@ https://github.com/liushuangls/ST-DialogueRenderer
   "base": "https://example.com/v1",
   "secretKey": "api_key_custom",
   "secretId": "替换为酒馆密钥记录的 ID",
-  "models": ["gpt-image-2.6-sunburst", "gpt-image-2.6", "gpt-image-2.6-flare"]
+  "models": ["gpt-image-2.6-sunburst", "gpt-image-2.6", "gpt-image-2.6-flare", "gemini-nano-banana-3"],
+  "alternate": {
+    "provider": "gemini",
+    "base": "https://example.com/v1beta",
+    "models": ["gemini-nano-banana-3"]
+  }
 }
 ```
 
-地址必须是服务端可信的基础地址。公网使用 HTTPS。无参考图时请求 `/images/generations`，有参考图时请求 `/images/edits`，接口需返回 `data[0].b64_json`。有权限操作该账号的客户端可以修改生图配置并消耗其额度。请妥善设置酒馆的登录和网络访问控制。
+上例适用于同时支持两种接口的 CPA。`alternate` 可省略，只能指定同源且格式不同的备用接口。仅使用 Google 时将主连接的 `provider` 设为 `gemini`，使用对应地址和模型，删除 `alternate`。
+
+地址必须是服务端可信的基础地址。公网使用 HTTPS。Gemini 请求 `/models/{模型}:generateContent`，参考图按顺序内嵌，最多 14 张，具体上限由模型决定。OpenAI 兼容格式无参考图时请求 `/images/generations`，有参考图时请求 `/images/edits`，接口需返回 `data[0].b64_json`。有权限操作该账号的客户端可以修改生图配置并消耗其额度。请妥善设置酒馆的登录和网络访问控制。
 
 ### 好友和联系人
 
