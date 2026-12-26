@@ -3,6 +3,9 @@
 }
 #bam-panel #bam-tab-modules > .bam-list-head { margin-bottom:4px }
 #bam-panel .bam-master-info { margin-bottom:16px }
+#bam-panel .bam-ai-connection { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; padding:14px; margin-bottom:12px; background:var(--surface); border:1px solid var(--line); border-radius:14px }
+#bam-panel .bam-ai-connection label { font-weight:600 }
+#bam-panel .bam-ai-connection select { font-size:16px; text-overflow:ellipsis }
 #bam-panel .bam-module {
   background:var(--surface); border:1px solid var(--line); border-radius:14px; margin:0 0 10px;
 }
@@ -84,6 +87,31 @@
 #bam-panel .bam-appearance textarea { min-height:84px; margin-bottom:6px; font-size:16px }
 #bam-panel .bam-appearance .bam-line { flex-wrap:wrap }
 #bam-panel .bam-appearance .bam-line button { padding-inline:9px }
+#bam-panel .bam-appearance .bam-design-open { width:100%; gap:8px; margin-bottom:6px; color:var(--accent); min-height:44px }
+#bam-panel .bam-appearance .bam-profile-tags { margin-top:10px }
+#bam-panel .bam-appearance .bam-profile-tags summary { font-size:13px; font-weight:400 }
+#bam-panel .bam-design .bam-portrait-form { gap:12px; overflow-wrap:anywhere }
+#bam-panel .bam-design .bam-trial select { font-size:16px; font-weight:400; text-overflow:ellipsis }
+#bam-panel .bam-design .bam-design-name { font-size:17px }
+#bam-panel .bam-design-sources { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px }
+#bam-panel .bam-design-sources button { padding:0 3px; gap:4px; min-height:44px }
+#bam-panel .bam-design .bam-design-run { width:100%; min-height:44px }
+#bam-panel :is(.bam-design-result,.bam-trial,.bam-trial-options) { display:grid; gap:10px; grid-template-columns:minmax(0,1fr) }
+#bam-panel .bam-design-readout { padding:14px; border-radius:14px; background:var(--surface); border:1px solid var(--line) }
+#bam-panel .bam-design-readout strong { color:var(--accent) }
+#bam-panel .bam-design p { margin:2px 0 12px; font-size:14px; line-height:1.6; white-space:pre-wrap }
+#bam-panel .bam-design p:last-child { margin-bottom:0 }
+#bam-panel .bam-design-tags p { font:13px/1.5 ui-monospace,monospace }
+#bam-panel .bam-design .bam-tool-status { width:100%; max-height:5em; overflow:auto; overflow-wrap:anywhere }
+#bam-panel .bam-design .bam-tool-status[data-state=error] { color:var(--danger) }
+#bam-panel .bam-design-result .bam-toggle { display:flex; margin:4px 0 }
+#bam-panel .bam-trial { padding:12px; background:var(--surface); border:1px solid var(--line); border-radius:14px }
+#bam-panel .bam-trial [role=status]:empty { display:none }
+#bam-panel .bam-trial-start { color:var(--accent); background:var(--tint) }
+#bam-panel .bam-trial-results { display:flex; gap:8px }
+#bam-panel .bam-trial-results button { flex:1; display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:6px; padding:0 0 6px; overflow:hidden; cursor:zoom-in }
+#bam-panel .bam-trial-results img { display:block; width:100%; height:auto; aspect-ratio:1 }
+@media(max-width:380px) { #bam-panel .bam-design-sources svg { display:none } }
 #bam-panel #bam-role-editor button[aria-label] { width:var(--hit); padding:0; background:none; border:none }
 #bam-panel #bam-role-list { margin-top:12px }
 #bam-panel .bam-default-group { font-size:13px; justify-content:space-between; min-height:54px }

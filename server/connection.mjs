@@ -229,20 +229,34 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     }
   }
 
+  async function routedConnection(state,route) {
+    const {api,models}=state.public;
+    const profile=route.format===api.format ? {...api,models} : api.formats.find(item=>item.id===route.format);
+    const {provider,base,key,request}=draft(state,{format:route.format,base:profile.base});
+    const style=route.styleId ? await readTemplate(state.scope,route.styleId) : null;
+    const model=style?.model ?? route.model;
+    if (!profile.models.includes(model)) throw new RequestError(409,'模型已变更，请刷新生图设置');
+    return {provider,public:state.public,connection:{base,key,model,style,prepareReference,request}};
+  }
+
+  async function appearancePreview(scope,{revision,styleId,styleRevision}) {
+    const state=await load(scope);
+    if (state.public.mode==='off') throw new RequestError(409,'请先开启 AI 生图');
+    checkRevision(state,revision);
+    if (!styleId) throw new RequestError(400,'请选择试画模板');
+    const result=await routedConnection(state,{format:'novelai',styleId});
+    if (!styleRevision || result.connection.style.revision!==styleRevision) throw new RequestError(409,'试画模板已变更，请重新打开形象设计');
+    return result;
+  }
+
   async function generation(scope,story) {
     const state = await load(scope);
-    const {routes,api}=state.public;
+    const {routes}=state.public;
     if (story && routes) {
       const {rating,revision}=story;
       if (rating!=='sfw' && rating!=='nsfw') throw new RequestError(409,'请先选择图片分类 SFW 或 NSFW');
       checkRevision(state,revision);
-      const route=routes[rating];
-      const profile=route.format===api.format ? {...api,models:state.public.models} : api.formats.find(item=>item.id===route.format);
-      const {provider,base,key,request}=draft(state,{format:route.format,base:profile.base});
-      const style=route.styleId ? await readTemplate(scope,route.styleId) : null;
-      const model=style?.model ?? route.model;
-      if (!profile.models.includes(model)) throw new RequestError(409,'分流模型已变更，请刷新生图设置');
-      return {provider,public:state.public,connection:{base,key,model,style,prepareReference,request}};
+      return routedConnection(state,routes[rating]);
     }
     if (story?.rating!=null) throw new RequestError(409,'图片分流已关闭，请刷新生图设置');
     if (!state.key) throw new RequestError(409,'请在生图 API 配置中填写密钥');
@@ -251,5 +265,5 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     return {provider:state.provider,public:state.public,connection:{base,key:state.key,model,style:state.style,prepareReference,request:requestFor(state,format,base)}};
   }
 
-  return {load,save,test,generation,edit};
+  return {load,save,test,generation,appearancePreview,edit};
 }

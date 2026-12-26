@@ -1,6 +1,6 @@
-import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope, storyCardScope } from "./context.js?v=2.38.0";
-import { parseDialogueLine } from "./protocol.js?v=2.38.0";
-import { canonicalName, nameKey, socialLines, speakerName } from "./role-rules.js?v=2.38.0";
+import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope, storyCardScope } from "./context.js?v=2.39.0";
+import { parseDialogueLine } from "./protocol.js?v=2.39.0";
+import { canonicalName, nameKey, socialLines, speakerName } from "./role-rules.js?v=2.39.0";
 
 export function appearanceScope(context) {
   const card=storyCardScope(context);
@@ -59,8 +59,13 @@ export function collectAppearances(context,message,settings,fallback) {
 }
 
 const key=tag=>tag.toLowerCase().replaceAll('_',' ').trim();
-const colors='black|white|grey|gray|silver|blonde|blond|brown|red|pink|blue|purple|green|yellow|orange|aqua|gold|golden|violet|hazel|multicolored';
+const colors='black|white|grey|gray|silver|blonde|blond|brown|red|pink|blue|purple|green|yellow|orange|aqua|gold|golden|violet|hazel|amber|multicolored';
 const color=new RegExp('(?:^| )('+colors+') (hair|eyes)$');
+const hairParts=new RegExp('^((?:(?:very|absurdly) )?(?:long|short|medium)|shoulder-length)(?: (curly|straight|wavy))? ('+colors+') hair$');
+function components(tag) {
+  const match=hairParts.exec(tag);
+  return match ? match.slice(1).filter(Boolean).map(part=>part+' hair') : [tag];
+}
 function trait(tag) {
   const match=color.exec(tag);
   if (match) return match[2]+' color';
@@ -72,9 +77,16 @@ function trait(tag) {
 
 export function mergeAppearance(dynamic,fixed) {
   if (!fixed) return dynamic;
-  const current=dynamic.split(/[,，]/).map(key);
+  const current=dynamic.split(/[,，]/).map(key).flatMap(components);
   const used=new Set(current),changed=new Set(current.map(trait).filter(Boolean));
-  const extra=fixed.split(/[,，]/).map(t=>t.trim()).filter(t=>t && !used.has(key(t)) && !changed.has(trait(key(t))));
+  // A new hair length can replace just the length of "long blonde hair".
+  const extra=fixed.split(/[,，]/).flatMap(raw=>{
+    const tag=raw.trim();
+    if (!tag) return [];
+    const parts=components(key(tag));
+    const keep=parts.filter(t=>!used.has(t) && !changed.has(trait(t)));
+    return keep.length===parts.length ? [tag] : keep;
+  });
   return [dynamic,...extra].filter(Boolean).join(', ');
 }
 

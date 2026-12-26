@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.38.0";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.38.0";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.39.0";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.39.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.38.0";
-import { registerImages } from "../server/index.mjs?v=2.38.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.38.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.38.0";
-import { publicError } from "../server/errors.mjs?v=2.38.0";
+import { toWebP } from "../server/webp.mjs?v=2.39.0";
+import { registerImages } from "../server/index.mjs?v=2.39.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.39.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.39.0";
+import { publicError } from "../server/errors.mjs?v=2.39.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -176,6 +176,48 @@ test('per-picture routing uses account profiles, fails closed on unknown or stal
   assert.equal(disabled.routes,null);
   assert.equal((await send('generate',{...request,automatic:false})).code,409);
   assert.equal((await send('nai-delete',style)).code,200);
+});
+
+test('appearance trials pin NAI template and seed across both draws, even with GPT active, without gallery writes',async t=>{
+  const {send,network,upstream}=await fixture(t);
+  const saved=(await send('settings')).body;
+  const style=(await send('nai-save',{name:'素描',model:naiV5,style:'pencil (medium)',sampling:{steps:24},preview:webp.toString('base64')})).body;
+  const nai=(await send('settings',{save:{...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'nai-trial'},
+    styleId:style.id,revision:saved.api.revision}})).body;
+  const primary=(await send('settings',{save:{...prefs,api:{format:'openai',models:saved.models,base:saved.api.base},revision:nai.api.revision}})).body;
+  const trial={subject:'girl',tags:'black hair, long hair',seed:42,revision:primary.api.revision,styleId:style.id,styleRevision:style.revision};
+  for (const patch of [{tags:'bad;tag'},{subject:'invalid'},{seed:-1},{seed:1.5},{tags:'x'.repeat(601)}]) {
+    assert.equal((await send('appearance-preview',{...trial,...patch})).code,400);
+  }
+  assert.equal((await send('appearance-preview',{...trial,styleRevision:'stale'})).code,409);
+  assert.equal((await send('appearance-preview',{...trial,revision:'stale'})).code,409);
+  assert.equal(network.length,0);
+  for (const tags of [trial.tags,'black hair, short hair']) {
+    const r=await send('appearance-preview',{...trial,tags});
+    assert.equal(r.code,200);
+    assert.equal(r.mime,'image/webp');
+    assert.deepEqual(r.body,await toWebP(png,'image/png',98));
+  }
+  assert.equal(network.length,2);
+  assert.equal(upstream.length,0);
+  const requests=network.map(r=>JSON.parse(r.options.body));
+  for (const {model,parameters:p} of requests) {
+    assert.equal(model,naiV5);
+    assert.equal(p.steps,24);
+    assert.equal(p.seed,42);
+    assert.equal(p.width,1024);
+    assert.equal(p.height,1024);
+    assert.equal(p.director_reference_images,undefined);
+  }
+  const [a,b]=requests.map(r=>r.parameters.v4_prompt.caption.char_captions[0]);
+  assert.match(a.char_caption,/long hair/);
+  assert.match(b.char_caption,/short hair/);
+  a.char_caption=b.char_caption;
+  assert.deepEqual(requests[0],requests[1]);
+  assert.equal((await send('gallery')).body.items.length,0);
+  const off=(await send('settings',{save:{...prefs,mode:'off'}})).body;
+  assert.equal((await send('appearance-preview',{...trial,revision:off.api.revision})).code,409);
+  assert.equal(network.length,2);
 });
 
 test('concurrent devices join one job, completed output survives restart and stale regeneration',async t=>{

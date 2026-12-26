@@ -1,7 +1,7 @@
-import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.38.0";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.38.0";
-import { icon } from "./panel-view.js?v=2.38.0";
-import { imageErrorMessage } from "./image-service.js?v=2.38.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.39.0";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.39.0";
+import { icon } from "./panel-view.js?v=2.39.0";
+import { imageErrorMessage } from "./image-service.js?v=2.39.0";
 
 export function openPortraitTool(panel,trigger,mode,name) {
   if (panel.portraitTool) return;
@@ -20,7 +20,7 @@ export function openPortraitTool(panel,trigger,mode,name) {
   tool.setAttribute('aria-labelledby','bam-portrait-title');
   tool.innerHTML = `
     <div class="bam-line bam-tool-head">
-      <button type="button" class="bam-back" aria-label="返回角色头像">${icon('back')}</button>
+      <button type="button" class="bam-back" aria-label="返回角色设置">${icon('back')}</button>
       <strong class="bam-grow" id="bam-portrait-title">${generating?'生成头像':'生图参考图'}</strong>
       <small>${global?'全局共享':'当前角色卡'}</small>
     </div>

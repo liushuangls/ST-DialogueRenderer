@@ -61,6 +61,10 @@ export function imageHost(context,generate) {
       if (restore) settings.api={...preset};
       return Response.json(Object.assign(settings,prefs));
     }
+    if (url.endsWith('/appearance-preview')) {
+      requests.push({url,options,body});
+      return new Response(new Blob(['trial'],{type:'image/webp'}));
+    }
     if (url.endsWith('/avatar')) {
       requests.push({url,options,body});
       const version=String(requests.length);

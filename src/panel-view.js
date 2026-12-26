@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.38.0";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.38.0";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.39.0";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.39.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -185,7 +185,7 @@ function readingView() {
 export function panelHTML() {
   const views = [
     ['modules', 'modules', '渲染模块', '渲染模块', ''],
-    ['avatar', 'user', '角色头像', '头像管理', avatarView()],
+    ['avatar', 'user', '角色设置', '角色设置', avatarView()],
     ['pool', 'grid', '头像池', '头像池管理', poolView()],
     ['gallery','image','图库','图库','<div class="bam-gallery-options"></div><div class="bam-gallery-browser"></div>'],
     ['style', 'book', '正文美化', '正文美化', readingView()],

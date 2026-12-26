@@ -1,10 +1,11 @@
-import { bindImagePanel } from "./image-panel.js?v=2.38.0";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.38.0";
-import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.38.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.38.0";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.38.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.38.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.38.0";
+import { bindImagePanel } from "./image-panel.js?v=2.39.0";
+import { connectionProfiles } from "./appearance-ai.js?v=2.39.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.39.0";
+import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.39.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.39.0";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.39.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.39.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.39.0";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -162,6 +163,11 @@ export function bindModules(panel) {
   const cardFor = module=>(module.id === 'image' ? gallery : root).querySelector('[data-module="' + module.id + '"]');
   root.innerHTML = `<div class="bam-list-head"><strong>渲染模块</strong><span id="bam-module-count"></span></div>
     <small class="bam-master-info"></small>
+    <div class="bam-ai-connection">
+      <label for="bam-ai-profile">全局 AI 连接</label>
+      <select id="bam-ai-profile"></select>
+      <small role="status"></small>
+    </div>
     <details id="bam-dialogue-template" class="bam-options">
       <summary>对白与心声提示词</summary>
       <div class="bam-list-head"><label for="bam-prompt-template">注入提示词</label>
@@ -175,6 +181,28 @@ export function bindModules(panel) {
   const previews = new Map();
   const mask = root.querySelector('#bd-thought-mask');
   const status = root.querySelector('.bam-module-error');
+  const profile=root.querySelector('#bam-ai-profile');
+  const profileHint=root.querySelector('.bam-ai-connection small');
+  function updateProfiles() {
+    const context=getCurrentContext();
+    const entries=connectionProfiles(context);
+    const active=entries.find(p=>p.id===context.extensionSettings?.connectionManager?.selectedProfile);
+    const saved=panel.getSettings().aiProfileId;
+    const Option=panel.document.defaultView.Option;
+    profile.replaceChildren(new Option('跟随当前插头'+(active?' · '+active.name:'（未选择）'),''));
+    for (const p of entries) profile.append(new Option(p.name+(p.model?' · '+p.model:''),p.id));
+    const missing=saved && !entries.some(p=>p.id===saved);
+    if (missing) profile.append(new Option('原连接已失效，请重新选择',saved));
+    profile.value=saved || '';
+    profileHint.textContent=!entries.length?'请先在插头面板保存聊天连接。':missing?'原连接已失效，不会自动改用其他连接。'
+      :'所有角色共用。用于形象设计的文字和看图分析，选择后自动保存。不会切换主聊天或生图接口。';
+  }
+  profile.onchange=async()=>{
+    profile.disabled=true;
+    try {await panel.updateSettings({aiProfileId:profile.value});updateProfiles();}
+    catch (error) {profileHint.textContent=error.message;}
+    finally {profile.disabled=false;}
+  };
   function updateImagePrompt() {
     const active = imagePrompt(panel.imageService.config);
     for (const template of gallery.querySelectorAll('.bam-template')) {
@@ -188,6 +216,7 @@ export function bindModules(panel) {
   }
   function update() {
     const settings = panel.getSettings();
+    updateProfiles();
     panel._updatePromptMode();
     mask.checked = settings.thoughtMaskEnabled;
     for (const view of previews.values()) view.updateStyles(panel.getReadingSettings());

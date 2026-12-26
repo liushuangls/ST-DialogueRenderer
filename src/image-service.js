@@ -1,9 +1,9 @@
-import { storyCardScope } from "./context.js?v=2.38.0";
-import { contentId } from "./portrait-sources.js?v=2.38.0";
-import { speakerName } from "./role-rules.js?v=2.38.0";
-import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.38.0";
-import { SETTINGS_KEY } from "./settings.js?v=2.38.0";
-import { usesNai } from "./modules.js?v=2.38.0";
+import { storyCardScope } from "./context.js?v=2.39.0";
+import { contentId } from "./portrait-sources.js?v=2.39.0";
+import { speakerName } from "./role-rules.js?v=2.39.0";
+import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.39.0";
+import { SETTINGS_KEY } from "./settings.js?v=2.39.0";
+import { usesNai } from "./modules.js?v=2.39.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -57,10 +57,10 @@ export class ImageService {
       method:'POST',headers:context.getRequestHeaders(),body:JSON.stringify(body),
       credentials:'same-origin',redirect:'error',cache:'no-store',signal,
     });
-    if (response.status === 404) throw new Error(offline);
-    if (route === 'avatar' && response.ok) {
+    if (response.status === 404) throw new Error(route==='appearance-preview'?'请更新绘境服务端，或重新选择试画模板':offline);
+    if ((route === 'avatar' || route==='appearance-preview') && response.ok) {
       const blob = await response.blob();
-      if (blob.type !== 'image/webp' || !blob.size) throw new Error('未收到 WebP 头像，请更新绘境服务端');
+      if (blob.type !== 'image/webp' || !blob.size) throw new Error('未收到 WebP 图片，请更新绘境服务端');
       return {blob,id:response.headers.get('X-Huijing-Image-Id')};
     }
     const data = await response.json().catch(error=>{

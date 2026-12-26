@@ -143,17 +143,38 @@ export function registerImages(router,readSecret,options={}) {
     res.json({...await result(path),imported});
   });
 
-  async function renderAndSave(path,provider,connection,input,details,keepOriginal=false) {
-    try { await mkdir(dirname(path),{recursive:true,mode:0o700}); }
-    catch (error) { throw publicError(error,'无法创建酒馆图库目录'); }
+  async function render(provider,connection,input,type) {
     const bytes = await provider.generate(connection,input,AbortSignal.timeout(240000));
-    let output;
     try {
-      output = await toWebP(bytes,mime(bytes),WEBP_QUALITY[details.type]);
+      return await toWebP(bytes,mime(bytes),WEBP_QUALITY[type]);
     } catch (error) {
       if (error instanceof RequestError) throw new RequestError(502,'生图服务返回的图片格式无效');
       throw new RequestError(500,'图片解码或 WebP 转换失败');
     }
+  }
+
+  // Compare only the profile tags. No reference photo, chat entry, avatar or gallery write.
+  route('post','/appearance-preview',async(scope,req,res)=>{
+    const {subject,tags,seed}=req.body || {};
+    if (!['girl','boy','other'].includes(subject) || typeof tags!=='string' || !tags.trim() || tags.length>600 ||
+        /[|;；<>@\r\n]/.test(tags) || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
+      throw new RequestError(400,'试画人物、外貌标签或种子无效');
+    }
+    const {provider,connection}=await connections.appearancePreview(scope,req.body);
+    const count={girl:'1girl',boy:'1boy',other:'solo'}[subject];
+    const input={seed,references:[],participants:[],frame:'square',naiTags:[
+      count+', portrait, head and shoulders, front view, centered, plain background, soft daylight',
+      subject+', '+tags.trim()+', neutral expression, looking at viewer, plain crew neck shirt',
+    ]};
+    const output=await render(provider,connection,input,'avatar');
+    res.set('X-Content-Type-Options','nosniff');
+    res.type('image/webp').send(output);
+  });
+
+  async function renderAndSave(path,provider,connection,input,details,keepOriginal=false) {
+    try { await mkdir(dirname(path),{recursive:true,mode:0o700}); }
+    catch (error) { throw publicError(error,'无法创建酒馆图库目录'); }
+    const output=await render(provider,connection,input,details.type);
     try {
       await savePicture(path,output,{...details,participants:input.participants,
         model:connection.model,prompt:provider.prompt(input,connection.style),

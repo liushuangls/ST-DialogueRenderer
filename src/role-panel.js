@@ -1,8 +1,9 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.38.0";
-import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.38.0";
-import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.38.0";
-import { escapeText, icon } from "./panel-view.js?v=2.38.0";
-import { appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.38.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.39.0";
+import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.39.0";
+import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.39.0";
+import { escapeText, icon } from "./panel-view.js?v=2.39.0";
+import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.39.0";
+import { openAppearanceTool } from "./appearance-tool.js?v=2.39.0";
 
 export async function assignFromGroup(db, scope, group, names, useGlobal, progress) {
   if (!group?.items.length) throw new Error('这个分组没有可用头像');
@@ -59,8 +60,13 @@ export function bindRoles(panel) {
         <button type="submit">保存别名</button></form><small role="status"></small>
       <details class="bam-options bam-appearance">
         <summary>外貌档案 <small></small></summary>
-        <textarea aria-label="固定外貌标签" rows="3" maxlength="600" spellcheck="false" placeholder="例如 black hair, brown eyes, long hair"></textarea>
-        <small>用英文逗号分隔。临时造型写在当张图片里。全局档案可跨卡使用，本卡档案优先。</small>
+        <button type="button" class="bam-design-open">${icon('sparkle')}AI 形象设计</button>
+        <small>用中文描述或选图，查看优化建议和试画。当前角色卡的档案优先于全局档案。</small>
+        <details class="bam-options bam-profile-tags">
+          <summary>高级 · 手动编辑英文标签</summary>
+          <textarea aria-label="固定外貌标签" rows="3" maxlength="600" spellcheck="false" placeholder="例如 black hair, brown eyes, long hair"></textarea>
+          <small>用英文逗号分隔。临时造型写在当张图片里。</small>
+        </details>
         <label class="bam-toggle"><span class="bam-grow">锁定档案，阻止 AI 改写</span><input type="checkbox" role="switch"></label>
         <div class="bam-line"><button type="button" class="bam-danger">删除档案</button>
           <small class="bam-grow" role="status"></small><button type="button" class="bam-primary">保存档案</button></div>
@@ -80,6 +86,27 @@ export function bindRoles(panel) {
     }
     showProfile();
     section.open=expand;
+    section.querySelector('.bam-design-open').onclick=()=>{
+      const current=()=>appearanceFor(getRules()[area],role);
+      const saved=current();
+      const existing=box.value.trim() || (!saved && area!==GLOBAL_CHAR_ID &&
+        appearanceBook(getCurrentContext(),getRules(),fallback).lookup(role)?.tags) || '';
+      const check=()=>{
+        if (!section.isConnected || profileScope()!==area || (area!==GLOBAL_CHAR_ID && appearanceScope(getCurrentContext())!==area)) {
+          throw new Error('角色卡已切换，请重新打开形象设计。');
+        }
+        if (saved?.tags!==current()?.tags || saved?.locked!==current()?.locked) throw new Error('档案已变更，请重新打开角色设置。');
+      };
+      openAppearanceTool(panel,{name:role,scope,scopeLabel,existing,locked:lock.checked,check,
+        async apply(tags,locked) {
+          check();
+          await persist(area,withAppearance(getRules()[area],role,tags,locked));
+          showProfile();
+          status.textContent='已采用新档案';
+          await panel._refreshList();
+        },
+      });
+    };
     async function save(deleting) {
       if (profileScope()!==area || (area!==GLOBAL_CHAR_ID && appearanceScope(getCurrentContext())!==area)) {
         status.textContent='请重新打开当前角色';return;
@@ -182,7 +209,7 @@ export function bindRoles(panel) {
       person.className = 'bam-line';
       person.innerHTML = `<button type="button" class="bam-grow">${escapeText(name)}</button>
         ${used ? '<small>已指定</small>' : '<input type="checkbox" aria-label="选择' + escapeText(name) + '">'}`;
-      person.querySelector('button').onclick = () => open(name);
+      person.querySelector('button').onclick = () => open(name,true);
       if (!used) {
         const box = person.querySelector('input');
         box.checked = selected.has(name);
