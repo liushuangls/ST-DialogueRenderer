@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, inspectStyle } from "../server/nai-metadata.mjs?v=2.31.0";
+import { artistTags, inspectStyle } from "../server/nai-metadata.mjs?v=2.32.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.31.0";
-import { registerImages } from "../server/index.mjs?v=2.31.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.31.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.31.0";
-import { publicError } from "../server/errors.mjs?v=2.31.0";
+import { toWebP } from "../server/webp.mjs?v=2.32.0";
+import { registerImages } from "../server/index.mjs?v=2.32.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.32.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.32.0";
+import { publicError } from "../server/errors.mjs?v=2.32.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -721,14 +721,14 @@ test('NAI imports hidden PNG metadata, isolates templates and never retains sour
   assert.equal(network.length,0);
 });
 
-test('NAI import extracts only artist tags, preserving weighted and wrapped groups',()=>{
+test('NAI import extracts only artist tags, preserving weighted and wrapped groups',async()=>{
   assert.equal(artistTags('2::best quality::,0.7::artist:a::, [artist:b], {{artist:c}}, dark,1.3::film grain, artist:d::'),
     '0.7::artist:a::, [artist:b], {{artist:c}}, 1.3::artist:d::');
   assert.equal(artistTags('a portrait, <artist>artist:abc, artist:xyz</artist>, private details'),'artist:abc, artist:xyz');
   assert.equal(artistTags('1.5::semi-realistic_anime::, 1.2::artist:one::, ::artist:two::, 0.7::artist:three::, ::illustration::'),
     '1.2::artist:one::, ::artist:two::, 0.7::artist:three::');
   const exif=Buffer.from('NovelAI Diffusion V5 DB276663 '+JSON.stringify({Comment:JSON.stringify({prompt:'artist:w, water'})}));
-  assert.deepEqual(inspectStyle(exif,'image/webp'),{artists:'artist:w',model:'nai-diffusion-5-curated'});
+  assert.deepEqual(await inspectStyle(exif,'image/webp'),{artists:'artist:w',model:'nai-diffusion-5-curated'});
 });
 
 test('NAI verifies credentials without generating, binds the selected model server-side, and switches back to CPA safely',async t=>{
@@ -798,4 +798,47 @@ test('NAI verifies credentials without generating, binds the selected model serv
   assert.equal(network.at(-1).options.headers.Authorization,'Bearer private-nai-key');
   assert.equal((await send('settings',{save:{...prefs,revision:cpa.api.revision,restore:true}})).code,200);
   assert.equal(stored.size,0);
+});
+
+test('batch deletion validates first, removes sidecars and skips other accounts, changed and busy files',async t=>{
+  const {send,api,dir,result}=await fixture(t);
+  await send('settings',{save:prefs});
+  const rows=[];
+  for(const letter of ['a','b','c','d']){
+    const id=letter.repeat(64);
+    const state=await send('import',{...payload,id,data:b64});
+    rows.push({id,version:state.body.version});
+  }
+  const batch=items=>send('delete-many',{items});
+  assert.equal((await batch([])).code,400);
+  assert.equal((await batch([rows[0],rows[0]])).code,400);
+  assert.equal((await batch([rows[0],{id:'../',version:'1'}])).code,400);
+  assert.equal((await batch([rows[0],{id:rows[1].id,version:'1.2'}])).code,400);
+  assert.equal((await send('gallery')).body.total,4);
+  assert.deepEqual((await api('two','delete-many',{items:rows})).body,{changed:4,busy:0,failed:0,deleted:0});
+  assert.equal((await send('generate',{...payload,id:rows[1].id,replace:rows[1].version})).code,202);
+  const submitted=[rows[0],rows[1],{...rows[2],version:'9999'},rows[3]];
+  const response=await batch(submitted);
+  assert.deepEqual(response.body,{changed:1,busy:1,failed:0,deleted:2});
+  assert.equal((await result(rows[1].id)).state,'ready');
+  assert.equal((await send('gallery')).body.total,2);
+  for (const item of [rows[0],rows[3]]) {
+    const file=join(dir,'one','huijing-images','pictures',item.id+'.webp');
+    await assert.rejects(stat(file),{code:'ENOENT'});
+    await assert.rejects(stat(file+'.'+item.version+'.json'),{code:'ENOENT'});
+  }
+  assert.equal((await batch(submitted)).body.changed,4);
+  assert.equal((await send('gallery')).body.total,2);
+});
+
+test('NAI import distinguishes missing and partial metadata and accepts browser fallback thumbnails',async t=>{
+  const {send}=await fixture(t);
+  const plain=await inspectStyle(new Uint8Array(png),'image/png');
+  assert.equal(plain.issue,'missing');
+  const partial=await inspectStyle(new TextEncoder().encode('NovelAI Diffusion V5 0ADF9AB7'),'image/webp');
+  assert.equal(partial.issue,'artists');
+  assert.equal(partial.model,naiV5);
+  const uploaded=(await send('nai-save',{model:naiV5,name:'风景',artists:'artist:one',preview:b64})).body;
+  assert.equal((await send('nai-preview/:id',uploaded)).mime,'image/webp');
+  assert.deepEqual((await send('nai-preview/:id',uploaded)).body,await toWebP(png,'image/png',87));
 });

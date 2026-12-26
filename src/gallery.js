@@ -1,8 +1,8 @@
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.31.0";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.31.0";
-import { canonicalName } from "./role-rules.js?v=2.31.0";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.31.0";
-import { icon } from "./panel-view.js?v=2.31.0";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.32.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.32.0";
+import { canonicalName } from "./role-rules.js?v=2.32.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.32.0";
+import { icon } from "./panel-view.js?v=2.32.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -93,6 +93,7 @@ export function bindGallery(panel) {
   function browser(root,picker=null) {
     root.innerHTML = `<div class="bam-list-head">
       <strong>生成记录</strong><small class="bam-gallery-count bam-grow"></small>
+      ${picker?'':'<button type="button" class="bam-gallery-select" disabled>多选</button>'}
       <button type="button" class="bam-gallery-reload" aria-label="刷新图库">${icon('sync')}刷新</button>
       </div>
       <div class="bam-gallery-types" role="group" aria-label="按类型筛选">
@@ -101,6 +102,12 @@ export function bindGallery(panel) {
         <button type="button" value="avatar" aria-pressed="false">生成头像</button>
       </div>
       <div class="bam-gallery-filters"><select aria-label="按角色卡筛选"></select><select aria-label="按出镜人物筛选"></select></div>
+      ${picker?'':`<div class="bam-gallery-batch" hidden>
+        <strong class="bam-grow" aria-live="polite"></strong>
+        <button type="button" class="bam-batch-all">全选已加载</button>
+        <button type="button" class="bam-batch-delete bam-danger">删除</button>
+        <button type="button" class="bam-batch-cancel">取消</button>
+      </div>`}
       <div class="bam-gallery-message" role="status"></div>
       <div class="bam-gallery-grid"></div><button class="bam-gallery-more" hidden>显示更多</button>`;
     const [cards,actors] = root.querySelectorAll('select');
@@ -113,7 +120,81 @@ export function bindGallery(panel) {
     const types = root.querySelectorAll('.bam-gallery-types button');
     let type = 'all';
     let revision = 0;
+    const choose=root.querySelector('.bam-gallery-select');
+    const toolbar=root.querySelector('.bam-gallery-batch');
+    const all=toolbar?.querySelector('.bam-batch-all');
+    const removeSelected=toolbar?.querySelector('.bam-batch-delete');
+    const selected=new Map();
+    let selecting=false,deleting=false;
     const album = {items:[],total:0,nextCursor:null,load};
+    function mark(tile,item) {
+      if (selecting) tile.setAttribute('aria-pressed',String(selected.has(item.id)));
+      else tile.removeAttribute('aria-pressed');
+      tile.setAttribute('aria-label',(selecting?'选择':'查看')+typeName(item)+' · '+tile.querySelector('span').textContent+' · '+formatTime(item.time));
+    }
+    function selectionStatus() {
+      toolbar.querySelector('strong').textContent='已选 '+selected.size+' 张';
+      removeSelected.disabled=!selected.size || deleting;
+      all.textContent=selected.size===album.items.length?'清空选择':'全选已加载';
+    }
+    function setSelecting(enabled) {
+      selecting=enabled;
+      selected.clear();
+      toolbar.hidden=!enabled;
+      choose.hidden=enabled;
+      for (const [i,tile] of Array.from(grid.children).entries()) mark(tile,album.items[i]);
+      selectionStatus();
+    }
+    if (choose) {
+      choose.onclick=()=>setSelecting(true);
+      toolbar.querySelector('.bam-batch-cancel').onclick=()=>setSelecting(false);
+      all.onclick=()=>{
+        if (selected.size===album.items.length) selected.clear();
+        else for (const item of album.items) selected.set(item.id,item);
+        for (const [i,tile] of Array.from(grid.children).entries()) mark(tile,album.items[i]);
+        selectionStatus();
+      };
+      removeSelected.onclick=async()=>{
+        if (!selected.size || deleting || grid.inert) return;
+        const items=Array.from(selected.values(),({id,version})=>({id,version}));
+        if (!doc.defaultView.confirm('从所有设备的图库删除选中的 '+items.length+' 张图片？此操作无法撤销。剧情图片将只显示描述，已设置的头像和参考图会保留。')) return;
+        deleting=true;
+        root.inert=true;
+        const counts={deleted:0,busy:0,changed:0,failed:0};
+        let failure='';
+        try {
+          for (let start=0;start<items.length;start+=100) {
+            toolbar.querySelector('strong').textContent='删除中…';
+            const batch=items.slice(start,start+100);
+            const data=await api('delete-many',{items:batch});
+            const keys=Object.keys(counts);
+            if (!keys.every(k=>Number.isInteger(data[k]) && data[k]>=0) || keys.reduce((sum,k)=>sum+data[k],0)!==batch.length) {
+              throw new Error('服务器返回的删除结果无效');
+            }
+            for (const k of keys) counts[k]+=data[k];
+          }
+        } catch (error) {
+          failure='有图片的删除结果未确认，'+imageErrorMessage(error);
+        } finally {
+          deleting=false;
+          root.inert=false;
+        }
+        panel.onImagesChanged(false);
+        if (!root.isConnected) return;
+        const parts=['已删除 '+counts.deleted+' 张'];
+        if (counts.busy) parts.push('生成中跳过 '+counts.busy+' 张');
+        if (counts.changed) parts.push('已更新或已移除，跳过 '+counts.changed+' 张');
+        if (counts.failed) parts.push('处理失败 '+counts.failed+' 张');
+        if (failure) parts.push(failure);
+        setSelecting(false);
+        const done=await load();
+        if (root.isConnected && !selecting) {
+          if (!done) parts.push('请刷新图库核对');
+          status.textContent=parts.join(' · ');
+          status.scrollIntoView?.({block:'nearest'});
+        }
+      };
+    }
     function appendTiles(rows) {
       for (const item of rows) {
         const tile = doc.createElement('button');
@@ -130,14 +211,23 @@ export function bindGallery(panel) {
         const date = doc.createElement('small');
         date.textContent = formatTime(item.time);
         tile.append(image,label,date);
-        tile.setAttribute('aria-label','查看'+typeName(item)+' · '+label.textContent+' · '+date.textContent);
-        tile.onclick = ()=>viewer(item.id,album,picker);
+        mark(tile,item);
+        tile.onclick = ()=>{
+          if (deleting || grid.inert) return;
+          if (!selecting) return viewer(item.id,album,picker);
+          if (selected.has(item.id)) selected.delete(item.id);
+          else selected.set(item.id,item);
+          mark(tile,item);
+          selectionStatus();
+        };
         grid.append(tile);
         layout?.observe(tile);
       }
     }
     async function load(append=false) {
-      if (!root.isConnected || (append && (!album.nextCursor || more.disabled))) return false;
+      if (deleting || !root.isConnected || (append && (!album.nextCursor || more.disabled))) return false;
+      if (selecting && !append) setSelecting(false);
+      if (choose) choose.disabled=toolbar.inert=true;
       const current = ++revision;
       const query = {type,card:cards.value,actor:actors.value,limit:24,cursor:append ? album.nextCursor : null};
       reload.disabled = more.disabled = grid.inert = true;
@@ -167,6 +257,7 @@ export function bindGallery(panel) {
         album.total = data.total;
         album.nextCursor = data.nextCursor;
         appendTiles(data.items);
+        if (selecting) selectionStatus();
         caption.textContent = data.total+' 张';
         status.textContent = album.items.length ? '' : data.cards.length ? '没有符合条件的图片' : '生成的剧情配图和头像会自动保存在这里。';
         more.hidden = !album.nextCursor;
@@ -177,6 +268,10 @@ export function bindGallery(panel) {
       } finally {
         if (current===revision) {
           reload.disabled = more.disabled = grid.inert = false;
+          if (choose) {
+            toolbar.inert=false;
+            choose.disabled=!grid.childElementCount;
+          }
           more.textContent = '显示更多';
         }
       }
@@ -189,7 +284,8 @@ export function bindGallery(panel) {
     };
     cards.onchange = actors.onchange = reload.onclick = ()=>load();
     more.onclick = ()=>load(true);
-    return load;
+    // A foreground refresh must not discard selections or change their versions.
+    return ()=>selecting ? true : load();
   }
 
   function viewer(id,album,picker) {

@@ -4,6 +4,8 @@ export function imageHost(context,generate) {
   const pictures=new Map();
   const portraits=new Map();
   const checks=[];
+  const templateRequests=[];
+  const batchRequests=[];
   const galleryRequests=[];
   const styles=[
     {id:'1',name:'酒吧暖光',artists:'artist:one',model:'nai-diffusion-5-full',revision:'a'},
@@ -31,7 +33,7 @@ export function imageHost(context,generate) {
     const body=JSON.parse(options.body);
     const id=body.id;
     if (url.endsWith('/nai-templates')) return Response.json({items:styles});
-    if (url.endsWith('/nai-inspect')) return Response.json({model:'nai-diffusion-4-5-full',artists:'artist:example',preview:'test'});
+    if (url.endsWith('/nai-inspect') || url.endsWith('/nai-save')) templateRequests.push({url,body});
     if (url.endsWith('/nai-save')) {
       const item={...body,id:body.id || String(styles.length+1)};
       const i=styles.findIndex(row=>row.id===item.id);
@@ -81,6 +83,17 @@ export function imageHost(context,generate) {
       const options=cursor ? {} : {cards:[...new Set(all.map(i=>i.card || '-'))],actors:[...new Set(scoped.flatMap(i=>i.participants))]};
       return Response.json({items,total:filtered.length,nextCursor:start+limit<filtered.length ? items.at(-1).id : null,...options});
     }
+    if (url.endsWith('/delete-many')) {
+      batchRequests.push(body);
+      const result={changed:0,busy:0,failed:0,deleted:0};
+      for (const {id,version} of body.items) {
+        if (pictures.get(id)?.version!==version) {result.changed++;continue;}
+        pictures.delete(id);
+        portraits.delete(id);
+        result.deleted++;
+      }
+      return Response.json(result);
+    }
     if (url.endsWith('/delete')) {
       portraits.delete(id);
       pictures.delete(id);
@@ -98,5 +111,5 @@ export function imageHost(context,generate) {
     }
     throw new Error('unknown image route');
   };
-  return {requests,checks,settings,pictures,galleryRequests,restore:()=>{globalThis.fetch=previous;}};
+  return {requests,checks,settings,pictures,galleryRequests,templateRequests,batchRequests,restore:()=>{globalThis.fetch=previous;}};
 }

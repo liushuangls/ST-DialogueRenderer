@@ -1,4 +1,5 @@
-import { encode, imageErrorMessage } from "./image-service.js?v=2.31.0";
+import { importTemplate } from "./nai-import.js?v=2.32.0";
+import { imageErrorMessage } from "./image-service.js?v=2.32.0";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
@@ -12,6 +13,7 @@ export function bindTemplates(root,panel,changed) {
       <button class="bam-nai-import" type="button">从图片导入</button>
       <input type="file" accept="image/png,image/webp,image/jpeg" hidden>
     </div>
+    <small role="status" class="bam-nai-note"></small>
     <div class="bam-nai-grid" role="group" aria-label="选择画师串"></div>
     <div class="bam-nai-actions bam-line" hidden>
       <strong class="bam-grow"></strong>
@@ -34,8 +36,7 @@ export function bindTemplates(root,panel,changed) {
         <button type="button" class="bam-nai-cancel">取消</button>
         <button type="button" class="bam-nai-store">保存模板</button>
       </div>
-    </div>
-    <small role="status" class="bam-nai-note"></small>`;
+    </div>`;
   const find=s=>root.querySelector(s);
   const grid=find('.bam-nai-grid'),editor=find('.bam-nai-editor'),note=find('.bam-nai-note');
   const uploader=find('input[type=file]'),name=find('.bam-nai-name'),version=find('.bam-nai-version'),tags=find('.bam-nai-tags');
@@ -67,11 +68,18 @@ export function bindTemplates(root,panel,changed) {
   }
   function closeEditor(){
     editing=null;
+    note.classList.remove('is-warning');
     editor.hidden=true;
     grid.hidden=false;
     find('.bam-nai-import').hidden=false;
     actions.hidden=!active();
     editor.querySelector('img').removeAttribute('src');
+  }
+  function reveal() {
+    const scroller=root.closest('#bam-tab-gallery');
+    if (!scroller) return;
+    const offset=root.getBoundingClientRect().top-scroller.getBoundingClientRect().top;
+    if (offset<0 || offset>40) scroller.scrollTop+=offset-10;
   }
   function edit(row){
     editing=row;
@@ -79,27 +87,41 @@ export function bindTemplates(root,panel,changed) {
     actions.hidden=true;
     editor.hidden=false;
     find('.bam-nai-import').hidden=true;
-    editor.querySelector('img').src=row.id?cover(row):'data:image/webp;base64,'+row.preview;
+    editor.querySelector('img').src=row.id ? cover(row) : row.previewUrl;
     name.value=row.name;
     version.value=row.model;
     tags.value=row.artists;
     const sampling=row.sampling ?? {steps:28,scale:5,cfg_rescale:0};
     find('.bam-nai-sampling').textContent=(row.sampling?'沿用原图':'默认')+' · '+sampling.steps+' 步 · CFG '+sampling.scale+' · Rescale '+sampling.cfg_rescale;
     find('.bam-nai-delete').hidden=!row.id;
-    note.textContent=!row.model || !row.artists?'未识别出完整参数，请手动补全版本和画师串。'
-      : row.id?'修改会同步到使用这个模板的设备。':'已提取画师串和版本。保存前可以调整，原图和完整提示词不会写入模板。';
+    const warning={
+      missing:'图片中未找到 NAI 生成信息。可换用原图，或手动选择版本并填写画师串。',
+      unreadable:'图片中的 NAI 参数无法解码，请手动选择版本并填写画师串。',
+      version:row.artists?'无法确认 NAI 版本，请手动选择。':'未识别出完整的 NAI 参数，请手动选择版本并填写画师串。',
+      artists:'已识别 '+label(row.model)+'，但没有找到画师串，请手动填写。',
+    }[row.issue];
+    note.textContent=warning || (row.id?'修改会同步到使用这个模板的设备。':'已在本机提取参数。保存时只上传模板信息和缩略图。');
+    note.classList.toggle('is-warning',!!warning);
     changed();
+    reveal();
   }
   async function run(message,task) {
     if (pending) return;
     const current=++seq;
     pending=true;
+    note.classList.remove('is-warning');
     note.textContent=message;
     changed();
     try {
       const apply=await task();
       if (current===seq) {note.textContent='';apply();}
-    } catch (error) { if(current===seq) note.textContent=imageErrorMessage(error); }
+    } catch (error) {
+      if (current===seq) {
+        note.classList.add('is-warning');
+        note.textContent=imageErrorMessage(error);
+        reveal();
+      }
+    }
     finally {
       if (current===seq) {
         pending=false;
@@ -113,10 +135,18 @@ export function bindTemplates(root,panel,changed) {
     const file=uploader.files?.[0];
     uploader.value='';
     if (!file) return;
-    if (file.size>12*1024*1024) {note.textContent='模板图片最大 12 MB';return;}
-    void run('正在读取图片参数…',async()=>{
-      const row=await post('inspect',{data:await encode(file)});
-      return ()=>edit({...row,name:file.name.replace(/\.[^.]+$/,'').slice(0,64)});
+    grid.hidden=actions.hidden=true;
+    reveal();
+    void run('正在本机读取图片…',async()=>{
+      try {
+        const row=await importTemplate(doc,file);
+        return ()=>edit({...row,name:file.name.replace(/\.[^.]+$/,'').slice(0,64)});
+      } catch (error) {
+        grid.hidden=false;
+        actions.hidden=!active();
+        if (error.name==='Error') throw error;
+        throw new Error('图片读取失败，请检查文件是否完整，或重新选择 PNG、JPEG、WebP 原图。');
+      }
     });
   };
   find('.bam-nai-edit').onclick=()=>edit(active());
@@ -136,7 +166,8 @@ export function bindTemplates(root,panel,changed) {
   find('.bam-nai-store').onclick=()=>{
     if (!name.value.trim() || !version.value || !tags.value.trim()) {note.textContent='请填写模板名称、模型版本和画师串。';return;}
     void run('正在保存模板…',async()=>{
-      const item=await post('save',{...editing,name:name.value.trim(),artists:tags.value.trim(),model:version.value});
+      const {id,revision,preview,sampling}=editing;
+      const item=await post('save',{id,revision,preview,sampling,name:name.value.trim(),artists:tags.value.trim(),model:version.value});
       return ()=>{
         const i=rows.findIndex(old=>old.id===item.id);
         if (i===-1) rows.push(item); else rows[i]=item;

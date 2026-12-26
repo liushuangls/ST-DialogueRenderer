@@ -158,17 +158,45 @@ export function registerGallery(route,running,failures) {
     res.json({items,...info});
   });
 
-  route('post','/delete',async(scope,req,res)=>{
-    const path = picturePath(scope.dir,req.body?.id);
-    if (running.has(path)) throw new RequestError(409,'图片正在处理，请稍后刷新');
+  // Reserve the same path as generation and verify the exact revision the user selected.
+  async function deleteOne(dir,{id,version}) {
+    const path=picturePath(dir,id);
+    if (running.has(path)) return 'busy';
     running.set(path,true);
     try {
-      const current = await result(path);
-      if (!current.version || current.version !== req.body.version) throw new RequestError(409,'图片已变化，请刷新图库');
+      const current=await result(path);
+      if (!current.version || current.version!==version) return 'changed';
       await unlink(path);
-      await remove(sidecar(path,current.version));
       failures.delete(path);
-      res.json({deleted:true});
+      indexes.delete(dir);
+      await remove(sidecar(path,current.version));
+      return 'deleted';
     } finally { running.delete(path); }
+  }
+
+  route('post','/delete',async(scope,req,res)=>{
+    const state=await deleteOne(scope.dir,req.body || {});
+    if (state==='busy') throw new RequestError(409,'图片正在处理，请稍后刷新');
+    if (state==='changed') throw new RequestError(409,'图片已变化，请刷新图库');
+    res.json({deleted:true});
+  });
+
+  route('post','/delete-many',async(scope,req,res)=>{
+    const items=req.body?.items;
+    if (!Array.isArray(items) || !items.length || items.length>100) throw new RequestError(400,'请每次提交 1 到 100 张图片');
+    const ids=new Set();
+    for (const item of items) {
+      picturePath(scope.dir,item?.id);
+      if (ids.has(item.id) || typeof item.version!=='string' || !/^\d{1,20}$/.test(item.version)) {
+        throw new RequestError(400,'图片重复或版本无效，请刷新图库');
+      }
+      ids.add(item.id);
+    }
+    const counts={deleted:0,changed:0,busy:0,failed:0};
+    for (const item of items) {
+      try { counts[await deleteOne(scope.dir,item)]++; }
+      catch { counts.failed++; }
+    }
+    res.json(counts);
   });
 }

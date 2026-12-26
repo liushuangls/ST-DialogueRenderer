@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.31.0";
-import { imageHost } from "./image-host.js?v=2.31.0";
-import { contentId } from "../src/portrait-sources.js?v=2.31.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.32.0";
+import { imageHost } from "./image-host.js?v=2.32.0";
+import { contentId } from "../src/portrait-sources.js?v=2.32.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.31.0";
-import { AvatarDB } from "../src/storage.js?v=2.31.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.31.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.31.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.31.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.31.0";
-import { createExtension } from "../src/extension.js?v=2.31.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.31.0";
+import { ImageService } from "../src/image-service.js?v=2.32.0";
+import { AvatarDB } from "../src/storage.js?v=2.32.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.32.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.32.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.32.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.32.0";
+import { createExtension } from "../src/extension.js?v=2.32.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.32.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.31.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.31.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.32.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.32.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -734,7 +734,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.31.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.32.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1365,11 +1365,32 @@ test('NAI style selection and import control the model and scope tag instruction
     find('.bam-nai-grid button:nth-child(3)').click();
     assert.equal(find('#bam-image-model').value,'nai-diffusion-5-curated');
     const uploader=find('.bam-nai input[type=file]');
-    const file=new Blob(['example']);
-    Object.defineProperty(file,'name',{value:'绘境测试.png'});
-    Object.defineProperty(uploader,'files',{value:[file]});
-    uploader.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
-    await tick();
+    const win=f.dom.window;
+    win.createImageBitmap=async()=>({width:1024,height:1024,close(){}});
+    win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},fillRect(){}});
+    win.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/webp;base64,ZmFrZQ==';
+    async function selectFile(file) {
+      Object.defineProperty(file,'name',{value:'绘境测试.jpg'});
+      Object.defineProperty(uploader,'files',{value:[file],configurable:true});
+      uploader.dispatchEvent(new win.Event('change',{bubbles:true}));
+      await tick();
+    }
+    await selectFile(new Blob(['bad file']));
+    assert.match(find('.bam-nai-note').textContent,/请选择 PNG/);
+    assert.ok(!find('.bam-nai-import').hidden);
+    const jpeg=new Uint8Array([255,216,255]);
+    await selectFile(new Blob([jpeg]));
+    assert.equal(find('.bam-nai-editor').hidden,false);
+    assert.match(find('.bam-nai-note').textContent,/未找到 NAI/);
+    assert.equal(find('.bam-nai-version').value,'');
+    assert.equal(find('.bam-nai-tags').value,'');
+    find('.bam-nai-cancel').click();
+    await selectFile(new Blob([jpeg,'NovelAI Diffusion V5 0ADF9AB7']));
+    assert.match(find('.bam-nai-note').textContent,/V5 Full.*没有找到画师串/);
+    find('.bam-nai-cancel').click();
+    const meta=JSON.stringify({Comment:JSON.stringify({prompt:'artist:example, private content'})});
+    await selectFile(new Blob([jpeg,'NovelAI Diffusion V4.5 4BDE2A90',meta]));
+    assert.equal(host.templateRequests.length,0);
     assert.equal(find('.bam-nai-name').value,'绘境测试');
     assert.equal(find('.bam-nai-tags').value,'artist:example');
     assert.equal(find('.bam-nai-version').value,'nai-diffusion-4-5-full');
@@ -1381,6 +1402,9 @@ test('NAI style selection and import control the model and scope tag instruction
     find('[value=manual]').click();
     find('#bam-image-key').value='private-api-key';
     find('.bam-primary').click();await tick();
+    assert.equal(host.templateRequests.length,1);
+    assert.equal(host.templateRequests[0].body.preview,'ZmFrZQ==');
+    assert.doesNotMatch(JSON.stringify(host.templateRequests),/private content|previewUrl|nai-inspect/);
     assert.equal(host.settings.styleId,'7');
     assert.equal(host.settings.model,'nai-diffusion-4-5-full');
     assert.equal(find('#bam-image-key').value,'');
@@ -1391,4 +1415,57 @@ test('NAI style selection and import control the model and scope tag instruction
     assert.doesNotMatch(prompt(),/@nai:/);
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
+});
+
+test('gallery multi-select survives pagination, confirms only visible versions and skips changed pictures',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  try {
+    const key=i=>String(i).padStart(64,'0');
+    for(let i=1;i<=51;i++) host.pictures.set(key(i),{id:key(i),version:String(i),time:i,
+      type:i%2?'story':'avatar',participants:['甲'],card:'card:card.png',description:'图'+i});
+    const panel=await f.app.openManager({tab:'gallery'});
+    const root=f.dom.window.document.querySelector('#bam-tab-gallery .bam-gallery-browser');
+    const find=s=>root.querySelector(s);
+    const tile=i=>root.querySelectorAll('.bam-gallery-tile')[i];
+    const total=()=>find('.bam-gallery-batch strong').textContent;
+    find('.bam-gallery-select').click();
+    assert.equal(find('.bam-batch-delete').disabled,true);
+    tile(0).click();
+    assert.equal(total(),'已选 1 张');
+    assert.equal(f.dom.window.document.querySelector('.bam-gallery-overlay'),null);
+    await panel.gallery.refresh();
+    assert.equal(total(),'已选 1 张');
+    find('.bam-gallery-more').click();await tick();
+    tile(24).click();
+    assert.equal(total(),'已选 2 张');
+    find('.bam-batch-all').click();
+    assert.equal(total(),'已选 48 张');
+    find('.bam-batch-all').click();
+    assert.equal(total(),'已选 0 张');
+    tile(0).click(); tile(24).click();
+    let warning;
+    f.dom.window.confirm=msg=>{warning=msg;return false;};
+    find('.bam-batch-delete').click();
+    assert.match(warning,/选中的 2 张/);
+    assert.equal(host.batchRequests.length,0);
+    assert.equal(host.pictures.size,51);
+    host.pictures.get(key(27)).version='9999';
+    f.dom.window.confirm=()=>true;
+    find('.bam-batch-delete').click();
+    find('.bam-batch-delete').click();await tick();
+    assert.deepEqual(host.batchRequests,[{items:[{id:key(51),version:'51'},{id:key(27),version:'27'}]}]);
+    assert.ok(!host.pictures.has(key(51)) && host.pictures.has(key(27)));
+    assert.match(find('.bam-gallery-message').textContent,/已删除 1 张.*跳过 1 张/);
+    assert.equal(find('.bam-gallery-count').textContent,'50 张');
+    find('.bam-gallery-select').click();
+    tile(0).click();
+    find('[value=story]').click();await tick();
+    assert.equal(find('.bam-gallery-batch').hidden,true);
+    find('.bam-gallery-select').click();
+    assert.equal(total(),'已选 0 张');
+    find('.bam-batch-cancel').click();
+    panel.gallery.pick('选择图片',{selected:()=>{}});
+    assert.equal(f.dom.window.document.querySelector('.bam-gallery-overlay .bam-gallery-select'),null);
+  } finally {host.restore(); await f.close();}
 });

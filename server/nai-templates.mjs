@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RequestError } from './errors.mjs';
 import { samplingOf } from './nai-metadata.mjs';
-import { inspectTemplate } from './webp.mjs';
+import { inspectTemplate, toWebP } from './webp.mjs';
 
 export const naiModels=['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'];
 const directory=scope=>join(scope.dir,'novelai-templates');
@@ -56,9 +56,16 @@ export function registerTemplates(route,{mime,atomicWrite,connections}) {
     const requested=req.body.sampling ?? previous?.sampling;
     const sampling=samplingOf(requested);
     if (requested!=null && !sampling) throw new RequestError(400,'模板采样参数无效，请重新导入');
-    const cover=preview ?? previous?.preview;
-    if (typeof cover!=='string' || cover.length>1400000 || mime(Buffer.from(cover,'base64'))!=='image/webp') {
-      throw new RequestError(400,'请上传模板预览图');
+    let cover=preview ?? previous?.preview;
+    if (typeof cover!=='string' || cover.length>1400000) throw new RequestError(400,'请上传模板预览图');
+    if (preview!=null) {
+      const bytes=Buffer.from(cover,'base64');
+      const format=mime(bytes);
+      // Safari may not have a WebP encoder. Convert its small JPEG preview here.
+      if (format!=='image/webp') {
+        try { cover=(await toWebP(bytes,format,87)).toString('base64'); }
+        catch { throw new RequestError(422,'无法转换模板预览图，请重新选图'); }
+      }
     }
     const template={id:previous?.id ?? randomUUID(),model,name:name.trim(),artists:artists.trim(),
       preview:cover,sampling,revision:randomUUID(),created:previous?.created ?? Date.now()};

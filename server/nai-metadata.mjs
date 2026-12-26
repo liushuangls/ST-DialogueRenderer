@@ -1,6 +1,22 @@
-import { gunzipSync, inflateSync } from 'node:zlib';
-
+// The browser and the legacy inspection route read the same bounded metadata formats.
 const limit = 1024*1024;
+const utf8=new TextDecoder();
+const uint32=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(offset);
+async function decompress(bytes,format,maxBytes) {
+  const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format)).getReader();
+  const parts=[];
+  let size=0;
+  try {
+    while (true) {
+      const {value,done}=await reader.read();
+      if (done) break;
+      size+=value.byteLength;
+      if (size>maxBytes) throw new Error('图片参数超过读取上限');
+      parts.push(value);
+    }
+  } finally { await reader.cancel().catch(()=>{}); }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
 const modelHashes = {
   '0ADF9AB7':'nai-diffusion-5-full', DB276663:'nai-diffusion-5-curated',
   '4BDE2A90':'nai-diffusion-4-5-full',
@@ -33,7 +49,7 @@ function json(text) {
 }
 
 function exif(bytes) {
-  const text = bytes.toString('utf8');
+  const text = utf8.decode(bytes);
   const source = /NovelAI Diffusion V[45](?:\.5)? [A-F0-9]{8}/i.exec(text)?.[0];
   // WebP and JPEG exports can wrap Comment in a JSON string inside EXIF UserComment.
   const nested = /"Comment"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text);
@@ -43,12 +59,12 @@ function exif(bytes) {
   return {Source:source,Comment:direct<0 ? null : json(text.slice(direct).split('\0')[0])};
 }
 
-function pngText(bytes) {
+async function pngText(bytes) {
   const fields = {};
   let remaining = limit;
   for (let offset=8;offset+12<=bytes.length;) {
-    const size = bytes.readUInt32BE(offset);
-    const kind = bytes.toString('ascii',offset+4,offset+8);
+    const size = uint32(bytes,offset);
+    const kind = utf8.decode(bytes.subarray(offset+4,offset+8));
     const chunk = bytes.subarray(offset+8,offset+8+size);
     offset += size+12;
     if (!['tEXt','iTXt','zTXt','eXIf'].includes(kind) || size>remaining) continue;
@@ -60,7 +76,7 @@ function pngText(bytes) {
     }
     let start=chunk.indexOf(0)+1;
     if (!start) continue;
-    const key=chunk.toString('ascii',0,start-1);
+    const key=utf8.decode(chunk.subarray(0,start-1));
     if (!['Software','Description','Comment','Source'].includes(key)) continue;
     const compressed = kind==='zTXt' || (kind==='iTXt' && chunk[start]===1);
     if (kind==='iTXt') {
@@ -69,18 +85,18 @@ function pngText(bytes) {
       start=chunk.indexOf(0,start)+1;
       if (!start) continue;
     } else if (kind==='zTXt') start++;
-    const value=compressed ? inflateSync(chunk.subarray(start),{maxOutputLength:remaining}) : chunk.subarray(start);
+    const value=compressed ? await decompress(chunk.subarray(start),'deflate',remaining) : chunk.subarray(start);
     remaining-=value.length;
-    fields[key]=value.toString('utf8');
+    fields[key]=utf8.decode(value);
   }
   return fields;
 }
 
 // NAI writes a column-major, bit-length-prefixed GZip stream into alpha's low bit.
-function hidden({width,height,data}) {
+async function hidden({width,height,data}) {
   const capacity=Math.floor(width*height/8);
   const read=(start,size)=>{
-    const buf=Buffer.alloc(size);
+    const buf=new Uint8Array(size);
     for (let i=0;i<size*8;i++) {
       const pos=start*8+i;
       const pixel=(pos%height)*width+Math.floor(pos/height);
@@ -90,10 +106,10 @@ function hidden({width,height,data}) {
   };
   if (capacity<19) return null;
   const header=read(0,19);
-  if (header.toString('ascii',0,15)!=='stealth_pngcomp') return null;
-  const size=header.readUInt32BE(15)/8;
+  if (utf8.decode(header.subarray(0,15))!=='stealth_pngcomp') return null;
+  const size=uint32(header,15)/8;
   if (!Number.isInteger(size) || size>limit || size>capacity-19) return null;
-  return json(gunzipSync(read(19,size),{maxOutputLength:limit}).toString('utf8'));
+  return json(utf8.decode(await decompress(read(19,size),'gzip',limit)));
 }
 
 // Copy only bounded rendering settings. In particular, never replay the source seed,
@@ -105,12 +121,16 @@ export function samplingOf(value) {
   return {steps,scale,cfg_rescale};
 }
 
-export function inspectStyle(bytes,format,image) {
+export async function inspectStyle(bytes,format,image) {
   let meta;
-  try { meta = format==='image/png' ? pngText(bytes) : exif(bytes); }
+  try { meta = format==='image/png' ? await pngText(bytes) : exif(bytes); }
   catch { meta={}; }
-  if (!meta.Comment && !meta.Description && format==='image/png') {
-    try { meta=hidden(image) ?? meta; } catch { return {model:'',artists:''}; }
+  if (format==='image/png' && image && (!meta.Source || (!meta.Comment && !meta.Description))) {
+    try {
+      // Skip the full-resolution pixel read for PNGs with ordinary text metadata.
+      const embedded=await hidden(typeof image==='function' ? image() : image);
+      if (embedded) meta={...embedded,...meta};
+    } catch { return {model:'',artists:'',issue:'unreadable'}; }
   }
   const detail=json(meta.Comment);
   const source = String(meta.Source || detail?.model_name || '');
@@ -119,5 +139,8 @@ export function inspectStyle(bytes,format,image) {
   const model=modelHashes[hash] || (variant ? 'nai-diffusion-'+variant[1].replace('.','-')+'-'+variant[2].toLowerCase() : '');
   const prompt=detail?.v4_prompt?.caption?.base_caption || detail?.prompt || meta.Description;
   const sampling=detail?.sampler==='k_euler_ancestral' && detail.noise_schedule==='karras' && samplingOf(detail);
-  return {model,artists:artistTags(prompt),...(sampling && {sampling})};
+  const artists=artistTags(prompt);
+  const nai=!!model || /NovelAI/i.test(source+' '+(meta.Software || '')) || !!detail?.v4_prompt?.caption;
+  const issue=!nai ? 'missing' : !model ? 'version' : !artists ? 'artists' : '';
+  return {model,artists,...(sampling && {sampling}),...(issue && {issue})};
 }

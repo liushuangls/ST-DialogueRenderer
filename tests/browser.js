@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.31.0";
-import { createExtension } from "../src/extension.js?v=2.31.0";
-import { MODULES } from "../src/modules.js?v=2.31.0";
-import { AvatarDB } from "../src/storage.js?v=2.31.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.31.0";
+import { imageHost } from "./image-host.js?v=2.32.0";
+import { createExtension } from "../src/extension.js?v=2.32.0";
+import { MODULES } from "../src/modules.js?v=2.32.0";
+import { AvatarDB } from "../src/storage.js?v=2.32.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.32.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -551,7 +551,16 @@ try {
   nai.querySelector('.bam-nai-edit').click();
   check(fits(nai.querySelector('.bam-nai-editor')) && format.disabled,'NAI template editing');
   nai.querySelector('.bam-nai-cancel').click();
-  passes.push('PASS NAI 模板、版本联动和窄屏编辑');
+  const testFile=new DataTransfer();
+  testFile.items.add(new File([originalPortrait],'无元数据.webp',{type:'image/webp'}));
+  const localFile=nai.querySelector('input[type=file]');
+  localFile.files=testFile.files;
+  localFile.dispatchEvent(new Event('change',{bubbles:true}));
+  await until(()=>!nai.querySelector('.bam-nai-editor').hidden);
+  check(fits(nai) && nai.querySelector('.bam-nai-note').textContent.includes('未找到 NAI')
+    && !images.templateRequests.length,'missing metadata hint or unrequested upload');
+  nai.querySelector('.bam-nai-cancel').click();
+  passes.push('PASS NAI 本机导入、缺失参数提示、版本联动和窄屏编辑');
   format.value='openai';
   format.dispatchEvent(new Event('change',{bubbles:true}));
   check(!imageSettings.classList.contains('bam-dirty'),'format switch failed to restore draft');
@@ -830,6 +839,15 @@ try {
     more.click();
     await until(()=>count()===51);
     check(more.hidden && fits(refreshed),'end of gallery');
+    refreshed.querySelector('.bam-gallery-select').click();
+    originalTile.click();
+    refreshed.querySelectorAll('.bam-gallery-tile')[4].click();
+    const toolbar=refreshed.querySelector('.bam-gallery-batch');
+    check(!toolbar.hidden && fits(toolbar) && toolbar.innerText.includes('已选 2 张')
+      && originalTile.getAttribute('aria-pressed')==='true','multi-selection on small screens');
+    toolbar.querySelector('.bam-batch-cancel').click();
+    check(toolbar.hidden && !originalTile.hasAttribute('aria-pressed') && !images.batchRequests.length,'cancel batch');
+    passes.push('PASS 图库多选工具栏、勾选与取消');
     const actors=refreshed.querySelector('[aria-label=按出镜人物筛选]');
     actors.value='最后一页的角色';
     actors.dispatchEvent(new Event('change'));

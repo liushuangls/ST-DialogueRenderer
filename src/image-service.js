@@ -1,6 +1,6 @@
-import { storyCardScope } from "./context.js?v=2.31.0";
-import { contentId } from "./portrait-sources.js?v=2.31.0";
-import { speakerName } from "./role-rules.js?v=2.31.0";
+import { storyCardScope } from "./context.js?v=2.32.0";
+import { contentId } from "./portrait-sources.js?v=2.32.0";
+import { speakerName } from "./role-rules.js?v=2.32.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -15,7 +15,7 @@ export function imageErrorMessage(error) {
   return error.message;
 }
 
-export async function encode(blob) {
+async function encode(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const parts = [];
   for (let i=0;i<bytes.length;i+=32768) parts.push(String.fromCharCode(...bytes.subarray(i,i+32768)));

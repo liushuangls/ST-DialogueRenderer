@@ -22,7 +22,7 @@ async function processImage(bytes,format,quality,inspect) {
   if (inspect) {
     if (image.width*image.height>maxPixels) throw new Error('图片尺寸无效');
     const {inspectStyle}=await import('./nai-metadata.mjs');
-    const meta=inspectStyle(bytes,format,image);
+    const meta=await inspectStyle(bytes,format,image);
     const preview=await encode(thumbnail(image),quality);
     return {...meta,preview:Buffer.from(preview).toString('base64')};
   }

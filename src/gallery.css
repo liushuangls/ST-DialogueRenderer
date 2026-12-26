@@ -68,3 +68,23 @@
   #bam-panel .bam-tab-btn { font-size:11px }
   #bam-panel .bam-row-images button { font-size:12px }
 }
+
+#bam-panel .bam-gallery-select { color:var(--accent);border-color:var(--line);padding-inline:12px;min-height:36px }
+#bam-panel .bam-gallery-batch {
+  position:sticky;top:0;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:5px;
+  background:var(--surface);border:1px solid var(--line);border-radius:13px;margin-bottom:12px;padding:5px 6px 5px 10px;
+  box-shadow:0 3px 12px #102a2310;font-size:13px;
+}
+#bam-panel .bam-gallery-batch strong { color:var(--accent);white-space:nowrap }
+#bam-panel .bam-gallery-batch button { font-size:13px;padding:0 8px;min-height:38px }
+#bam-panel .bam-gallery-batch .bam-batch-delete { background:color-mix(in srgb,var(--danger) 9%,var(--surface));color:var(--danger);border-color:transparent }
+#bam-panel .bam-gallery-grid .bam-gallery-tile[aria-pressed] { position:relative }
+#bam-panel .bam-gallery-grid .bam-gallery-tile[aria-pressed]::after {
+  content:'';position:absolute;top:7px;right:7px;border-radius:50%;border:2px solid #fff;box-sizing:border-box;
+  background:#0003;box-shadow:0 1px 4px #0004;width:23px;height:23px;text-align:center;font:bold 15px/19px system-ui;
+}
+#bam-panel .bam-gallery-grid .bam-gallery-tile[aria-pressed=true] { outline:2px solid var(--accent);background:var(--tint) }
+#bam-panel .bam-gallery-grid .bam-gallery-tile[aria-pressed=true]::after { content:'✓';background:var(--solid);color:var(--on-solid) }
+@media(max-width:390px) {
+  #bam-panel .bam-gallery-batch button { padding-inline:6px }
+}
