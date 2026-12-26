@@ -1,17 +1,17 @@
-import { bindGallery } from "./gallery.js?v=2.40.1";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.1";
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.40.1";
-import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.40.1";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.40.1";
-import { STORE_AVATARS } from "./storage.js?v=2.40.1";
-import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.40.1";
-import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.40.1";
-import { bindPoolManager } from "./pool-picker.js?v=2.40.1";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.40.1";
+import { bindGallery } from "./gallery.js?v=2.40.2";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.2";
+import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.40.2";
+import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.40.2";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.40.2";
+import { STORE_AVATARS } from "./storage.js?v=2.40.2";
+import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.40.2";
+import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.40.2";
+import { bindPoolManager } from "./pool-picker.js?v=2.40.2";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.40.2";
 
-import { bindModules } from "./module-panel.js?v=2.40.1";
-import { bindRoles } from "./role-panel.js?v=2.40.1";
-import { combinedPrompt } from "./modules.js?v=2.40.1";
+import { bindModules } from "./module-panel.js?v=2.40.2";
+import { bindRoles } from "./role-panel.js?v=2.40.2";
+import { combinedPrompt } from "./modules.js?v=2.40.2";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 

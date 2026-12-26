@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.1";
-import { createExtension } from "../src/extension.js?v=2.40.1";
-import { MODULES } from "../src/modules.js?v=2.40.1";
-import { AvatarDB } from "../src/storage.js?v=2.40.1";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.1";
+import { imageHost } from "./image-host.js?v=2.40.2";
+import { createExtension } from "../src/extension.js?v=2.40.2";
+import { MODULES } from "../src/modules.js?v=2.40.2";
+import { AvatarDB } from "../src/storage.js?v=2.40.2";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.2";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -345,6 +345,14 @@ try {
   toggle.click();
   check(actions.hidden && !designView() && toggle.getAttribute('aria-expanded')==='false','click again to collapse actions');
   rowPicker.click();await until(()=>designView()&&!designView().querySelector('.bam-design-open').disabled);
+  for (const container of [roleRow,designView()]) {
+    const frame=container.querySelector('.bam-role-photo');
+    const img=frame.querySelector('img');
+    await img.decode();
+    check(img.clientWidth===frame.clientWidth && img.clientHeight===frame.clientHeight &&
+      frame.clientWidth>0 && getComputedStyle(img).objectFit==='cover','role thumbnail must scale to its frame in the list and designer');
+  }
+  passes.push('PASS 角色列表和形象设计页的头像按各自容器等比缩放');
   await openPool();
   check(!poolPicker.querySelector('.bam-pool-upload,.bam-group-editor,.bam-upload-tile'),'management controls leaked into picker');
   poolPicker.closest('.bam-gallery-overlay').querySelector('.bam-back').click();
