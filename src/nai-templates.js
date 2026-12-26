@@ -1,5 +1,5 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.34.0";
-import { imageErrorMessage } from "./image-service.js?v=2.34.0";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.35.0";
+import { imageErrorMessage } from "./image-service.js?v=2.35.0";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
@@ -9,7 +9,7 @@ export function bindTemplates(root,panel,changed) {
   const service=panel.imageService;
   const post=(path,data={})=>service.post('nai-'+path,data,AbortSignal.timeout(45000));
   root.innerHTML=`
-    <div class="bam-line bam-nai-header"><strong class="bam-grow">画师串模板</strong>
+    <div class="bam-line bam-nai-header"><strong class="bam-grow">画风模板</strong>
       <button class="bam-nai-import" type="button">图片导入</button>
       <button class="bam-nai-link" type="button" aria-expanded="false" aria-controls="bam-nai-explore">链接导入</button>
       <input type="file" accept="image/png,image/webp,image/jpeg" hidden>
@@ -24,7 +24,7 @@ export function bindTemplates(root,panel,changed) {
       </div>
     </div>
     <small role="status" class="bam-nai-note"></small>
-    <div class="bam-nai-grid" role="group" aria-label="选择画师串"></div>
+    <div class="bam-nai-grid" role="group" aria-label="选择画风模板"></div>
     <div class="bam-nai-actions bam-line" hidden>
       <strong class="bam-grow"></strong>
       <button type="button" class="bam-nai-view">看大图</button>
@@ -40,7 +40,9 @@ export function bindTemplates(root,panel,changed) {
         </div>
       </div>
       <small class="bam-nai-sampling"></small>
-      <label>画师串或画风标签<textarea class="bam-nai-tags" maxlength="4000" rows="4" spellcheck="false" placeholder="例如 artist:..."></textarea></label>
+      <label>画师串<textarea class="bam-nai-tags" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 1.2::artist:...::"></textarea></label>
+      <label>画风标签<textarea class="bam-nai-style" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 anime coloring, watercolor (medium), year 2025"></textarea></label>
+      <small>两栏至少填一栏。生图时会合并使用，保留各自的权重。</small>
       <div class="bam-line">
         <button type="button" class="bam-nai-delete">删除</button>
         <button type="button" class="bam-nai-cancel">取消</button>
@@ -51,8 +53,9 @@ export function bindTemplates(root,panel,changed) {
   const grid=find('.bam-nai-grid'),editor=find('.bam-nai-editor'),note=find('.bam-nai-note');
   const link=find('.bam-nai-link'),explore=find('#bam-nai-explore'),url=find('.bam-nai-url');
   const emptyHint='导入 NAI 原图或 Explore 作品链接，建立你的第一个模板。';
-  const uploader=find('input[type=file]'),name=find('.bam-nai-name'),version=find('.bam-nai-version'),tags=find('.bam-nai-tags');
-  let rows=[],selected,editing,pending=false,seq=0;
+  const uploader=find('input[type=file]'),name=find('.bam-nai-name'),version=find('.bam-nai-version');
+  const artists=find('.bam-nai-tags'),style=find('.bam-nai-style');
+  let rows=[],selected,editing,pending=false,seq=0,separateStyle=false;
   const actions=find('.bam-nai-actions');
   const active=()=>rows.find(item=>item.id===selected);
   function draw() {
@@ -112,18 +115,19 @@ export function bindTemplates(root,panel,changed) {
     editor.querySelector('img').src=row.id ? cover(row) : row.previewUrl;
     name.value=row.name;
     version.value=row.model;
-    tags.value=row.artists || row.style || '';
+    artists.value=row.artists || '';
+    style.value=row.style || '';
     const sampling=row.sampling ?? {steps:28,scale:5,cfg_rescale:0};
     find('.bam-nai-sampling').textContent=(row.sampling?'沿用原图':'默认')+' · '+sampling.steps+' 步 · CFG '+sampling.scale+' · Rescale '+sampling.cfg_rescale;
     find('.bam-nai-delete').hidden=!row.id;
     const warning={
-      missing:'图片中未找到 NAI 生成信息。可换用原图，或手动选择版本并填写画师串。',
-      unreadable:'图片中的 NAI 参数无法解码，请手动选择版本并填写画师串。',
-      version:row.style?'未找到明确的画师串，已提取画风标签。请手动选择 NAI 版本。'
-        :row.artists?'无法确认 NAI 版本，请手动选择。':'未识别出完整的 NAI 参数，请手动选择版本并填写画师串。',
-      artists:'已识别 '+label(row.model)+'，没有找到画师串。'+(row.style?'已填入原图的画风标签，请核对后保存。':'请手动填写画师串或画风标签。'),
+      missing:'图片中未找到 NAI 生成信息。可换用原图，或手动选择版本并填写标签。',
+      unreadable:'图片中的 NAI 参数无法解码，请手动选择版本并填写标签。',
+      version:row.style || row.artists?'无法确认 NAI 版本，请手动选择。':'未识别出完整的 NAI 参数，请手动选择版本并填写标签。',
+      tags:'已识别 '+label(row.model)+'，没有找到画师串或画风标签，请手动填写。',
     }[row.issue];
-    note.textContent=warning || (row.id?'修改会同步到使用这个模板的设备。':'已在本机提取参数。保存时只上传模板信息和缩略图。');
+    const extracted=row.artists && row.style?'画师串和画风标签':row.artists?'画师串':'画风标签';
+    note.textContent=warning || (row.id?'修改会同步到使用这个模板的设备。':'已提取'+extracted+'。保存时只上传模板信息和缩略图。');
     note.classList.toggle('is-warning',!!warning);
     changed();
     reveal();
@@ -211,17 +215,20 @@ export function bindTemplates(root,panel,changed) {
   };
   find('.bam-nai-cancel').onclick=()=>{closeEditor();note.textContent='';draw();};
   find('.bam-nai-store').onclick=()=>{
-    if (!name.value.trim() || !version.value || !tags.value.trim()) {note.textContent='请填写模板名称、模型版本和画师串或画风标签。';return;}
+    if (!name.value.trim() || !version.value) {note.textContent='请填写模板名称并选择模型版本。';return;}
+    if (!artists.value.trim() && !style.value.trim()) {note.textContent='请至少填写画师串或画风标签中的一项。';return;}
+    if (!separateStyle && style.value.trim()) {note.textContent='请先更新绘境服务端插件并刷新，以便保存画风标签。';return;}
     void run('正在保存模板…',async()=>{
       const {id,revision,preview,sampling}=editing;
-      const item=await post('save',{id,revision,preview,sampling,name:name.value.trim(),artists:tags.value.trim(),model:version.value});
+      const item=await post('save',{id,revision,preview,sampling,name:name.value.trim(),
+        artists:artists.value.trim(),style:style.value.trim(),model:version.value});
       return ()=>{
         const i=rows.findIndex(old=>old.id===item.id);
         if (i===-1) rows.push(item); else rows[i]=item;
         selected=item.id;
         closeEditor();
         draw();
-        note.textContent=service.config.styleId===selected ? '模板已更新。' : '模板已保存。点「保存设置」应用此画师串。';
+        note.textContent=service.config.styleId===selected ? '模板已更新。' : '模板已保存。点「保存设置」应用此画风模板。';
       };
     });
   };
@@ -242,6 +249,7 @@ export function bindTemplates(root,panel,changed) {
     pending=false;
     closeEditor();
     root.hidden=preset?.id!=='novelai';
+    separateStyle=false;
     rows=[];
     selected=undefined;
     grid.replaceChildren();
@@ -257,6 +265,7 @@ export function bindTemplates(root,panel,changed) {
     void run('正在读取模板…',async()=>{
       const response=await post('templates');
       return ()=>{
+        separateStyle=response.separateStyle===true;
         rows=response.items;
         selected=rows.find(item=>item.id===choice)?.id ?? rows[0]?.id;
         draw();

@@ -148,14 +148,14 @@ https://github.com/liushuangls/ST-DialogueRenderer
 
 ### 生图 API 配置
 
-进入「渲染设置 → 图库 → 剧情图片设置 → 生图 API 配置」。即使关闭 AI 生图，也可以先配置和测试连接。使用 NovelAI 和画师串模板需要把扩展和服务端插件都升级到 2.31.0 或更高版本。旧配置默认沿用 OpenAI 兼容格式。
+进入「渲染设置 → 图库 → 剧情图片设置 → 生图 API 配置」。即使关闭 AI 生图，也可以先配置和测试连接。分栏编辑 NovelAI 画风模板需要把扩展和服务端插件都升级到 2.35.0 或更高版本。旧配置默认沿用 OpenAI 兼容格式。
 
 | 接口格式 | Base URL 示例 | 模型 |
 | --- | --- | --- |
 | OpenAI 兼容 | `https://api.openai.com/v1` | GPT Image |
 | OpenAI 兼容，使用支持 Gemini 图片的 CPA | `https://proxy.example.com/v1` | GPT Image、`gemini-nano-banana-3` |
 | Google Gemini（Nano Banana） | `https://generativelanguage.googleapis.com/v1beta` 或 CPA 的 `https://proxy.example.com/v1beta` | `gemini-nano-banana-3`、`gemini-3.1-flash-image` 等 |
-| NovelAI（NAI） | `https://image.novelai.net` | 选择画师串模板，自动使用对应的 V5 或 V4.5 模型 |
+| NovelAI（NAI） | `https://image.novelai.net` | 选择画风模板，自动使用对应的 V5 或 V4.5 模型 |
 
 使用 CPA 时，保留 OpenAI 兼容格式即可在模型下拉框切换 GPT Image 和 Nano Banana。若没有看到 Banana，先点「测试连接」读取模型。切换到 Google Gemini 格式可直接使用原生 `generateContent` 接口。模型可用性以服务商和账号实际权限为准。
 
@@ -164,16 +164,18 @@ https://github.com/liushuangls/ST-DialogueRenderer
 3. 点「测试连接」只检查连接，不生成图片。NAI 读取订阅状态，其他格式请求 `/models`。测试成功会将识别到的图片模型填入草稿。接口未提供模型列表时，可以手动编辑「可用模型」，每行填写一个模型 ID。
 4. 选择生成模式和模型，点「保存设置」。其他设备回到前台或点「刷新」会读取同一账号的配置。若出现配置冲突提示，刷新后再编辑。已由管理员预设连接的账号可以点「恢复酒馆连接」，确认后清除所有接口的绘境专用密钥，恢复原有地址、密钥和模型列表。
 
-### 从链接或图片导入 NAI 画师串
+### 从链接或图片导入 NAI 画风模板
 
-在「图库 → 剧情图片设置」选择「NovelAI（NAI）」，找到「画师串模板」。导入和查看模板无需 API Token，也不会调用生图接口。
+在「图库 → 剧情图片设置」选择「NovelAI（NAI）」，找到「画风模板」。导入和查看模板无需 API Token，也不会调用生图接口。
 
-1. 任选一个入口导入。两种方式都会先打开预览。未找到明确的画师串时，绘境会提示并尝试填入可识别的画风和年份标签，供你核对。缺少版本或标签时可以手动补全。
+1. 任选一个入口导入。预览中会分别填入画师串和可识别的画风标签，包括媒材、上色、年份和画质词。两栏均可编辑，至少填一栏。缺少版本或标签时可以手动补全。
    - **链接导入** 粘贴 `https://novelai.net/explore/image/作品编号`，点「读取链接」。浏览器直接读取公开作品的标题、生成信息和图片，不附带登录凭证。设备需能访问 NovelAI Explore。作品不可用时可改用图片导入。
    - **图片导入** 选择 PNG、JPEG 或 WebP，最大 12 MB。优先使用 NAI 原图。绘境在本机读取 PNG 文本、透明通道隐藏参数或图片中可识别的 EXIF 信息。
-2. 核对名称、权重和模型，点「保存模板」。此时才向当前酒馆账号上传模板和缩略图。模板只保存预览缩略图、名称、画师串或画风标签、模型和适用的采样设置，不保存完整原图、作品链接或种子。已有模板可看大图、编辑或删除。删除正在使用的模板前需先切换并保存设置。
+2. 核对名称、权重和模型，点「保存模板」。此时才向当前酒馆账号上传模板和缩略图。模板只保存预览缩略图、名称、画师串、画风标签、模型和适用的采样设置，不保存完整原图、作品链接或种子。已有模板可看大图、编辑或删除。删除正在使用的模板前需先切换并保存设置。
 3. 填写 NovelAI API Token，点选模板并确认下方的模型版本。选择手动或自动，点「保存设置」。模型由模板确定，支持 V5 Full、V5 Curated、V4.5 Full 和 V4.5 Curated。模板预览图不会作为风格参考图发送。
 4. 默认使用 Euler Ancestral、Karras、28 步、CFG 5、Rescale 0。原图使用相同采样器与噪声调度且参数在范围内时，沿用原图的步数（1–28）、CFG（1–10）和 Rescale（0–1）。剧情图为 1216 × 832，头像为 1024 × 1024，使用随机种子。头像背景由提示词引导，可能不透明。
+
+例如原图中的 `1.2::artist:example, anime coloring, forest::` 会分别填为 `1.2::artist:example::` 和 `1.2::anime coloring::`。森林属于原图场景，不会带入新图。生成剧情图和头像时会合并两栏，已包含的默认画质词不会重复添加。旧模板继续可用。要补回旧版导入时未保存的标签，请重新导入原图或链接。
 
 单人可使用独立参考图或指定头像，参考图按 [NAI 精准参考定价](https://docs.novelai.net/en/image/precisereference/) 额外计费。多人使用依次对应的角色标签，以免不同人物的外貌混合。
 

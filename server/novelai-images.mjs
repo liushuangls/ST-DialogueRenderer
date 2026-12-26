@@ -41,10 +41,15 @@ function tags(input) {
   return [input.description];
 }
 
-function prompt(input,style) {
+function prompt(input,template) {
   const [scene]=tags(input);
   const portrait=input.transparent ? 'solo, portrait, head and shoulders, centered, simple background, transparent background' : '';
-  return [style.artists,'best quality, very aesthetic',portrait,scene].filter(Boolean).join(', ');
+  const {artists,style}=template;
+  // Keep the author's weighting when a template already includes a default quality tag.
+  const included=new Set([artists,style,scene].filter(Boolean).join(',').toLowerCase()
+    .split(/::|[,\n]/).map(tag=>tag.replace(/[{}\[\]]/g,'').trim().replace(/[_\s]+/g,' ')));
+  const defaults=['best quality','very aesthetic'].filter(tag=>!included.has(tag));
+  return [artists,style,...defaults,portrait,scene].filter(Boolean).join(', ');
 }
 
 export const novelaiImages={

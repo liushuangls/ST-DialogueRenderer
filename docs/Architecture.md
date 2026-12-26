@@ -42,15 +42,17 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 `server/connection.mjs` 按 `api.format` 选择接口，旧配置保持 OpenAI 兼容。测试连接使用草稿中的格式。服务端提供格式选项、预设地址和模型列表。`server/openai-images.mjs` 使用 Images API，包括通过 CPA 暴露的 Nano Banana。`server/gemini-images.mjs` 使用 `x-goog-api-key` 和 `generateContent`，验证模型路径，读取首个候选项的非思考图片。`server/image-request.mjs` 共享提示词和请求错误处理。提供方接收服务端连接、描述、出镜名单、参考图字节和 AbortSignal，返回图片字节。新增实现时在服务端 providers 注册，浏览器无需处理厂商凭证或请求格式。`server/webp.mjs` 用独立线程串行转码 PNG 和 JPEG，限制解码像素及内存，并直接保留已有 WebP。服务端按用途指定画质，剧情配图及旧配图迁移用 95，头像用 98。编码线程独立设置透明通道质量为 100。每张图片只保留一份成图，不把上游返回正文透传给浏览器。
 
-### NovelAI 与画师串模板
+### NovelAI 与画风模板
 
-`src/nai-import.js` 从 NovelAI Explore 公开作品链接中提取 UUID，浏览器只向 `https://explore.novelai.net/post/` 下的固定路径读取作品和图片。请求不带凭证与来源地址，不跟随重定向。作品信息和图片的响应体上限分别为 1 MB 和 12 MB。优先解析作品的 `image.nai_metadata`，缺少生成信息时再读取图片里的参数。两种导入方式都优先提取画师串，缺少画师标签时仅建议已知的画风和年份标签，并提示用户核对。保存沿用原有模板接口。
+`src/nai-import.js` 从 NovelAI Explore 公开作品链接中提取 UUID，浏览器只向 `https://explore.novelai.net/post/` 下的固定路径读取作品和图片。请求不带凭证与来源地址，不跟随重定向。作品信息和图片的响应体上限分别为 1 MB 和 12 MB。优先解析作品的 `image.nai_metadata`，缺少生成信息时再读取图片里的参数。
+
+两种入口共用 `styleFromMetadata`。画师串 `artists` 和画风标签 `style` 分别从正向主提示词提取，保留数值权重和括号。画风标签仅保留已知媒材、上色、年份和画质等词。两栏至少一栏非空。列表用 `separateStyle` 表明服务端支持分栏保存，避免旧服务丢弃新字段。读取没有 `style` 字段的旧模板时，若单栏只识别出画风而未识别出画师，将整段原文显示在画风栏，读取时不改写文件。
 
 `server/nai-metadata.mjs` 从 PNG 文本、透明通道中的压缩元数据和 EXIF 中提取画师标签、模型及适用的采样参数。`src/nai-import.js` 在浏览器内使用同一解析器，优先读文本，仅在必要时读取原始像素。预览在本机缩至最长边 640 像素并移除透明通道，避免携带隐藏提示词。选图时不上传原图。保留原服务端检查接口供旧版客户端调用。确认保存时由 `server/nai-templates.mjs` 将模板和 WebP 缩略图原子写入账号的 `novelai-templates/`，按 ID 读取，更新及删除检查修订号。模板列表不传图片字节。
 
 `modules.js` 的 `imagePrompt(config)` 根据已保存的接口和生图模式为提示词编辑器及注入逻辑选择同一模板。启用 NAI 手动或自动生图时使用 `modulePrompts.imageNai` 或 NAI 默认模板，其余情况使用 `modulePrompts.image` 或通用默认模板。两者复用剧情图片的开关与提示词槽，默认在线聊天的发图格式也随之切换。渲染层将描述末尾的 `@nai:` 分离，不改变聊天原文。
 
-`server/connection.mjs` 在当前账号中读取已选画师串模板，按模板绑定的模型出图。场景及按顺序排列的角色标签交给 `server/novelai-images.mjs` 组装，单人参考图通过 Luker 的 `padImageForNovelDirectorRef` 预处理。生成接口返回的 ZIP 只在内存中提取一张图片，沿用图库转码和保存流程。图库保存模型、模板名和生成时的标签，重绘使用当前画师串模板。
+`server/connection.mjs` 在当前账号中读取已选画风模板，按模板绑定的模型出图。`server/novelai-images.mjs` 合并画师串和画风标签，仅补充缺失的默认画质词，再组装场景和按顺序排列的角色标签。单人参考图通过 Luker 的 `padImageForNovelDirectorRef` 预处理。生成接口返回的 ZIP 只在内存中提取一张图片，沿用图库转码和保存流程。图库保存模型、模板名和生成时的标签，重绘使用当前画风模板。
 
 ### 生图错误
 

@@ -207,7 +207,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const state = await load(scope);
     if (!state.key) throw new RequestError(409,'请在生图 API 配置中填写密钥');
     const {model,api:{format,base}} = state.public;
-    if (format==='novelai' && !state.style) throw new RequestError(409,'请先选择并保存 NAI 画师串模板');
+    if (format==='novelai' && !state.style) throw new RequestError(409,'请先选择并保存 NAI 画风模板');
     return {provider:state.provider,public:state.public,connection:{base,key:state.key,model,style:state.style,prepareReference,request:requestFor(state,format,base)}};
   }
 

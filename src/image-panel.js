@@ -1,4 +1,4 @@
-import { bindTemplates } from "./nai-templates.js?v=2.34.0";
+import { bindTemplates } from "./nai-templates.js?v=2.35.0";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -98,7 +98,7 @@ export function bindImagePanel(root,panel,onDirty) {
     const google = format.value==='gemini';
     base.placeholder = nai?'https://image.novelai.net':google ? 'https://generativelanguage.googleapis.com/v1beta' : 'https://api.openai.com/v1';
     root.querySelector('.bam-format-note').textContent = !preset ? '请更新绘境服务端后再切换接口。'
-      : nai ? '从 NovelAI 账号设置获取 API Token。选中画师串后自动切换对应模型。'
+      : nai ? '从 NovelAI 账号设置获取 API Token。选中画风模板后自动切换对应模型。'
       : google ? '使用 Gemini 原生接口，支持 Google 官方和 CPA 的 /v1beta 地址。'
       : '支持 /v1 图片接口。CPA 可直接在模型中选择 GPT Image 或 Nano Banana。';
     const changed = apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references
@@ -206,7 +206,7 @@ export function bindImagePanel(root,panel,onDirty) {
     void commit();
   });
   reset.addEventListener('click',()=>{
-    if (panel.document.defaultView.confirm('恢复服务器原有连接和模型列表？所有接口的绘境专用密钥会被移除，画师串模板会保留。')) {
+    if (panel.document.defaultView.confirm('恢复服务器原有连接和模型列表？所有接口的绘境专用密钥会被移除，画风模板会保留。')) {
       void commit({mode:config.mode,model:config.model,references:config.references,restore:true,revision:config.api.revision});
     }
   });

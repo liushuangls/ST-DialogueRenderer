@@ -1,10 +1,10 @@
-import { bindImagePanel } from "./image-panel.js?v=2.34.0";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.34.0";
-import { MODULES, NAI_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.34.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.34.0";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.34.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.34.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.34.0";
+import { bindImagePanel } from "./image-panel.js?v=2.35.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.35.0";
+import { MODULES, NAI_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.35.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.35.0";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.35.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.35.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.35.0";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>

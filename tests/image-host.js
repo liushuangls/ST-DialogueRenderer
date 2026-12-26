@@ -32,7 +32,7 @@ export function imageHost(context,generate) {
     }
     const body=JSON.parse(options.body);
     const id=body.id;
-    if (url.endsWith('/nai-templates')) return Response.json({items:styles});
+    if (url.endsWith('/nai-templates')) return Response.json({items:styles,separateStyle:true});
     if (url.endsWith('/nai-inspect') || url.endsWith('/nai-save')) templateRequests.push({url,body});
     if (url.endsWith('/nai-save')) {
       const item={...body,id:body.id || String(styles.length+1)};

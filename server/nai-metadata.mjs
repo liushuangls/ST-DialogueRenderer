@@ -22,19 +22,37 @@ const modelHashes = {
   '4BDE2A90':'nai-diffusion-4-5-full',
 };
 
-// A weighted group may mix artists, style and subject tags. Keep only the requested tags.
+// One bracket pair can enclose several tags. Close it in each filtered list,
+// even if the opening or closing tag was discarded.
+function selectedTags(value,accept) {
+  const groups=[{tags:[]}];
+  for (const raw of value.split(/([{}\[\]])|[,\n]/)) {
+    const tag=raw?.trim();
+    if (!tag) continue;
+    const current=groups.at(-1);
+    if (tag==='{' || tag==='[') {
+      if (groups.length>32) return [];
+      groups.push({open:tag,tags:[]});
+    } else if (tag==='}' || tag===']') {
+      if (current.open!==(tag==='}'?'{':'[')) continue;
+      groups.pop();
+      if (current.tags.length) groups.at(-1).tags.push(current.open+current.tags.join(', ')+tag);
+    } else if (accept(tag)) current.tags.push(tag);
+  }
+  return groups[0].tags;
+}
+
+// Keep the weight on each retained subset, never the numeric prefix on its own.
 function weightedTags(prompt,accept) {
-  const names=value=>value.split(/[,\n]/).map(s=>s.trim()).filter(accept);
   const tags = [];
   const chunks = prompt.split('::');
   for (let i=0;i<chunks.length;i++) {
-    const chunk=chunks[i];
-    const weight=/(?:^|[,\n])\s*(-?\d+(?:\.\d+)?)\s*$/.exec(chunk)?.[1];
-    for (const name of names(chunk)) tags.push(name);
-    const bare=/(?:^|[,\n])\s*$/.test(chunk);
-    if ((weight || bare) && i+2<chunks.length) {
-      const group=names(chunks[++i]);
-      if (group.length) tags.push((weight ?? '')+'::'+group.join(', ')+'::');
+    const chunk=chunks[i].trimEnd();
+    const prefix=i+2<chunks.length && /(?:^|[,\n])\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))?$/.exec(chunk);
+    tags.push(...selectedTags(prefix ? chunk.slice(0,prefix.index) : chunk,accept));
+    if (prefix) {
+      const group=selectedTags(chunks[++i],accept);
+      if (group.length) tags.push((prefix[1] ?? '')+'::'+group.join(', ')+'::');
     }
   }
   return tags.join(', ');
@@ -43,22 +61,31 @@ function weightedTags(prompt,accept) {
 export function artistTags(prompt) {
   if (typeof prompt!=='string' || prompt.length>65536) return '';
   const explicit = /<artist>([\s\S]*?)<\/artist>/i.exec(prompt);
-  if (explicit) return explicit[1].trim();
-  return weightedTags(prompt,tag=>/^[\[{]*artist\s*:\s*[^:]/i.test(tag));
+  if (explicit) return weightedTags(explicit[1],tag=>!isStyle(tag));
+  return weightedTags(prompt,tag=>/^artist\s*:\s*[^:]/i.test(tag));
 }
 
-// Without explicit artists, suggest only recognizable media, coloring and year tags.
+// Use a positive list so subject, clothing, location and action tags stay out of templates.
 const styles = new Set([
   'mixed media','traditional media','digital media','painting (medium)','watercolor (medium)',
   'oil painting (medium)','acrylic paint (medium)','pencil (medium)','ink (medium)',
+  'colored pencil (medium)','marker (medium)','pastel (medium)','gouache (medium)','watercolor',
+  'oil painting','ink wash painting','painterly','brushwork','thick lines','thin lines','colored lineart',
   'anime coloring','cel shading','flat color','lineart','sketch','pixel art','monochrome','greyscale',
+  'flat colors','soft shading','detailed shading','crosshatching','halftone','screentones','film grain',
+  'anime style','anime screenshot','anime screencap','illustration','manga','realistic','semi-realistic',
+  'semi-realistic anime','photorealistic','3d','visual novel art','visual novel cg','visual novel bg',
+  'pastel colors','vibrant colors','limited palette','muted colors','high contrast','low contrast',
+  'masterpiece','best quality','amazing quality','great quality','good quality','very aesthetic',
+  'aesthetic','absurdres','highres','incredibly absurdres','highly detailed','very detailed','depthness',
 ]);
-function styleTags(prompt) {
+function isStyle(tag) {
+  const key=tag.toLowerCase().replace(/[_\s]+/g,' ');
+  return styles.has(key) || /^year (19|20)\d{2}$/.test(key);
+}
+export function styleTags(prompt) {
   if (typeof prompt!=='string' || prompt.length>65536) return '';
-  return weightedTags(prompt,tag=>{
-    const key=tag.toLowerCase().replaceAll('_',' ');
-    return styles.has(key) || /^year (19|20)\d{2}$/.test(key);
-  });
+  return weightedTags(prompt.replace(/<\/?artist>/gi,','),isStyle);
 }
 
 function json(text) {
@@ -165,7 +192,7 @@ export function styleFromMetadata(value) {
   const sampling=detail?.sampler==='k_euler_ancestral' && detail.noise_schedule==='karras' && samplingOf(detail);
   const artists=artistTags(prompt);
   const nai=!!model || /NovelAI/i.test(source+' '+(meta.Software || '')) || !!detail?.v4_prompt?.caption;
-  const issue=!nai ? 'missing' : !model ? 'version' : !artists ? 'artists' : '';
-  const style=nai && !artists && styleTags(prompt);
+  const style=nai && styleTags(prompt);
+  const issue=!nai ? 'missing' : !model ? 'version' : !artists && !style ? 'tags' : '';
   return {model,artists,...(style && {style}),...(sampling && {sampling}),...(issue && {issue})};
 }
