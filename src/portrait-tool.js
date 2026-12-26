@@ -1,7 +1,7 @@
-import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.37.5";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.37.5";
-import { icon } from "./panel-view.js?v=2.37.5";
-import { imageErrorMessage } from "./image-service.js?v=2.37.5";
+import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.37.6";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.37.6";
+import { icon } from "./panel-view.js?v=2.37.6";
+import { imageErrorMessage } from "./image-service.js?v=2.37.6";
 
 export function openPortraitTool(panel,trigger,mode,name) {
   if (panel.portraitTool) return;

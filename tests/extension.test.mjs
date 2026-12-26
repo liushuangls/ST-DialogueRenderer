@@ -1,22 +1,22 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.5";
-import { imageHost } from "./image-host.js?v=2.37.5";
-import { contentId } from "../src/portrait-sources.js?v=2.37.5";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.6";
+import { imageHost } from "./image-host.js?v=2.37.6";
+import { contentId } from "../src/portrait-sources.js?v=2.37.6";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.37.5";
-import { importExplore } from "../src/nai-import.js?v=2.37.5";
-import { AvatarDB } from "../src/storage.js?v=2.37.5";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.5";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.5";
-import { parseDialogueLine } from "../src/protocol.js?v=2.37.5";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.5";
-import { createExtension } from "../src/extension.js?v=2.37.5";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.5";
+import { ImageService } from "../src/image-service.js?v=2.37.6";
+import { importExplore } from "../src/nai-import.js?v=2.37.6";
+import { AvatarDB } from "../src/storage.js?v=2.37.6";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.6";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.6";
+import { parseDialogueLine } from "../src/protocol.js?v=2.37.6";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.6";
+import { createExtension } from "../src/extension.js?v=2.37.6";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.6";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.5";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.5";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.6";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.6";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -735,7 +735,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.5");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.6");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1664,6 +1664,11 @@ test('Explore import previews a public style locally and only saves the chosen t
     input.value=link;
     find('.bam-nai-read').click();await tick();
     assert.match(find('.bam-nai-duplicate').textContent,/冬日/);
+    const steps=find('[name=steps]');
+    steps.value='24';
+    steps.dispatchEvent(new win.Event('input',{bubbles:true}));
+    assert.equal(find('.bam-nai-duplicate').textContent,'');
+    assert.equal(find('.bam-nai-similar').textContent,'');
     find('.bam-nai-cancel').click();
     assert.equal(host.templateRequests.length,1);
     find('.bam-nai-edit').click();
@@ -1728,11 +1733,13 @@ test('NAI imports compare effective settings, keep the draft on cancel and only 
     Object.defineProperty(input,'files',{value:[file]});
     input.dispatchEvent(new win.Event('change',{bubbles:true}));await tick();
     const warning=()=>find('.bam-nai-duplicate').textContent;
+    const similar=()=>find('.bam-nai-similar').textContent;
     const change=(selector,value,event='input')=>{
       find(selector).value=value;
       find(selector).dispatchEvent(new win.Event(event,{bubbles:true}));
     };
     assert.match(warning(),/酒吧暖光/);
+    assert.equal(similar(),'');
     assert.match(find('.bam-nai-note').textContent,/默认值/);
     assert.equal(host.templateRequests.length,0);
     change('.bam-nai-name','另一个名字');
@@ -1746,7 +1753,10 @@ test('NAI imports compare effective settings, keep the draft on cancel and only 
       const old=find(selector).value;
       change(selector,value,'change');
       assert.equal(warning(),'',selector);
+      if (selector==='.bam-nai-tags') assert.equal(similar(),'');
+      else assert.match(similar(),/画师串相同.*酒吧暖光/);
       change(selector,old,'change');
+      assert.equal(similar(),'');
       assert.match(warning(),/酒吧暖光/);
     }
     change('.bam-nai-negative','');
@@ -1754,6 +1764,7 @@ test('NAI imports compare effective settings, keep the draft on cancel and only 
     assert.match(warning(),/酒吧暖光/);
     change('[name=steps]','');
     assert.equal(warning(),'');
+    assert.equal(similar(),'');
     assert.equal(find('.bam-nai-advanced').open,false);
     find('.bam-nai-reset-sampling').click();
     assert.match(warning(),/酒吧暖光/);
@@ -1770,6 +1781,8 @@ test('NAI imports compare effective settings, keep the draft on cancel and only 
     win.confirm=message=>{confirmations.push(message);return confirmations.length>1;};
     find('.bam-nai-store').click();await tick();
     assert.match(confirmations[0],/异地模板.*另存/);
+    assert.match(similar(),/酒吧暖光.*V5 Full → V4.5 Full.*噪声调度 karras → exponential/);
+    assert.doesNotMatch(similar(),/异地模板/);
     assert.equal(host.templateRequests.length,1);
     assert.equal(find('.bam-nai-editor').hidden,false);
     assert.equal(find('.bam-nai-name').value,'另一个名字');
@@ -1779,6 +1792,9 @@ test('NAI imports compare effective settings, keep the draft on cancel and only 
     change('[name=noise_schedule]','exponential','change');
     change('.bam-nai-style','1.2::year 2025::, watercolor');
     assert.equal(warning(),'');
+    const order=find('.bam-nai-similar details:last-child');
+    order.open=true;await tick();
+    assert.match(order.textContent,/异地模板.*顺序不同/);
     change('.bam-nai-style','watercolor, 1.2::year 2025::');
     assert.match(warning(),/异地模板/);
     find('.bam-nai-store').click();await tick();
@@ -1788,6 +1804,49 @@ test('NAI imports compare effective settings, keep the draft on cancel and only 
     assert.equal(host.templateRequests[1].body.preview,'ZmFrZQ==');
     assert.equal(find('.bam-nai-editor').hidden,true);
     assert.equal(warning(),'');
+    assert.equal(similar(),'');
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
+});
+
+test('same artist mixes show specific changes without confirming or overwriting another template',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    host.settings.api.format='novelai';
+    const win=f.dom.window,find=s=>win.document.querySelector('.bam-nai '+s);
+    const questions=[];
+    win.confirm=text=>{questions.push(text);return false;};
+    const existing={model:'nai-diffusion-5-full',name:'松城',artists:'artist:one, 1.2::artist:two::',
+      style:'lineart, 1.5::anime, painting::, {blue, green}, lineart',negative:'blurry, text',preview:'YWJjZA=='};
+    await f.app.controller.imageService.post('nai-save',existing);
+    await f.app.controller.imageService.post('nai-save',{...existing,name:'松城变体',sampling:{steps:22},
+      style:'lineart, anime, painting, {blue, green}',negative:'text, <img src=x>'});
+    await f.app.openManager({tab:'gallery'});await tick();
+    find('.bam-nai-grid button:last-child').click();
+    find('.bam-nai-edit').click();
+    const similar=find('.bam-nai-similar');
+    assert.equal(find('.bam-nai-duplicate').textContent,'');
+    assert.match(similar.textContent,/「松城」.*步数 28 → 22.*画风标签.*负面提示词/);
+    assert.doesNotMatch(similar.textContent,/松城变体|酒吧暖光|模型|CFG/);
+    const details=similar.querySelector('details');
+    details.open=true;await tick();
+    assert.match(details.textContent,/减少 · 1.5::anime,painting::, lineart/);
+    assert.match(details.textContent,/新增 · anime, painting/);
+    assert.doesNotMatch(details.textContent,/blue|green/);
+    assert.match(details.textContent,/减少 · blurry.*新增 · <img src=x>/);
+    assert.equal(similar.querySelector('img'),null);
+    const steps=find('[name=steps]');
+    steps.value='25';
+    steps.dispatchEvent(new win.Event('input',{bubbles:true}));await tick();
+    assert.ok(similar.querySelector('details').open);
+    assert.match(similar.textContent,/28 → 25/);
+    find('.bam-nai-store').click();await tick();
+    assert.deepEqual(questions,[]);
+    assert.equal(host.templateRequests.length,3);
+    assert.equal(host.templateRequests[2].body.id,'8');
+    assert.equal(host.templateRequests[2].body.sampling.steps,25);
+    assert.equal(find('.bam-nai-editor').hidden,true);
+    assert.equal(similar.textContent,'');
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });

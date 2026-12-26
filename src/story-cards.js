@@ -1,5 +1,5 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.37.5";
-import { STICKER_SCOPE } from "./context.js?v=2.37.5";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.37.6";
+import { STICKER_SCOPE } from "./context.js?v=2.37.6";
 
 const drawings = {
   bank:'M2 8l10-5 10 5H2ZM3 20h18M5 17h14M6 11v6m6-6v6m6-6v6',

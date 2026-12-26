@@ -1,16 +1,98 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.37.5";
-import { imageErrorMessage } from "./image-service.js?v=2.37.5";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.37.5";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.37.6";
+import { imageErrorMessage } from "./image-service.js?v=2.37.6";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.37.6";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
 
 // Preserve tag order and weights. Missing UC uses the default, but an empty UC disables it.
-function parameterKey({model,artists='',style='',negative,sampling}) {
+function comparisonValues({model,artists='',style='',negative,sampling}) {
   const normalize=text=>separateWeightEnds(text).split(',').map(tag=>tag.trim().replace(/\s+/g,' ')).join(',');
-  return JSON.stringify([model,normalize(artists),normalize(style),normalize(negative ?? defaultNegative),
-    ...Object.keys(defaultSampling).map(key=>sampling?.[key] ?? defaultSampling[key])]);
+  return {model,artists:normalize(artists),style:normalize(style),negative:normalize(negative ?? defaultNegative),
+    sampling:{...defaultSampling,...sampling}};
+}
+
+const textFields={style:'画风标签',negative:'负面提示词'};
+function differences(saved,draft) {
+  const changes=[];
+  if (saved.model!==draft.model) changes.push('模型 '+label(saved.model)+' → '+label(draft.model));
+  for (const [key,title] of Object.entries(fields)) {
+    const from=saved.sampling[key],to=draft.sampling[key];
+    if (from===to) continue;
+    const display=value=>key==='sampler'?samplers[value]:value;
+    changes.push(title+' '+display(from)+' → '+display(to));
+  }
+  for (const [key,title] of Object.entries(textFields)) {
+    if (saved[key]!==draft[key]) changes.push(title);
+  }
+  return changes;
+}
+
+// Keep weighted groups intact when listing changes, including groups with multiple tags.
+function tagGroups(text) {
+  const groups=[];
+  let start=0,depth=0,weighted=false;
+  for (const {0:token,index} of text.matchAll(/::|[{},[\]]/g)) {
+    if (token==='::') weighted=!weighted;
+    else if (token==='{' || token==='[') depth++;
+    else if (token==='}' || token===']') depth=Math.max(0,depth-1);
+    else if (!weighted && !depth) {
+      groups.push(text.slice(start,index));
+      start=index+1;
+    }
+  }
+  if (text) groups.push(text.slice(start));
+  return groups;
+}
+
+function extraGroups(source,other) {
+  const counts=new Map();
+  for (const tag of other) counts.set(tag,(counts.get(tag) || 0)+1);
+  return source.filter(tag=>{
+    if (!counts.get(tag)) return true;
+    counts.set(tag,counts.get(tag)-1);
+    return false;
+  });
+}
+
+function showSimilar(root,matches) {
+  const doc=root.ownerDocument;
+  const opened=new Set([...root.querySelectorAll('details[open]')].map(item=>item.dataset.id));
+  root.replaceChildren();
+  if (!matches.length) return;
+  const header=doc.createElement('strong');
+  header.textContent='相似模板 · 画师串相同（已有 → 当前）';
+  root.append(header);
+  for (const {row,saved,draft,changes} of matches) {
+    const changedText=Object.keys(textFields).filter(key=>saved[key]!==draft[key]);
+    const title=doc.createElement(changedText.length?'summary':'div');
+    title.textContent='「'+row.name+'」 '+changes.join(' · ');
+    if (!changedText.length) {root.append(title);continue;}
+    const details=doc.createElement('details');
+    details.className='bam-options';
+    details.dataset.id=row.id;
+    details.append(title);
+    details.ontoggle=()=>{
+      if (!details.open || details.childElementCount>1) return;
+      for (const key of changedText) {
+        const from=tagGroups(saved[key]),to=tagGroups(draft[key]);
+        const removed=extraGroups(from,to),added=extraGroups(to,from);
+        const section=doc.createElement('div');
+        section.textContent=textFields[key];
+        if (!removed.length && !added.length) section.append(' · 顺序不同');
+        for (const [prefix,tags] of [['减少',removed],['新增',added]]) {
+          if (!tags.length) continue;
+          const line=doc.createElement('div');
+          line.textContent=prefix+' · '+tags.join(', ');
+          section.append(line);
+        }
+        details.append(section);
+      }
+    };
+    details.open=opened.has(row.id);
+    root.append(details);
+  }
 }
 
 function bindSampling(root,version) {
@@ -100,6 +182,7 @@ export function bindTemplates(root,panel,changed) {
     <small>模板决定模型版本。样图仅供预览，不会随请求发送。</small>
     <div class="bam-nai-editor bam-image-fields" hidden>
       <small role="status" class="bam-nai-note bam-nai-duplicate is-warning"></small>
+      <div class="bam-nai-note bam-nai-similar"></div>
       <div class="bam-nai-ident">
         <img alt="模板预览">
         <div>
@@ -144,29 +227,36 @@ export function bindTemplates(root,panel,changed) {
   const artists=find('.bam-nai-tags'),style=find('.bam-nai-style');
   const negative=find('.bam-nai-negative');
   const advanced=bindSampling(find('.bam-nai-advanced'),version);
-  const duplicate=find('.bam-nai-duplicate');
-  const savedKeys=new WeakMap();
+  const duplicate=find('.bam-nai-duplicate'),similar=find('.bam-nai-similar');
+  const savedValues=new WeakMap();
   let rows=[],selected,editing,pending=false,seq=0,advancedSettings=false;
   const actions=find('.bam-nai-actions');
   const active=()=>rows.find(item=>item.id===selected);
   const parameters=(sampling=advanced.current())=>({model:version.value,artists:artists.value.trim(),style:style.value.trim(),
     negative:negative.value,sampling});
-  function checkDuplicate(draft=parameters()){
-    const key=draft.model && (draft.artists || draft.style) && draft.sampling && parameterKey(draft);
+  function checkTemplates(draft=parameters()){
+    const valid=draft.model && (draft.artists || draft.style) && draft.sampling;
+    const current=valid && comparisonValues(draft);
+    const matches=[];
+    let message='';
     // Loaded rows are replaced, never edited in place. Only reparse the draft while typing.
-    const match=key && rows.find(row=>{
-      if (row.id===editing?.id) return false;
-      if (!savedKeys.has(row)) savedKeys.set(row,parameterKey(row));
-      return savedKeys.get(row)===key;
-    });
-    const message=match?'参数与已有模板「'+match.name+'」完全相同。':'';
+    if (current) for (const row of rows) {
+      if (row.id===editing?.id) continue;
+      if (!savedValues.has(row)) savedValues.set(row,comparisonValues(row));
+      const saved=savedValues.get(row);
+      if (saved.artists!==current.artists) continue;
+      const changes=differences(saved,current);
+      if (!changes.length) message ||= '参数与已有模板「'+row.name+'」完全相同。';
+      else if (current.artists) matches.push({row,saved,draft:current,changes});
+    }
+    showSimilar(similar,matches);
     if (duplicate.textContent!==message) duplicate.textContent=message;
     return message;
   }
-  editor.addEventListener('input',()=>checkDuplicate());
-  editor.addEventListener('change',()=>checkDuplicate());
-  find('.bam-nai-reset-negative').onclick=()=>{negative.value=defaultNegative;checkDuplicate();};
-  find('.bam-nai-reset-sampling').onclick=()=>{advanced.reset();checkDuplicate();};
+  editor.addEventListener('input',()=>checkTemplates());
+  editor.addEventListener('change',()=>checkTemplates());
+  find('.bam-nai-reset-negative').onclick=()=>{negative.value=defaultNegative;checkTemplates();};
+  find('.bam-nai-reset-sampling').onclick=()=>{advanced.reset();checkTemplates();};
   function draw() {
     grid.replaceChildren();
     for (const row of rows) {
@@ -200,6 +290,7 @@ export function bindTemplates(root,panel,changed) {
   function closeEditor(){
     editing=null;
     duplicate.textContent='';
+    similar.replaceChildren();
     note.classList.remove('is-warning');
     editor.hidden=true;
     grid.hidden=false;
@@ -229,7 +320,7 @@ export function bindTemplates(root,panel,changed) {
     style.value=row.style || '';
     negative.value=row.negative ?? defaultNegative;
     advanced.show(row);
-    checkDuplicate();
+    checkTemplates();
     find('.bam-nai-delete').hidden=!row.id;
     const warning={
       missing:'图片中未找到 NAI 生成信息。可换用原图，或手动选择版本并填写标签。',
@@ -343,7 +434,7 @@ export function bindTemplates(root,panel,changed) {
       const response=await post('templates');
       if (editing!==original) return ()=>{};
       rows=response.items;
-      const message=checkDuplicate(draft);
+      const message=checkTemplates(draft);
       if (message && !doc.defaultView.confirm(message+(id?'仍要保存修改吗？':'仍要另存一份吗？'))) {
         return ()=>{
           note.textContent=hint;
