@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RequestError } from './errors.mjs';
-import { artistTags, samplingOf, styleTags } from './nai-metadata.mjs';
+import { artistTags, negativeLimit, samplingOf, styleTags } from './nai-metadata.mjs';
 import { inspectTemplate, toWebP } from './webp.mjs';
 
 export const naiModels=['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'];
@@ -28,7 +28,7 @@ export async function readTemplate(scope,id) {
     throw error;
   }
 }
-const summary=({id,name,artists,style='',model,sampling,revision,created})=>({id,name,artists,style,model,sampling,revision,created});
+const summary=({id,name,artists,style='',model,negative,sampling,revision,created})=>({id,name,artists,style,model,negative,sampling,revision,created});
 
 export function registerTemplates(route,{mime,atomicWrite,connections}) {
   route('post','/nai-templates',async(scope,req,res)=>{
@@ -40,7 +40,7 @@ export function registerTemplates(route,{mime,atomicWrite,connections}) {
     for (const file of files) {
       if (/^[a-f0-9-]{36}\.json$/.test(file)) items.push(summary(await readTemplate(scope,file.slice(0,-5))));
     }
-    res.json({items:items.sort((a,b)=>a.created-b.created),separateStyle:true});
+    res.json({items:items.sort((a,b)=>a.created-b.created),separateStyle:true,advancedSettings:true});
   });
   route('get','/nai-preview/:id',async(scope,req,res)=>{
     const {preview}=await readTemplate(scope,req.params.id);
@@ -66,8 +66,11 @@ export function registerTemplates(route,{mime,atomicWrite,connections}) {
       throw new RequestError(400,'画师串和画风标签每栏最多 4000 字');
     }
     if (!artists.trim() && !style.trim()) throw new RequestError(400,'请至少填写画师串或画风标签中的一项');
-    const requested=req.body.sampling ?? previous?.sampling;
-    const sampling=samplingOf(requested);
+    const {negative=previous?.negative,sampling:requested=previous?.sampling}=req.body;
+    if (negative!==undefined && (typeof negative!=='string' || negative.length>negativeLimit)) {
+      throw new RequestError(400,'负面提示词必须是文本，最多 '+negativeLimit+' 字');
+    }
+    const sampling=samplingOf(requested,model);
     if (requested!=null && !sampling) throw new RequestError(400,'模板采样参数无效，请重新导入');
     let cover=preview ?? previous?.preview;
     if (typeof cover!=='string' || cover.length>1400000) throw new RequestError(400,'请上传模板预览图');
@@ -81,7 +84,7 @@ export function registerTemplates(route,{mime,atomicWrite,connections}) {
       }
     }
     const template={id:previous?.id ?? randomUUID(),model,name:name.trim(),artists:artists.trim(),style:style.trim(),
-      preview:cover,sampling,revision:randomUUID(),created:previous?.created ?? Date.now()};
+      preview:cover,negative,sampling,revision:randomUUID(),created:previous?.created ?? Date.now()};
     await mkdir(directory(scope),{recursive:true,mode:0o700});
     await atomicWrite(pathOf(scope,template.id),JSON.stringify(template));
     res.json(summary(template));

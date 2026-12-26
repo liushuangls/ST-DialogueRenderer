@@ -1,6 +1,6 @@
-import { parseDialogueLine, receiptTypes } from "./protocol.js?v=2.35.0";
-import { nameKey, roleResolver, socialLines, speakerName } from "./role-rules.js?v=2.35.0";
-import { icon, node } from "./story-cards.js?v=2.35.0";
+import { parseDialogueLine, receiptTypes } from "./protocol.js?v=2.36.0";
+import { nameKey, roleResolver, socialLines, speakerName } from "./role-rules.js?v=2.36.0";
+import { icon, node } from "./story-cards.js?v=2.36.0";
 
 const labels = {image:'图片',location:'位置',forward:'聊天记录',voice:'语音',sticker:'表情',pay:'转账',gift:'红包',poll:'群投票',announce:'群公告'};
 

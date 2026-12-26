@@ -1,4 +1,4 @@
-import { bindTemplates } from "./nai-templates.js?v=2.35.0";
+import { bindTemplates } from "./nai-templates.js?v=2.36.0";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;

@@ -1,8 +1,65 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.35.0";
-import { imageErrorMessage } from "./image-service.js?v=2.35.0";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.36.0";
+import { imageErrorMessage } from "./image-service.js?v=2.36.0";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor } from "../server/nai-metadata.mjs?v=2.36.0";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
+const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
+
+function bindSampling(root,version) {
+  const control=key=>root.querySelector('[name="'+key+'"]');
+  const schedule=control('noise_schedule');
+  const values=()=>({sampler:control('sampler').value,noise_schedule:schedule.value,
+    steps:control('steps').valueAsNumber,scale:control('scale').valueAsNumber,cfg_rescale:control('cfg_rescale').valueAsNumber});
+  let preferred;
+  function summary() {
+    const data=values();
+    const valid=samplingOf(data,version.value);
+    root.querySelector('.bam-nai-sampling').textContent=valid
+      ? samplers[data.sampler]+' · '+schedule.selectedOptions[0].text+' · '+data.steps+' 步 · CFG '+data.scale+' · Rescale '+data.cfg_rescale
+      : '请检查采样参数';
+    root.parentElement.querySelector('.bam-nai-cost').hidden=!(data.steps>28);
+  }
+  function updateSchedules() {
+    const choices=schedulesFor(version.value);
+    schedule.replaceChildren();
+    for (const id of choices) {
+      const option=root.ownerDocument.createElement('option');
+      option.value=id;
+      option.textContent=id[0].toUpperCase()+id.slice(1);
+      schedule.append(option);
+    }
+    schedule.value=choices.includes(preferred)?preferred:defaultSampling.noise_schedule;
+    root.querySelector('.bam-nai-v5').hidden=choices.length>1;
+    summary();
+  }
+  version.addEventListener('change',updateSchedules);
+  schedule.addEventListener('change',()=>{preferred=schedule.value;});
+  root.addEventListener('input',summary);
+  root.addEventListener('change',summary);
+  function set(data) {
+    preferred=data.noise_schedule;
+    for (const key of Object.keys(fields)) if (key!=='noise_schedule') control(key).value=data[key];
+    updateSchedules();
+  }
+  root.querySelector('.bam-nai-reset-sampling').onclick=()=>set(defaultSampling);
+  return {
+    show(row) {
+      root.open=false;
+      set({...defaultSampling,...row.sampling});
+    },
+    read() {
+      const data=samplingOf(values(),version.value);
+      if (!data) {
+        root.open=true;
+        const invalid=root.querySelector('input:invalid');
+        invalid?.focus();
+        invalid?.reportValidity();
+      }
+      return data;
+    },
+  };
+}
 
 export function bindTemplates(root,panel,changed) {
   const doc=panel.document;
@@ -39,10 +96,29 @@ export function bindTemplates(root,panel,changed) {
           <label>模型版本<select class="bam-nai-version"></select></label>
         </div>
       </div>
-      <small class="bam-nai-sampling"></small>
       <label>画师串<textarea class="bam-nai-tags" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 1.2::artist:...::"></textarea></label>
       <label>画风标签<textarea class="bam-nai-style" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 anime coloring, watercolor (medium), year 2025"></textarea></label>
       <small>两栏至少填一栏。生图时会合并使用，保留各自的权重。</small>
+      <label>负面提示词（UC）<textarea class="bam-nai-negative" maxlength="${negativeLimit}" rows="3" spellcheck="false" placeholder="留空则不使用负面提示词"></textarea></label>
+      <div class="bam-line"><small class="bam-grow">留空可关闭负面提示词。</small>
+        <button type="button" class="bam-nai-reset-negative">恢复默认</button>
+      </div>
+      <details class="bam-nai-advanced bam-options">
+        <summary><span class="bam-grow">高级参数<small class="bam-nai-sampling"></small></span></summary>
+        <div class="bam-nai-methods">
+          <label>采样器<select name="sampler">${Object.entries(samplers).map(([id,title])=>`<option value="${id}">${title}</option>`).join('')}</select></label>
+          <label>噪声调度<select name="noise_schedule"></select></label>
+        </div>
+        <small class="bam-nai-v5">V5 使用 Karras 调度。</small>
+        <div class="bam-nai-values">${Object.entries(samplingRanges).map(([key,[min,max]])=>
+          `<label>${fields[key]}<input name="${key}" type="number" inputmode="${key==='steps'?'numeric':'decimal'}" required
+            min="${min}" max="${max}" step="${key==='steps'?1:'any'}"></label>`).join('')}
+        </div>
+        <div class="bam-line"><small class="bam-grow">步数 1–50，CFG 1–10，Rescale 0–1</small>
+          <button type="button" class="bam-nai-reset-sampling">重置参数</button>
+        </div>
+      </details>
+      <small class="bam-nai-cost" hidden>步数超过 28，生成图片可能额外消耗 Anlas。</small>
       <div class="bam-line">
         <button type="button" class="bam-nai-delete">删除</button>
         <button type="button" class="bam-nai-cancel">取消</button>
@@ -55,7 +131,10 @@ export function bindTemplates(root,panel,changed) {
   const emptyHint='导入 NAI 原图或 Explore 作品链接，建立你的第一个模板。';
   const uploader=find('input[type=file]'),name=find('.bam-nai-name'),version=find('.bam-nai-version');
   const artists=find('.bam-nai-tags'),style=find('.bam-nai-style');
-  let rows=[],selected,editing,pending=false,seq=0,separateStyle=false;
+  const negative=find('.bam-nai-negative');
+  const advanced=bindSampling(find('.bam-nai-advanced'),version);
+  find('.bam-nai-reset-negative').onclick=()=>{negative.value=defaultNegative;};
+  let rows=[],selected,editing,pending=false,seq=0,advancedSettings=false;
   const actions=find('.bam-nai-actions');
   const active=()=>rows.find(item=>item.id===selected);
   function draw() {
@@ -117,8 +196,8 @@ export function bindTemplates(root,panel,changed) {
     version.value=row.model;
     artists.value=row.artists || '';
     style.value=row.style || '';
-    const sampling=row.sampling ?? {steps:28,scale:5,cfg_rescale:0};
-    find('.bam-nai-sampling').textContent=(row.sampling?'沿用原图':'默认')+' · '+sampling.steps+' 步 · CFG '+sampling.scale+' · Rescale '+sampling.cfg_rescale;
+    negative.value=row.negative ?? defaultNegative;
+    advanced.show(row);
     find('.bam-nai-delete').hidden=!row.id;
     const warning={
       missing:'图片中未找到 NAI 生成信息。可换用原图，或手动选择版本并填写标签。',
@@ -128,7 +207,10 @@ export function bindTemplates(root,panel,changed) {
     }[row.issue];
     const extracted=row.artists && row.style?'画师串和画风标签':row.artists?'画师串':'画风标签';
     note.textContent=warning || (row.id?'修改会同步到使用这个模板的设备。':'已提取'+extracted+'。保存时只上传模板信息和缩略图。');
-    note.classList.toggle('is-warning',!!warning);
+    const missing=Object.keys(fields).filter(key=>row.sampling?.[key]===undefined).map(key=>fields[key]);
+    if (row.negative===undefined) missing.unshift('负面提示词');
+    if (missing.length) note.textContent+=' 缺失或不支持的参数已使用默认值（'+missing.join('、')+'）。';
+    note.classList.toggle('is-warning',!!warning || !!missing.length);
     changed();
     reveal();
   }
@@ -217,10 +299,12 @@ export function bindTemplates(root,panel,changed) {
   find('.bam-nai-store').onclick=()=>{
     if (!name.value.trim() || !version.value) {note.textContent='请填写模板名称并选择模型版本。';return;}
     if (!artists.value.trim() && !style.value.trim()) {note.textContent='请至少填写画师串或画风标签中的一项。';return;}
-    if (!separateStyle && style.value.trim()) {note.textContent='请先更新绘境服务端插件并刷新，以便保存画风标签。';return;}
+    if (!advancedSettings) {note.textContent='请先更新绘境服务端插件并刷新，以便保存负面提示词和采样参数。';reveal();return;}
+    const sampling=advanced.read();
+    if (!sampling) {note.textContent='请检查高级参数的取值范围。';return;}
     void run('正在保存模板…',async()=>{
-      const {id,revision,preview,sampling}=editing;
-      const item=await post('save',{id,revision,preview,sampling,name:name.value.trim(),
+      const {id,revision,preview}=editing;
+      const item=await post('save',{id,revision,preview,sampling,negative:negative.value,name:name.value.trim(),
         artists:artists.value.trim(),style:style.value.trim(),model:version.value});
       return ()=>{
         const i=rows.findIndex(old=>old.id===item.id);
@@ -249,7 +333,7 @@ export function bindTemplates(root,panel,changed) {
     pending=false;
     closeEditor();
     root.hidden=preset?.id!=='novelai';
-    separateStyle=false;
+    advancedSettings=false;
     rows=[];
     selected=undefined;
     grid.replaceChildren();
@@ -265,7 +349,7 @@ export function bindTemplates(root,panel,changed) {
     void run('正在读取模板…',async()=>{
       const response=await post('templates');
       return ()=>{
-        separateStyle=response.separateStyle===true;
+        advancedSettings=response.advancedSettings===true;
         rows=response.items;
         selected=rows.find(item=>item.id===choice)?.id ?? rows[0]?.id;
         draw();

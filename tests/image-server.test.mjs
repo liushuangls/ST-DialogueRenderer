@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, inspectStyle } from "../server/nai-metadata.mjs?v=2.35.0";
+import { artistTags, defaultNegative, inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.36.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.35.0";
-import { registerImages } from "../server/index.mjs?v=2.35.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.35.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.35.0";
-import { publicError } from "../server/errors.mjs?v=2.35.0";
+import { toWebP } from "../server/webp.mjs?v=2.36.0";
+import { registerImages } from "../server/index.mjs?v=2.36.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.36.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.36.0";
+import { publicError } from "../server/errors.mjs?v=2.36.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -675,7 +675,10 @@ function hiddenTemplate() {
   const image=new PNG({width:128,height:128});
   image.data.fill(255);
   const prompt='indoor, 1.2::artist:one, artist:two, mixed media::, 0.5::artist:three::, private subject, year 2025';
-  const compressed=gzipSync(JSON.stringify({Source:'NovelAI Diffusion V4.5 4BDE2A90',Comment:JSON.stringify({prompt,uc:'secret negative'})}));
+  const compressed=gzipSync(JSON.stringify({Source:'NovelAI Diffusion V4.5 4BDE2A90',Comment:JSON.stringify({
+    prompt,uc:'lowres, blurry',sampler:'k_dpmpp_2m',noise_schedule:'exponential',steps:24,scale:6.25,cfg_rescale:0.2,
+    v4_prompt:{caption:{base_caption:prompt,char_captions:[{char_caption:'private actor'}]}},
+  })}));
   const raw=Buffer.alloc(19+compressed.length);
   raw.write('stealth_pngcomp');
   raw.writeUInt32BE(compressed.length*8,15);
@@ -687,7 +690,7 @@ function hiddenTemplate() {
   return PNG.sync.write(image);
 }
 
-test('NAI imports hidden PNG metadata, isolates templates and never retains source prompts',async t=>{
+test('NAI imports hidden PNG style, global UC and sampler without retaining source scenes or actors',async t=>{
   const {api,send,dir,network}=await fixture(t);
   const input=hiddenTemplate();
   const parsed=await send('nai-inspect',{data:input.toString('base64')});
@@ -695,7 +698,9 @@ test('NAI imports hidden PNG metadata, isolates templates and never retains sour
   assert.equal(parsed.body.model,naiV45);
   assert.equal(parsed.body.artists,'1.2::artist:one, artist:two::, 0.5::artist:three::');
   assert.equal(parsed.body.style,'1.2::mixed media::, year 2025');
-  assert.doesNotMatch(JSON.stringify(parsed.body),/private subject|secret negative/);
+  assert.equal(parsed.body.negative,'lowres, blurry');
+  assert.deepEqual(parsed.body.sampling,{sampler:'k_dpmpp_2m',noise_schedule:'exponential',steps:24,scale:6.25,cfg_rescale:0.2});
+  assert.doesNotMatch(JSON.stringify(parsed.body),/private subject|private actor/);
   assert.equal((await send('nai-templates')).body.items.length,0);
   const item=(await send('nai-save',{...parsed.body,name:'暖光'})).body;
   assert.equal(item.preview,undefined);
@@ -707,9 +712,11 @@ test('NAI imports hidden PNG metadata, isolates templates and never retains sour
   assert.equal(preview.mime,'image/webp');
   assert.equal(preview.body.toString('base64'),parsed.body.preview);
   const stored=await readFile(join(dir,'one','huijing-images','novelai-templates',item.id+'.json'),'utf8');
-  assert.doesNotMatch(stored,/secret negative|private subject/);
+  assert.doesNotMatch(stored,/private actor|private subject/);
+  assert.equal(JSON.parse(stored).negative,'lowres, blurry');
   assert.ok(!stored.includes(input.toString('base64')));
-  const renamed=(await send('nai-save',{...item,name:'傍晚',model:naiV5})).body;
+  assert.equal((await send('nai-save',{...item,model:naiV5})).code,400);
+  const renamed=(await send('nai-save',{...item,name:'傍晚',model:naiV5,sampling:{...item.sampling,noise_schedule:'karras'}})).body;
   assert.equal(renamed.id,item.id);
   assert.equal(renamed.name,'傍晚');
   assert.equal(renamed.style,parsed.body.style);
@@ -733,7 +740,7 @@ test('NAI import extracts only artist tags, preserving weighted and wrapped grou
   assert.deepEqual(await inspectStyle(exif,'image/webp'),{artists:'artist:w',model:'nai-diffusion-5-curated'});
 });
 
-test('NAI extracts both artists and style with weights, excluding characters, scene and negative prompt',async()=>{
+test('NAI extracts both artists and style with weights, excluding characters and scene',async()=>{
   const read=prompt=>inspectStyle(Buffer.from('NovelAI Diffusion V5 0ADF9AB7 '+JSON.stringify({
     Comment:JSON.stringify({v4_prompt:{caption:{base_caption:prompt}}}),
   })),'image/webp');
@@ -746,6 +753,21 @@ test('NAI extracts both artists and style with weights, excluding characters, sc
     {model:naiV5,artists:'1.5::artist:a::, {{artist:b}}, [artist:c]',style:'1.5::anime_coloring::, {{oil painting (medium)}}, [sketch]'});
   assert.deepEqual(await read('<artist>artist:a, anime coloring</artist>, 5::masterpiece, best quality, amazing quality, absurdres::, 1girl'),
     {model:naiV5,artists:'artist:a',style:'anime coloring, 5::masterpiece, best quality, amazing quality, absurdres::'});
+});
+
+test('NAI uses only global UC, distinguishes missing and empty, and keeps independent supported settings',()=>{
+  const read=detail=>styleFromMetadata({Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:JSON.stringify(detail)});
+  const parsed=read({v4_negative_prompt:{caption:{base_caption:'film grain',char_captions:[{char_caption:'not global'}]}},
+    uc:'fallback',negative_prompt:'fallback two',sampler:'k_euler',noise_schedule:'exponential',steps:31,scale:7,cfg_rescale:0,
+    seed:42,n_samples:9,director_reference_images:['private'],reference_image_multiple:['vibe']});
+  assert.equal(parsed.negative,'film grain');
+  assert.deepEqual(parsed.sampling,{sampler:'k_euler',steps:31,scale:7,cfg_rescale:0});
+  assert.doesNotMatch(JSON.stringify(parsed),/not global|fallback|private|vibe|seed|n_samples/);
+  assert.equal(read({uc:'',negative_prompt:'fallback'}).negative,'');
+  assert.equal(read({negative_prompt:'bad quality'}).negative,'bad quality');
+  assert.equal(read({}).negative,undefined);
+  assert.equal(read({uc:'x'.repeat(16001)}).negative,undefined);
+  assert.deepEqual(read({steps:23,sampler:'custom',scale:99,cfg_rescale:-1}).sampling,{steps:23});
 });
 
 test('NAI templates support either field, preserve legacy text on read and reject edits that would silently lose styles',async t=>{
@@ -773,7 +795,11 @@ test('NAI templates support either field, preserve legacy text on read and rejec
   assert.equal((await send('settings',{save})).code,200);
   await send('generate',{...payload,naiTags:['no humans, lake']});
   assert.equal((await result()).state,'ready');
-  assert.equal(JSON.parse(network.at(-1).options.body).input,style+', custom tag, best quality, no humans, lake');
+  const {input,parameters}=JSON.parse(network.at(-1).options.body);
+  assert.equal(input,style+', custom tag, best quality, no humans, lake');
+  assert.equal(parameters.negative_prompt,defaultNegative);
+  assert.equal(parameters.sampler,'k_euler_ancestral');
+  assert.equal(parameters.noise_schedule,'karras');
   const cleared=(await send('nai-save',{...item,artists:'artist:x',style:''})).body;
   assert.equal(cleared.artists,'artist:x');
   assert.equal(cleared.style,'');
@@ -791,8 +817,14 @@ test('NAI verifies credentials without generating, binds the selected model serv
   assert.equal(network[0].options.headers.Authorization,'Bearer private-nai-key');
   assert.equal(stored.size,0);
   const preview=webp.toString('base64');
-  const a=(await send('nai-save',{name:'夜景',model:naiV5,artists:'artist:one',style:'anime coloring, 5::masterpiece, best quality::',preview})).body;
-  const b=(await send('nai-save',{name:'街拍',model:naiV45,artists:'0.8::artist:two::',style:'watercolor (medium)',sampling:{steps:24,scale:7.5,cfg_rescale:0.39,n_samples:5},preview})).body;
+  const a=(await send('nai-save',{name:'夜景',model:naiV5,artists:'artist:one',style:'anime coloring, 5::masterpiece, best quality::',
+    negative:'watermark, film grain',sampling:{sampler:'k_euler',steps:28,scale:5,cfg_rescale:0},preview})).body;
+  const b=(await send('nai-save',{name:'街拍',model:naiV45,artists:'0.8::artist:two::',style:'watercolor (medium)',negative:'',
+    sampling:{sampler:'k_dpmpp_2m',noise_schedule:'exponential',steps:24,scale:7.5,cfg_rescale:0.39,n_samples:5},preview})).body;
+  for (const sampling of [{sampler:'__proto__'},{steps:51},{steps:1.5},{scale:11},{cfg_rescale:-1},{noise_schedule:'native'}]) {
+    assert.equal((await send('nai-save',{...b,sampling})).code,400);
+  }
+  for (const negative of [false,null,{},'x'.repeat(16001)]) assert.equal((await send('nai-save',{...a,negative})).code,400);
   const settings={...prefs,model:naiV45,api:draft,revision:config.api.revision};
   assert.equal((await send('settings',{save:settings})).code,400);
   const first=(await send('settings',{save:{...settings,styleId:a.id}})).body;
@@ -814,6 +846,10 @@ test('NAI verifies credentials without generating, binds the selected model serv
   assert.deepEqual(body.parameters.v4_prompt.caption.char_captions.map(x=>x.char_caption),naiTags.slice(1));
   assert.equal(body.parameters.v4_prompt.caption.base_caption,body.input);
   assert.equal(body.parameters.v4_negative_prompt.caption.char_captions.length,2);
+  assert.equal(body.parameters.negative_prompt,'watermark, film grain');
+  assert.equal(body.parameters.v4_negative_prompt.caption.base_caption,body.parameters.negative_prompt);
+  assert.equal(body.parameters.sampler,'k_euler');
+  assert.equal(body.parameters.noise_schedule,'karras');
   assert.equal(body.parameters.n_samples,1);
   assert.equal(body.parameters.steps,28);
   const [gallery]=(await send('gallery')).body.items;
@@ -829,6 +865,10 @@ test('NAI verifies credentials without generating, binds the selected model serv
   assert.equal(portrait.parameters.steps,24);
   assert.equal(portrait.parameters.scale,7.5);
   assert.equal(portrait.parameters.cfg_rescale,0.39);
+  assert.equal(portrait.parameters.sampler,'k_dpmpp_2m');
+  assert.equal(portrait.parameters.noise_schedule,'exponential');
+  assert.equal(portrait.parameters.negative_prompt,'');
+  assert.equal(portrait.parameters.v4_negative_prompt.caption.base_caption,'');
   assert.equal(portrait.parameters.n_samples,1);
   assert.match(portrait.input,/artist:two.*watercolor \(medium\).*portrait.*short brown hair/);
   assert.deepEqual(portrait.parameters.director_reference_images,[b64]);

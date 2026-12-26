@@ -48,7 +48,9 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 两种入口共用 `styleFromMetadata`。画师串 `artists` 和画风标签 `style` 分别从正向主提示词提取，保留数值权重和括号。画风标签仅保留已知媒材、上色、年份和画质等词。两栏至少一栏非空。列表用 `separateStyle` 表明服务端支持分栏保存，避免旧服务丢弃新字段。读取没有 `style` 字段的旧模板时，若单栏只识别出画风而未识别出画师，将整段原文显示在画风栏，读取时不改写文件。
 
-`server/nai-metadata.mjs` 从 PNG 文本、透明通道中的压缩元数据和 EXIF 中提取画师标签、模型及适用的采样参数。`src/nai-import.js` 在浏览器内使用同一解析器，优先读文本，仅在必要时读取原始像素。预览在本机缩至最长边 640 像素并移除透明通道，避免携带隐藏提示词。选图时不上传原图。保留原服务端检查接口供旧版客户端调用。确认保存时由 `server/nai-templates.mjs` 将模板和 WebP 缩略图原子写入账号的 `novelai-templates/`，按 ID 读取，更新及删除检查修订号。模板列表不传图片字节。
+`server/nai-metadata.mjs` 从 PNG 文本、透明通道中的压缩元数据和 EXIF 中读取元数据。`src/nai-import.js` 在浏览器内使用同一解析器，优先读文本，仅在必要时读取原始像素。预览在本机缩至最长边 640 像素并移除透明通道，避免携带隐藏提示词。选图时不上传原图。保留原服务端检查接口供旧版客户端调用。确认保存时由 `server/nai-templates.mjs` 将模板和 WebP 缩略图原子写入账号的 `novelai-templates/`，按 ID 读取，更新及删除检查修订号。模板列表不传图片字节。
+
+`advancedSettings` 标明模板服务支持 `negative` 和扩展的 `sampling`。负面提示词按 `v4_negative_prompt.caption.base_caption`、`uc`、`negative_prompt` 的顺序读取，只取全局文本。缺失时使用默认值，空字符串保留为空。提交给 NAI 时，普通和 V4 格式的全局负面字段使用同一文本。采样器、噪声调度、步数、CFG 和 Rescale 共用校验规则，导入时逐项保留有效值并在编辑器提示默认项，保存时拒绝不兼容的值。服务端只向请求复制这五项，保持随机种子、单张出图和既有角色参考逻辑。
 
 `modules.js` 的 `imagePrompt(config)` 根据已保存的接口和生图模式为提示词编辑器及注入逻辑选择同一模板。启用 NAI 手动或自动生图时使用 `modulePrompts.imageNai` 或 NAI 默认模板，其余情况使用 `modulePrompts.image` 或通用默认模板。两者复用剧情图片的开关与提示词槽，默认在线聊天的发图格式也随之切换。渲染层将描述末尾的 `@nai:` 分离，不改变聊天原文。
 

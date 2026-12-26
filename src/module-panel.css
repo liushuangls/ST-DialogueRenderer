@@ -154,6 +154,17 @@
 #bam-panel .bam-nai-ident img { width:100%;align-self:center;max-height:172px;object-fit:contain;border-radius:10px }
 #bam-panel .bam-nai-ident>div { display:grid;gap:8px }
 #bam-panel .bam-nai-editor { display:grid;grid-template-columns:minmax(0,1fr);gap:10px }
+#bam-panel .bam-nai-advanced summary { text-align:left;padding-block:6px }
+#bam-panel .bam-nai-sampling { margin-top:3px;white-space:normal;overflow-wrap:anywhere }
+#bam-panel .bam-nai-methods,#bam-panel .bam-nai-values { display:grid;gap:8px;margin-block:10px;grid-template-columns:repeat(2,minmax(0,1fr)) }
+#bam-panel .bam-nai-values { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#bam-panel .bam-nai-advanced :is(input,label,select) { min-width:0 }
+#bam-panel .bam-nai-advanced :is(input,select) { padding-inline:7px }
+#bam-panel .bam-nai-cost { color:var(--danger) }
+@media(max-width:640px) {
+  #bam-panel .bam-nai-values input { font-size:16px }
+  #bam-panel .bam-nai-methods { grid-template-columns:minmax(0,1fr) }
+}
 #bam-panel .bam-nai-store { background:var(--solid);color:var(--on-solid) }
 #bam-panel .bam-nai-delete { color:var(--danger);margin-right:auto }
 #bam-panel .bam-nai-note:not(:empty) { display:block; padding:9px 11px; border-radius:9px; background:var(--tint); color:var(--ink); font-size:13px }

@@ -157,13 +157,38 @@ async function hidden({width,height,data}) {
   return json(utf8.decode(await decompress(read(19,size),'gzip',limit)));
 }
 
-// Copy only bounded rendering settings. In particular, never replay the source seed,
-// sample count, size, or reference images from an imported file.
-export function samplingOf(value) {
-  const {steps,scale,cfg_rescale}=value ?? {};
-  if (!Number.isInteger(steps) || steps<1 || steps>28 || !Number.isFinite(scale) || scale<1 || scale>10 ||
-      !Number.isFinite(cfg_rescale) || cfg_rescale<0 || cfg_rescale>1) return null;
-  return {steps,scale,cfg_rescale};
+export const defaultNegative='lowres, bad anatomy, bad hands, extra digits, missing fingers, text, signature, watermark, worst quality, bad quality, jpeg artifacts';
+export const negativeLimit=16000;
+export const defaultSampling=Object.freeze({
+  sampler:'k_euler_ancestral',noise_schedule:'karras',steps:28,scale:5,cfg_rescale:0,
+});
+export const samplers=Object.freeze({
+  k_euler_ancestral:'Euler Ancestral', k_euler:'Euler', k_dpmpp_2m:'DPM++ 2M',
+  k_dpmpp_2s_ancestral:'DPM++ 2S Ancestral', k_dpmpp_2m_sde:'DPM++ 2M SDE', k_dpmpp_sde:'DPM++ SDE',
+});
+export const schedulesFor=model=>model?.startsWith('nai-diffusion-5-')
+  ? ['karras'] : ['karras','exponential','polyexponential'];
+export const samplingRanges={steps:[1,50],scale:[1,10],cfg_rescale:[0,1]};
+
+// Keep valid fields from partial source metadata. Reject unsupported values on save.
+// The allowlist also excludes seed, size, sample count and reference images.
+export function samplingOf(value,model,{importing=false}={}) {
+  if (!value || typeof value!=='object' || Array.isArray(value)) return null;
+  const picked={};
+  for (const key of Object.keys(defaultSampling)) {
+    const v=value[key];
+    if (v===undefined) continue;
+    let valid;
+    if (key==='sampler') valid=typeof v==='string' && Object.hasOwn(samplers,v);
+    else if (key==='noise_schedule') valid=schedulesFor(model).includes(v);
+    else {
+      const [min,max]=samplingRanges[key];
+      valid=Number.isFinite(v) && v>=min && v<=max && (key!=='steps' || Number.isInteger(v));
+    }
+    if (valid) picked[key]=v;
+    else if (!importing) return null;
+  }
+  return Object.keys(picked).length ? picked : null;
 }
 
 export async function inspectStyle(bytes,format,image) {
@@ -189,10 +214,14 @@ export function styleFromMetadata(value) {
   const variant=/V(4\.5|5) (Full|Curated)\b/i.exec(source);
   const model=modelHashes[hash] || (variant ? 'nai-diffusion-'+variant[1].replace('.','-')+'-'+variant[2].toLowerCase() : '');
   const prompt=detail?.v4_prompt?.caption?.base_caption || detail?.prompt || meta.Description;
-  const sampling=detail?.sampler==='k_euler_ancestral' && detail.noise_schedule==='karras' && samplingOf(detail);
   const artists=artistTags(prompt);
   const nai=!!model || /NovelAI/i.test(source+' '+(meta.Software || '')) || !!detail?.v4_prompt?.caption;
+  const sampling=nai && samplingOf(detail,model,{importing:true});
+  // An explicitly empty UC is valid. Never copy a character's negative prompt into the whole scene.
+  const uc=detail?.v4_negative_prompt?.caption?.base_caption ?? detail?.uc ?? detail?.negative_prompt;
+  const negative=nai && typeof uc==='string' && uc.length<=negativeLimit ? uc : undefined;
   const style=nai && styleTags(prompt);
   const issue=!nai ? 'missing' : !model ? 'version' : !artists && !style ? 'tags' : '';
-  return {model,artists,...(style && {style}),...(sampling && {sampling}),...(issue && {issue})};
+  return {model,artists,...(style && {style}),...(sampling && {sampling}),
+    ...(negative!==undefined && {negative}),...(issue && {issue})};
 }

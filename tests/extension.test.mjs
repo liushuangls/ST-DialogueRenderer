@@ -1,22 +1,22 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.35.0";
-import { imageHost } from "./image-host.js?v=2.35.0";
-import { contentId } from "../src/portrait-sources.js?v=2.35.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.36.0";
+import { imageHost } from "./image-host.js?v=2.36.0";
+import { contentId } from "../src/portrait-sources.js?v=2.36.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.35.0";
-import { importExplore } from "../src/nai-import.js?v=2.35.0";
-import { AvatarDB } from "../src/storage.js?v=2.35.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.35.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.35.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.35.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.35.0";
-import { createExtension } from "../src/extension.js?v=2.35.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.35.0";
+import { ImageService } from "../src/image-service.js?v=2.36.0";
+import { importExplore } from "../src/nai-import.js?v=2.36.0";
+import { AvatarDB } from "../src/storage.js?v=2.36.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.36.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.36.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.36.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.36.0";
+import { createExtension } from "../src/extension.js?v=2.36.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.36.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.35.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.35.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.36.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.36.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -735,7 +735,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.35.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.36.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1507,6 +1507,7 @@ test('Explore import previews a public style locally and only saves the chosen t
       if (url===endpoint+'blob/'+id) return new Response(new Uint8Array([255,216,255]));
       const meta={Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:JSON.stringify({
         prompt:'private subject, anime coloring, 1.2::year 2025::',seed:34122,steps:23,scale:5,cfg_rescale:0,
+        v4_negative_prompt:{caption:{base_caption:'watermark, film grain',char_captions:[{char_caption:'private'}]}},
         sampler:'k_euler_ancestral',noise_schedule:'karras',
       })};
       return Response.json({id,title:'冬日',image:{nai_metadata:JSON.stringify(meta)}});
@@ -1536,6 +1537,10 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.equal(find('.bam-nai-editor').hidden,false);
     assert.equal(find('.bam-nai-version').value,'nai-diffusion-5-full');
     assert.equal(find('.bam-nai-name').value,'冬日');
+    assert.equal(find('.bam-nai-negative').value,'watermark, film grain');
+    assert.equal(find('.bam-nai-advanced').open,false);
+    assert.equal(find('[name=noise_schedule]').options.length,1);
+    assert.equal(find('[name=steps]').value,'23');
     assert.match(find('.bam-nai-header strong').textContent,/画风模板/);
     assert.match(find('.bam-nai-note').textContent,/已提取画风标签/);
     assert.equal(find('.bam-nai-tags').value,'');
@@ -1546,15 +1551,48 @@ test('Explore import previews a public style locally and only saves the chosen t
     await tick();
     assert.equal(host.templateRequests.length,1);
     assert.deepEqual(host.templateRequests[0].body,{name:'冬日',model:'nai-diffusion-5-full',
-      artists:'',style:'anime coloring, 1.2::year 2025::',preview:'ZmFrZQ==',sampling:{steps:23,scale:5,cfg_rescale:0}});
+      artists:'',style:'anime coloring, 1.2::year 2025::',preview:'ZmFrZQ==',negative:'watermark, film grain',
+      sampling:{sampler:'k_euler_ancestral',noise_schedule:'karras',steps:23,scale:5,cfg_rescale:0}});
     find('.bam-nai-edit').click();
     assert.equal(find('.bam-nai-tags').value,'');
     assert.equal(find('.bam-nai-style').value,'anime coloring, 1.2::year 2025::');
     find('.bam-nai-tags').value='artist:example';
+    const change=(selector,value)=>{
+      find(selector).value=value;
+      find(selector).dispatchEvent(new win.Event('change',{bubbles:true}));
+    };
+    change('.bam-nai-version','nai-diffusion-4-5-full');
+    change('[name=noise_schedule]','exponential');
+    change('[name=sampler]','k_dpmpp_2m');
+    change('.bam-nai-version','nai-diffusion-5-full');
+    assert.equal(find('[name=noise_schedule]').value,'karras');
+    change('.bam-nai-version','nai-diffusion-4-5-full');
+    assert.equal(find('[name=noise_schedule]').value,'exponential');
+    change('[name=steps]','51');
+    find('.bam-nai-store').click();
+    assert.equal(host.templateRequests.length,1);
+    assert.ok(find('.bam-nai-advanced').open);
+    change('[name=steps]','32');
+    assert.equal(find('.bam-nai-cost').hidden,false);
+    change('[name=scale]','5.7');
+    change('[name=cfg_rescale]','0.39');
+    find('.bam-nai-negative').value='';
     find('.bam-nai-store').click();
     await tick();
     assert.equal(host.templateRequests[1].body.artists,'artist:example');
     assert.equal(host.templateRequests[1].body.style,host.templateRequests[0].body.style);
+    assert.deepEqual(host.templateRequests[1].body.sampling,{sampler:'k_dpmpp_2m',noise_schedule:'exponential',steps:32,scale:5.7,cfg_rescale:0.39});
+    assert.equal(host.templateRequests[1].body.negative,'');
+    find('.bam-nai-edit').click();
+    assert.equal(find('.bam-nai-negative').value,'');
+    assert.equal(find('.bam-nai-advanced').open,false);
+    assert.equal(find('[name=steps]').value,'32');
+    find('.bam-nai-reset-negative').click();
+    find('.bam-nai-reset-sampling').click();
+    assert.match(find('.bam-nai-negative').value,/lowres/);
+    assert.equal(find('[name=steps]').value,'28');
+    assert.equal(find('.bam-nai-cost').hidden,true);
+    find('.bam-nai-cancel').click();
     assert.equal(host.settings.api.format,'openai');
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
@@ -1611,12 +1649,15 @@ test('NAI style selection and import control the model and scope tag instruction
     await selectFile(new Blob([jpeg,'NovelAI Diffusion V5 0ADF9AB7']));
     assert.match(find('.bam-nai-note').textContent,/V5 Full.*没有找到画师串/);
     find('.bam-nai-cancel').click();
-    const meta=JSON.stringify({Comment:JSON.stringify({prompt:'1.2::artist:example, anime coloring, private content::, film grain'})});
+    const meta=JSON.stringify({Comment:JSON.stringify({prompt:'1.2::artist:example, anime coloring, private content::, film grain',
+      uc:'lowres, blurry',sampler:'k_dpmpp_2m_sde',noise_schedule:'polyexponential',steps:24,scale:6,cfg_rescale:0.3})});
     await selectFile(new Blob([jpeg,'NovelAI Diffusion V4.5 4BDE2A90',meta]));
     assert.equal(host.templateRequests.length,0);
     assert.equal(find('.bam-nai-name').value,'绘境测试');
     assert.equal(find('.bam-nai-tags').value,'1.2::artist:example::');
     assert.equal(find('.bam-nai-style').value,'1.2::anime coloring::, film grain');
+    assert.equal(find('.bam-nai-negative').value,'lowres, blurry');
+    assert.equal(find('[name=noise_schedule]').value,'polyexponential');
     assert.match(find('.bam-nai-note').textContent,/已提取画师串和画风标签/);
     assert.equal(find('.bam-nai-version').value,'nai-diffusion-4-5-full');
     assert.equal(find('.bam-primary').disabled,true);
@@ -1631,6 +1672,8 @@ test('NAI style selection and import control the model and scope tag instruction
     assert.equal(host.templateRequests[0].body.preview,'ZmFrZQ==');
     assert.equal(host.templateRequests[0].body.artists,'1.2::artist:example::');
     assert.equal(host.templateRequests[0].body.style,'1.2::anime coloring::, film grain');
+    assert.equal(host.templateRequests[0].body.negative,'lowres, blurry');
+    assert.equal(host.templateRequests[0].body.sampling.sampler,'k_dpmpp_2m_sde');
     assert.doesNotMatch(JSON.stringify(host.templateRequests),/private content|previewUrl|nai-inspect/);
     assert.equal(host.settings.styleId,'7');
     assert.equal(host.settings.model,'nai-diffusion-4-5-full');

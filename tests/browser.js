@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.35.0";
-import { createExtension } from "../src/extension.js?v=2.35.0";
-import { MODULES } from "../src/modules.js?v=2.35.0";
-import { AvatarDB } from "../src/storage.js?v=2.35.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.35.0";
+import { imageHost } from "./image-host.js?v=2.36.0";
+import { createExtension } from "../src/extension.js?v=2.36.0";
+import { MODULES } from "../src/modules.js?v=2.36.0";
+import { AvatarDB } from "../src/storage.js?v=2.36.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.36.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -550,6 +550,15 @@ try {
   check(imageSettings.querySelector('#bam-image-model').value==='nai-diffusion-4-5-full','NAI 4.5 selection');
   nai.querySelector('.bam-nai-edit').click();
   check(fits(nai.querySelector('.bam-nai-editor')) && format.disabled,'NAI template editing');
+  const advanced=nai.querySelector('.bam-nai-advanced');
+  check(!advanced.open && nai.querySelector('.bam-nai-negative').value.includes('lowres'),'NAI UC default and collapsed settings');
+  advanced.open=true;
+  check(fits(advanced) && fits(nai.querySelector('.bam-nai-values')) && fits(nai.querySelector('.bam-nai-methods'))
+    && advanced.querySelector('[name=noise_schedule]').options.length===3,'NAI advanced fields overflow');
+  const steps=advanced.querySelector('[name=steps]');
+  steps.value='33';
+  steps.dispatchEvent(new Event('input',{bubbles:true}));
+  check(!nai.querySelector('.bam-nai-cost').hidden && advanced.querySelector('summary').textContent.includes('33 步'),'NAI step preview');
   nai.querySelector('.bam-nai-cancel').click();
   const testFile=new DataTransfer();
   testFile.items.add(new File([originalPortrait],'无元数据.webp',{type:'image/webp'}));
