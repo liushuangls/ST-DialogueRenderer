@@ -136,6 +136,11 @@
 }
 
 #bam-panel .bam-nai { display:grid;gap:10px;min-width:0;margin:6px 0;grid-template-columns:minmax(0,1fr) }
+#bam-panel .bam-nai-header { gap:6px;flex-wrap:wrap }
+#bam-panel .bam-nai-header strong { min-width:5em }
+#bam-panel .bam-nai-header button { padding-inline:10px }
+#bam-panel #bam-nai-explore { display:grid;gap:10px;grid-template-columns:minmax(0,1fr) }
+#bam-panel .bam-nai-read { background:var(--solid);color:var(--on-solid) }
 #bam-panel .bam-nai-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px }
 #bam-panel .bam-nai-grid button { display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:0;position:relative;overflow:hidden;padding:0 0 7px;background:var(--surface);border:1px solid var(--line);border-radius:12px;text-align:start;justify-content:stretch }
 #bam-panel .bam-nai-grid img { display:block;width:100%;height:auto;aspect-ratio:1.14;object-fit:cover;object-position:68% 9%;background:var(--soft) }

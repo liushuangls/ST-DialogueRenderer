@@ -22,12 +22,9 @@ const modelHashes = {
   '4BDE2A90':'nai-diffusion-4-5-full',
 };
 
-// Read only the prompt's artist groups. A weighted group can contain several names.
-export function artistTags(prompt) {
-  if (typeof prompt!=='string' || prompt.length>65536) return '';
-  const explicit = /<artist>([\s\S]*?)<\/artist>/i.exec(prompt);
-  if (explicit) return explicit[1].trim();
-  const names=value=>value.split(/[,\n]/).map(s=>s.trim()).filter(s=>/^[\[{]*artist\s*:\s*[^:]/i.test(s));
+// A weighted group may mix artists, style and subject tags. Keep only the requested tags.
+function weightedTags(prompt,accept) {
+  const names=value=>value.split(/[,\n]/).map(s=>s.trim()).filter(accept);
   const tags = [];
   const chunks = prompt.split('::');
   for (let i=0;i<chunks.length;i++) {
@@ -41,6 +38,27 @@ export function artistTags(prompt) {
     }
   }
   return tags.join(', ');
+}
+
+export function artistTags(prompt) {
+  if (typeof prompt!=='string' || prompt.length>65536) return '';
+  const explicit = /<artist>([\s\S]*?)<\/artist>/i.exec(prompt);
+  if (explicit) return explicit[1].trim();
+  return weightedTags(prompt,tag=>/^[\[{]*artist\s*:\s*[^:]/i.test(tag));
+}
+
+// Without explicit artists, suggest only recognizable media, coloring and year tags.
+const styles = new Set([
+  'mixed media','traditional media','digital media','painting (medium)','watercolor (medium)',
+  'oil painting (medium)','acrylic paint (medium)','pencil (medium)','ink (medium)',
+  'anime coloring','cel shading','flat color','lineart','sketch','pixel art','monochrome','greyscale',
+]);
+function styleTags(prompt) {
+  if (typeof prompt!=='string' || prompt.length>65536) return '';
+  return weightedTags(prompt,tag=>{
+    const key=tag.toLowerCase().replaceAll('_',' ');
+    return styles.has(key) || /^year (19|20)\d{2}$/.test(key);
+  });
 }
 
 function json(text) {
@@ -132,6 +150,12 @@ export async function inspectStyle(bytes,format,image) {
       if (embedded) meta={...embedded,...meta};
     } catch { return {model:'',artists:'',issue:'unreadable'}; }
   }
+  return styleFromMetadata(meta);
+}
+
+// Explore returns the same metadata as an embedded PNG or WebP comment.
+export function styleFromMetadata(value) {
+  const meta=json(value) ?? {};
   const detail=json(meta.Comment);
   const source = String(meta.Source || detail?.model_name || '');
   const hash=String(detail?.model_hash || source.split(' ').at(-1)).toUpperCase();
@@ -142,5 +166,6 @@ export async function inspectStyle(bytes,format,image) {
   const artists=artistTags(prompt);
   const nai=!!model || /NovelAI/i.test(source+' '+(meta.Software || '')) || !!detail?.v4_prompt?.caption;
   const issue=!nai ? 'missing' : !model ? 'version' : !artists ? 'artists' : '';
-  return {model,artists,...(sampling && {sampling}),...(issue && {issue})};
+  const style=nai && !artists && styleTags(prompt);
+  return {model,artists,...(style && {style}),...(sampling && {sampling}),...(issue && {issue})};
 }

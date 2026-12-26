@@ -44,6 +44,8 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 ### NovelAI 与画师串模板
 
+`src/nai-import.js` 从 NovelAI Explore 公开作品链接中提取 UUID，浏览器只向 `https://explore.novelai.net/post/` 下的固定路径读取作品和图片。请求不带凭证与来源地址，不跟随重定向。作品信息和图片的响应体上限分别为 1 MB 和 12 MB。优先解析作品的 `image.nai_metadata`，缺少生成信息时再读取图片里的参数。两种导入方式都优先提取画师串，缺少画师标签时仅建议已知的画风和年份标签，并提示用户核对。保存沿用原有模板接口。
+
 `server/nai-metadata.mjs` 从 PNG 文本、透明通道中的压缩元数据和 EXIF 中提取画师标签、模型及适用的采样参数。`src/nai-import.js` 在浏览器内使用同一解析器，优先读文本，仅在必要时读取原始像素。预览在本机缩至最长边 640 像素并移除透明通道，避免携带隐藏提示词。选图时不上传原图。保留原服务端检查接口供旧版客户端调用。确认保存时由 `server/nai-templates.mjs` 将模板和 WebP 缩略图原子写入账号的 `novelai-templates/`，按 ID 读取，更新及删除检查修订号。模板列表不传图片字节。
 
 `modules.js` 的 `imagePrompt(config)` 根据已保存的接口和生图模式为提示词编辑器及注入逻辑选择同一模板。启用 NAI 手动或自动生图时使用 `modulePrompts.imageNai` 或 NAI 默认模板，其余情况使用 `modulePrompts.image` 或通用默认模板。两者复用剧情图片的开关与提示词槽，默认在线聊天的发图格式也随之切换。渲染层将描述末尾的 `@nai:` 分离，不改变聊天原文。

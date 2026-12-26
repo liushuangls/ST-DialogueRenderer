@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, inspectStyle } from "../server/nai-metadata.mjs?v=2.33.0";
+import { artistTags, inspectStyle } from "../server/nai-metadata.mjs?v=2.34.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.33.0";
-import { registerImages } from "../server/index.mjs?v=2.33.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.33.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.33.0";
-import { publicError } from "../server/errors.mjs?v=2.33.0";
+import { toWebP } from "../server/webp.mjs?v=2.34.0";
+import { registerImages } from "../server/index.mjs?v=2.34.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.34.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.34.0";
+import { publicError } from "../server/errors.mjs?v=2.34.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -729,6 +729,17 @@ test('NAI import extracts only artist tags, preserving weighted and wrapped grou
     '1.2::artist:one::, ::artist:two::, 0.7::artist:three::');
   const exif=Buffer.from('NovelAI Diffusion V5 DB276663 '+JSON.stringify({Comment:JSON.stringify({prompt:'artist:w, water'})}));
   assert.deepEqual(await inspectStyle(exif,'image/webp'),{artists:'artist:w',model:'nai-diffusion-5-curated'});
+});
+
+test('NAI styles are suggestions only when artists are absent, without copying character or scene tags',async()=>{
+  const read=prompt=>inspectStyle(Buffer.from('NovelAI Diffusion V5 0ADF9AB7 '+JSON.stringify({
+    Comment:JSON.stringify({v4_prompt:{caption:{base_caption:prompt}}}),
+  })),'image/webp');
+  const style='mixed media, painting (medium), anime coloring, 2::year 2025, year 2026::';
+  const parsed=await read('1girl, city, mixed media, painting (medium), anime coloring, 2::year 2025, private subject, year 2026 ::, best quality');
+  assert.deepEqual(parsed,{model:naiV5,issue:'artists',artists:'',style});
+  assert.deepEqual(await read('0.8::artist:one, forest::, '+style),{model:naiV5,artists:'0.8::artist:one::'});
+  assert.deepEqual(await read('night, forest, blue hair'),{model:naiV5,artists:'',issue:'artists'});
 });
 
 test('NAI verifies credentials without generating, binds the selected model server-side, and switches back to CPA safely',async t=>{

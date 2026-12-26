@@ -1,21 +1,22 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.33.0";
-import { imageHost } from "./image-host.js?v=2.33.0";
-import { contentId } from "../src/portrait-sources.js?v=2.33.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.34.0";
+import { imageHost } from "./image-host.js?v=2.34.0";
+import { contentId } from "../src/portrait-sources.js?v=2.34.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.33.0";
-import { AvatarDB } from "../src/storage.js?v=2.33.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.33.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.33.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.33.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.33.0";
-import { createExtension } from "../src/extension.js?v=2.33.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.33.0";
+import { ImageService } from "../src/image-service.js?v=2.34.0";
+import { importExplore } from "../src/nai-import.js?v=2.34.0";
+import { AvatarDB } from "../src/storage.js?v=2.34.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.34.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.34.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.34.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.34.0";
+import { createExtension } from "../src/extension.js?v=2.34.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.34.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.33.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.33.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.34.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.34.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -734,7 +735,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.33.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.34.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1446,6 +1447,105 @@ test('NAI and general image templates keep separate drafts, saves and resets acr
     assert.equal(prompt(),original);
     assert.deepEqual(f.context.extensionSettings.dialogue_renderer.modulePrompts,{image:'通用草稿'});
     assert.equal(panel.modules.dirty(),false);
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
+});
+
+test('Explore links only use the public origin and reject inaccessible, mismatched and oversized posts',async t=>{
+  const id='12345678-1234-4321-8000-0123456789ab';
+  const link='https://novelai.net/explore/image/'+id;
+  const calls=[];
+  let response;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    calls.push({url,options});
+    return response;
+  });
+  for (const invalid of ['',link+'/other',link.replace('https','http'),link.replace('.net/','.net.example/'),
+    link.replace('novelai.net','name@novelai.net'),link.replace(id,'not-an-id')]) {
+    await assert.rejects(importExplore(null,invalid),/作品链接/);
+  }
+  assert.equal(calls.length,0);
+  for (const [result,message] of [
+    [new Response(null,{status:404}),/公开作品/],
+    [new Response(null,{status:429}),/频繁/],
+    [new Response('<html>'),/作品信息/],
+    [Response.json({id,deleted:true,image:{}}),/不可用/],
+    [Response.json({id:'another',image:{}}),/不可用/],
+    [new Response('data',{headers:{'content-length':2**21}}),/参数过大/],
+    [new Response(new Uint8Array(2**20+1)),/参数过大/],
+  ]) {
+    response=result;
+    await assert.rejects(importExplore(null,' '+link+'/?share=ignored#abc '),message);
+  }
+  for (const {url,options} of calls) {
+    assert.equal(url,'https://explore.novelai.net/post/'+id);
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.referrerPolicy,'no-referrer');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.headers,undefined);
+  }
+});
+
+test('Explore import previews a public style locally and only saves the chosen tags and thumbnail after confirmation',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  try {
+    const id='12345678-1234-4321-8000-0123456789ab';
+    const link='https://novelai.net/explore/image/'+id;
+    const endpoint='https://explore.novelai.net/post/';
+    const win=f.dom.window;
+    win.createImageBitmap=async()=>({width:1024,height:1024,close(){}});
+    win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},fillRect(){}});
+    win.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/webp;base64,ZmFrZQ==';
+    const requests=[];
+    const previous=globalThis.fetch;
+    globalThis.fetch=async (url,options)=>{
+      if (!url.startsWith(endpoint)) return previous(url,options);
+      requests.push(url);
+      assert.equal(options.credentials,'omit');
+      assert.equal(options.headers,undefined);
+      if (url===endpoint+'blob/'+id) return new Response(new Uint8Array([255,216,255]));
+      const meta={Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:JSON.stringify({
+        prompt:'private subject, anime coloring, 1.2::year 2025::',seed:34122,steps:23,scale:5,cfg_rescale:0,
+        sampler:'k_euler_ancestral',noise_schedule:'karras',
+      })};
+      return Response.json({id,title:'冬日',image:{nai_metadata:JSON.stringify(meta)}});
+    };
+    const panel=await f.app.openManager({tab:'gallery'});
+    const find=selector=>win.document.querySelector('.bam-image-settings '+selector);
+    const format=find('#bam-image-format');
+    format.value='novelai';
+    format.dispatchEvent(new win.Event('change',{bubbles:true}));
+    await tick();
+    find('.bam-nai-link').click();
+    const input=find('.bam-nai-url');
+    assert.equal(win.document.activeElement,input);
+    input.value='https://example.org/';
+    find('.bam-nai-read').click();
+    await tick();
+    assert.match(find('.bam-nai-note').textContent,/作品链接/);
+    assert.equal(requests.length,0);
+    find('.bam-nai-link').click();
+    assert.equal(input.value,'');
+    assert.equal(format.disabled,false);
+    find('.bam-nai-link').click();
+    input.value=link+'?ignored=private';
+    input.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    await tick();
+    assert.deepEqual(requests,[endpoint+id,endpoint+'blob/'+id]);
+    assert.equal(find('.bam-nai-editor').hidden,false);
+    assert.equal(find('.bam-nai-version').value,'nai-diffusion-5-full');
+    assert.equal(find('.bam-nai-name').value,'冬日');
+    assert.match(find('.bam-nai-note').textContent,/没有找到画师串.*画风标签/);
+    assert.equal(find('.bam-nai-tags').value,'anime coloring, 1.2::year 2025::');
+    assert.equal(host.templateRequests.length,0);
+    assert.equal(panel.modules.dirty(),true);
+    find('.bam-nai-store').click();
+    await tick();
+    assert.equal(host.templateRequests.length,1);
+    assert.deepEqual(host.templateRequests[0].body,{name:'冬日',model:'nai-diffusion-5-full',
+      artists:'anime coloring, 1.2::year 2025::',preview:'ZmFrZQ==',sampling:{steps:23,scale:5,cfg_rescale:0}});
+    assert.equal(host.settings.api.format,'openai');
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });

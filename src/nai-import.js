@@ -1,6 +1,61 @@
-import { inspectStyle } from "../server/nai-metadata.mjs?v=2.33.0";
+import { inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.34.0";
 
 const maxPixels=16*1024*1024;
+const maxBytes=12*1024*1024;
+const exploreLink=/^https:\/\/(?:(?:www\.)?novelai\.net\/explore\/image|explore\.novelai\.net\/post(?:\/blob)?)\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/?(?:[?#].*)?$/i;
+
+// Only the UUID is used. Do not send a referrer, session cookies or the image API token.
+async function readExplore(path,signal,image=false) {
+  const limit=image ? maxBytes : 1024*1024;
+  const tooBig=image ? '模板图片最大 12 MB，请换一张作品。' : '作品参数过大，请改用原图导入。';
+  try {
+    const response=await fetch('https://explore.novelai.net/post/'+path,{
+      signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',
+    });
+    if ([401,403,404,410].includes(response.status)) throw new Error('找不到公开作品，请检查链接或改用原图导入。');
+    if (response.status===429) throw new Error('NovelAI Explore 请求频繁，请稍后重试。');
+    if (!response.ok || !response.body) throw new Error('读取 NovelAI Explore 失败（'+response.status+'），请稍后重试。');
+    const reader=response.body.getReader();
+    const parts=[];
+    let size=0;
+    try {
+      if (Number(response.headers.get('content-length'))>limit) throw new Error(tooBig);
+      while (true) {
+        const {done,value}=await reader.read();
+        if (done) break;
+        size+=value.byteLength;
+        if (size>limit) throw new Error(tooBig);
+        parts.push(value);
+      }
+    } finally { await reader.cancel().catch(()=>{}); }
+    return new Blob(parts,{type:response.headers.get('content-type') || ''});
+  } catch (error) {
+    if (signal.aborted) throw new Error('读取链接超时，请重试或改用原图导入。');
+    if (error instanceof TypeError) throw new Error('无法连接 NovelAI Explore，请检查网络或改用原图导入。');
+    throw error;
+  }
+}
+
+export async function importExplore(doc,url) {
+  const id=exploreLink.exec(url.trim())?.[1].toLowerCase();
+  if (!id) throw new Error('请粘贴 NovelAI Explore 的作品链接，格式为 https://novelai.net/explore/image/作品编号');
+  const signal=AbortSignal.timeout(20000);
+  const info=await readExplore(id,signal);
+  let post;
+  try { post=JSON.parse(await info.text()); }
+  catch { throw new Error('无法读取作品信息，请改用原图导入。'); }
+  if (post?.id!==id || post.deleted || !post.image) throw new Error('作品已删除或不可用，请检查链接。');
+  const meta=styleFromMetadata(post.image.nai_metadata);
+  const file=await readExplore('blob/'+id,signal,true);
+  const name=typeof post.title==='string' && post.title.trim() || 'Explore · '+id.slice(0,8);
+  try {
+    const row=await importTemplate(doc,file,meta.issue==='missing' ? undefined : meta);
+    return {...row,name:name.slice(0,64)};
+  } catch (error) {
+    if (error.name==='Error') throw error;
+    throw new Error('无法解码作品预览图，请改用原图导入。');
+  }
+}
 
 function typeOf(bytes) {
   const starts=(...values)=>values.every((value,i)=>bytes[i]===value);
@@ -11,8 +66,8 @@ function typeOf(bytes) {
 }
 
 // Read the original file locally. Upload only an opaque, re-encoded cover on explicit save.
-export async function importTemplate(doc,file) {
-  if (file.size>12*1024*1024) throw new Error('模板图片最大 12 MB，请重新选图。');
+export async function importTemplate(doc,file,metadata) {
+  if (file.size>maxBytes) throw new Error('模板图片最大 12 MB，请重新选图。');
   const bytes=new Uint8Array(await file.arrayBuffer());
   const format=typeOf(bytes);
   const bitmap=await doc.defaultView.createImageBitmap(file);
@@ -22,7 +77,7 @@ export async function importTemplate(doc,file) {
     if (!width || !height || width*height>maxPixels) throw new Error('图片尺寸过大，请使用不超过 1600 万像素的图片。');
     const ctx=canvas.getContext('2d');
     if (!ctx) throw new Error('无法读取图片，浏览器无法创建画布。');
-    const meta=await inspectStyle(bytes,format,()=>{
+    const meta=metadata ?? await inspectStyle(bytes,format,()=>{
       canvas.width=width;
       canvas.height=height;
       ctx.drawImage(bitmap,0,0);
