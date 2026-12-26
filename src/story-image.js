@@ -1,6 +1,6 @@
-import { button, icon, node } from "./story-cards.js?v=2.37.2";
-import { imageErrorMessage } from "./image-service.js?v=2.37.2";
-import { editImage } from "./image-editor.js?v=2.37.2";
+import { button, icon, node } from "./story-cards.js?v=2.37.3";
+import { imageErrorMessage } from "./image-service.js?v=2.37.3";
+import { editImage } from "./image-editor.js?v=2.37.3";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');

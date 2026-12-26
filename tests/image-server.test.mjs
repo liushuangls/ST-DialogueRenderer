@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.37.2";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.37.2";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.37.3";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.37.3";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.37.2";
-import { registerImages } from "../server/index.mjs?v=2.37.2";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.37.2";
-import { openaiImages } from "../server/openai-images.mjs?v=2.37.2";
-import { publicError } from "../server/errors.mjs?v=2.37.2";
+import { toWebP } from "../server/webp.mjs?v=2.37.3";
+import { registerImages } from "../server/index.mjs?v=2.37.3";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.37.3";
+import { openaiImages } from "../server/openai-images.mjs?v=2.37.3";
+import { publicError } from "../server/errors.mjs?v=2.37.3";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -775,6 +775,11 @@ test('NAI extracts both artists and style with weights, excluding characters and
     {model:naiV5,artists:'1.5::artist:a::, {{artist:b}}, [artist:c]',style:'1.5::anime_coloring::, {{oil painting (medium)}}, [sketch]'});
   assert.deepEqual(await read('<artist>artist:a, anime coloring</artist>, 5::masterpiece, best quality, amazing quality, absurdres::, 1girl'),
     {model:naiV5,artists:'artist:a',style:'anime coloring, 5::masterpiece, best quality, amazing quality, absurdres::'});
+  const art='<style>clean_lineart, 1.2::soft cel shading, white shirt, rim lighting::, film color grading</style>';
+  assert.deepEqual(await read('1girl, full body, eye level, workshop, '+art+', holding book, blonde hair'),
+    {model:naiV5,artists:'',style:'clean_lineart, 1.2::soft cel shading, rim lighting::, film color grading'});
+  assert.deepEqual(await read('1boy, artist:a, close-up, dramatic lighting, city, 1.3::delicate linework, blue eyes::'),
+    {model:naiV5,artists:'artist:a',style:'dramatic lighting, 1.3::delicate linework::'});
 });
 
 test('NAI uses only global UC, distinguishes missing and empty, and keeps independent supported settings',()=>{

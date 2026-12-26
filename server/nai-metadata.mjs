@@ -89,8 +89,15 @@ const styles = new Set([
   'oil painting (medium)','acrylic paint (medium)','pencil (medium)','ink (medium)',
   'colored pencil (medium)','marker (medium)','pastel (medium)','gouache (medium)','watercolor',
   'oil painting','ink wash painting','painterly','brushwork','thick lines','thin lines','colored lineart',
+  'canvas (medium)','blender (medium)','clean lineart','sharp lineart','delicate lineart','ultra fine lineart',
+  'clean delicate lineart','delicate linework','detailed linework','variable line weight','soft brush strokes',
+  'digital illustration','anime illustration','cinematic illustration','novel illustration','comic style',
+  'high complexity','intricate details','ultra-detailed','refined rendering','extremely detailed cg',
   'anime coloring','cel shading','flat color','lineart','sketch','pixel art','monochrome','greyscale',
   'flat colors','soft shading','detailed shading','crosshatching','halftone','screentones','film grain',
+  'gentle shading','soft cel shading','subtle grain','color grading','film color grading','desaturated',
+  'cinematic lighting','painterly cinematic lighting','dramatic lighting','soft lighting','rim light',
+  'rim lighting','soft rim light','strong rim light','backlighting','reflected light','volumetric lighting',
   'anime style','anime screenshot','anime screencap','illustration','manga','realistic','semi-realistic',
   'semi-realistic anime','photorealistic','3d','visual novel art','visual novel cg','visual novel bg',
   'pastel colors','vibrant colors','limited palette','muted colors','high contrast','low contrast',
@@ -103,7 +110,7 @@ function isStyle(tag) {
 }
 export function styleTags(prompt) {
   if (typeof prompt!=='string' || prompt.length>65536) return '';
-  return weightedTags(prompt.replace(/<\/?artist>/gi,','),isStyle);
+  return weightedTags(prompt.replace(/<\/?(?:artist|style)>/gi,','),isStyle);
 }
 
 function json(text) {

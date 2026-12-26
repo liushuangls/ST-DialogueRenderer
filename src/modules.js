@@ -5,8 +5,7 @@ const imageMoments = `根据剧情自然、主动地配图，优先捕捉以下�
 
 不同场景或画面变化明显的关键时刻可分别配图。避免重复相似画面，不为配图刻意改变剧情。优先遵循用户的配图要求。
 
-每张图片独占一行，紧跟对应段落。动态、帖子、新闻的配图紧跟原文，放在互动前。
-图注后用空格接画幅标记，按构图三选一：全身、穿搭用 @frame:portrait，特写、自拍用 @frame:square，多人互动、风景用 @frame:landscape。`;
+每张图片独占一行，紧跟对应段落。动态、帖子、新闻的配图紧跟原文，放在互动前。`;
 
 export const NAI_IMAGE_PROMPT = {
   id:'imageNai', name:'NAI 剧情图片',
@@ -14,16 +13,16 @@ export const NAI_IMAGE_PROMPT = {
   prompt:`[剧情图片 · NovelAI]
 ${imageMoments}
 @image:出镜角色|中文图注 @frame:portrait @nai:场景标签;角色标签
-每条 @image 都在画幅后留一个空格，同一行写完 @nai:。中文简述定格瞬间，只写可见内容。优先用常见的英文 Danbooru 标签，词间用空格，组内用英文逗号，组间用英文分号。勿写长句、画师、画质词或参数。
+每张图用中文简述一个可见瞬间，图注后空格接画幅，再空格接 @nai:，整条写在同一行。用英文 Danbooru 标签，词间用空格，组内用英文逗号，组间用英文分号。画师、画质词和参数由模板提供。
 
 首次出镜且没有档案的角色，根据角色卡与正文已知设定，在本次回复末尾另起一行写 @appearance:姓名|固定外貌英文标签。只填持久特征，如原作角色与作品名、发色、眼睛、体型和辨识特征。不猜未知细节，不写服装、表情或动作。没有可靠信息就省略。已有档案无需重复，除非设定明确永久改变。临时染发、变装等只写在本张图的人物组，覆盖对应特征。
 
-- 场景组先写人数（如 1girl, 1boy），再写共同环境、人物相对位置、景别、视角、光线与色调。选能看清关键动作的构图，站姿重要时用 full body。无人时出镜填 -，只写 no humans 开头的场景组，突出景物或物品。
-- 只列实际出镜的人，用顿号分隔。并排时从左到右列名。按名单顺序每人一组，以 girl、boy 或 other 开头，人数只写在场景组。确定是原作角色时可加通用角色名标签和作品标签，不确定就省略。
-- 每人分别写姿势、方位、动作、持物、视线、表情与当前衣着。档案特征会自动加入，人物组只写当下的样子和变化。两人都站立就各写 standing。互动时分清双方，如主动拥抱者写 source#hug，被拥抱者写 target#hug。保持造型与剧情连续，核对人数、站位和动作与图注一致。
+- 先选最能看清剧情重点的景别，再选画幅。回眸、对话、情绪变化优先上半身或特写，双人反应用 upper body, two-shot，让两张脸清楚可见，突出主角。场景需要交代空间时用远景，展示整套穿搭、步法或全身动作时才用 full body。站着也可以拍近景，近景省略鞋袜等画外细节。横构图用 @frame:landscape，竖构图用 @frame:portrait，方构图用 @frame:square。
+- 场景组先写人数、景别和视角，再写能辨认地点的少量物件、光源方向和画面层次。人物为主时简化背景，结合当时光线选择眼中反光、发丝边光、衣料明暗等细节。复杂互动可在本组末尾补一两句简短英文，明确谁看谁、谁在前景、动作停在哪一刻。无人时出镜填 -，只写 no humans 开头的场景组。
+- 只列实际出镜的人，按画面从左到右用顿号分隔。按名单顺序每人一组，以 girl、boy 或 other 开头，人数只写在场景组。分别写姿态、位置、视线方向、神态、动作和画内衣着，沿用剧情设定。两人都站立就各写 standing。档案特征自动加入，勿重复。主动拥抱者写 source#hug，被拥抱者写 target#hug。
 
 示例（按剧情替换）
-@image:林雪、陈砚|晨光照进书店，左边的林雪站着翻书，右边的陈砚站在她身旁看着她。 @frame:landscape @nai:1girl, 1boy, side-by-side, full body, eye level, indoors, bookstore, morning, sunlight;girl, standing, on the left, reading, holding book, looking down, white sweater;boy, standing, on the right, looking at another, smile, blue shirt
+@image:林雪、陈砚|书店窗边，林雪从书页上抬起眼，看见陈砚正朝她微笑。 @frame:landscape @nai:1girl, 1boy, 1.2::upper body, two-shot::, three-quarter view, eye contact, bookstore, window light, soft rim light, blurred bookshelves. She looks up from her book and meets his gaze. Both faces are in focus.;girl, standing, on the left, foreground, looking right, holding book, raised eyebrows, catchlight, white sweater;boy, standing, on the right, looking left, gentle smile, blue shirt
 @image:-|雨后，蓝伞靠在书店门边。 @frame:landscape @nai:no humans, blue umbrella, wooden door, bookstore, wet pavement, reflection
 @appearance:林雪|long hair, black hair, brown eyes
 @appearance:陈砚|short hair, brown hair`,
@@ -95,6 +94,7 @@ export const MODULES = [
     examples:[['聊天','@image:摄影社|林雪|陈砚|陈砚站在书店窗前，举着刚买的画册。']],
     prompt:`[剧情图片]
 ${imageMoments}
+图注后用空格接画幅标记，按构图三选一：全身、穿搭用 @frame:portrait，特写、自拍用 @frame:square，多人互动、风景用 @frame:landscape。
 @image:出镜角色|画面描述 @frame:landscape
 出镜角色只填画面中实际出现且需要保持形象一致的人名，多人用顿号分隔，无人或仅展示物景填 -。
 

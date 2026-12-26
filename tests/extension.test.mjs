@@ -1,22 +1,22 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.2";
-import { imageHost } from "./image-host.js?v=2.37.2";
-import { contentId } from "../src/portrait-sources.js?v=2.37.2";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.3";
+import { imageHost } from "./image-host.js?v=2.37.3";
+import { contentId } from "../src/portrait-sources.js?v=2.37.3";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.37.2";
-import { importExplore } from "../src/nai-import.js?v=2.37.2";
-import { AvatarDB } from "../src/storage.js?v=2.37.2";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.2";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.2";
-import { parseDialogueLine } from "../src/protocol.js?v=2.37.2";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.2";
-import { createExtension } from "../src/extension.js?v=2.37.2";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.2";
+import { ImageService } from "../src/image-service.js?v=2.37.3";
+import { importExplore } from "../src/nai-import.js?v=2.37.3";
+import { AvatarDB } from "../src/storage.js?v=2.37.3";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.3";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.3";
+import { parseDialogueLine } from "../src/protocol.js?v=2.37.3";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.3";
+import { createExtension } from "../src/extension.js?v=2.37.3";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.3";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.2";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.2";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.3";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.3";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -735,7 +735,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.2");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.3");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1465,7 +1465,11 @@ test('NAI example tags reach the image service in actor order and only Chinese c
     const empty=entries.find(e=>!e.participants.length);
     assert.match(empty.naiTags[0],/^no humans,/);
     const pair=entries.find(e=>e.participants.length===2);
-    assert.match(pair.naiTags[0],/1girl, 1boy.*full body/);
+    assert.match(prompt,/全身动作时才用 full body/);
+    assert.match(prompt,/近景省略鞋袜/);
+    assert.equal(pair.frame,'landscape');
+    assert.match(pair.naiTags[0],/1girl, 1boy.*upper body, two-shot.*light.*Both faces are in focus/);
+    assert.doesNotMatch(pair.naiTags.join(','),/full body|barefoot|shoes/);
     assert.match(pair.naiTags[1],/^girl, standing, on the left/);
     assert.match(pair.naiTags[2],/^boy, standing, on the right/);
     const body=doc.querySelector('.mes_text');
@@ -1476,7 +1480,7 @@ test('NAI example tags reach the image service in actor order and only Chinese c
     body.replaceChildren(paragraph);
     await tick();
     assert.equal(body.querySelector('.bd-photo-text').textContent,pair.text);
-    assert.doesNotMatch(body.textContent,/@nai:|standing/);
+    assert.doesNotMatch(body.textContent,/@nai:|standing|two-shot|Both faces/);
     body.querySelector('.bd-image-action').click();
     await tick();
     assert.deepEqual(host.requests[0].body.naiTags,pair.naiTags);
