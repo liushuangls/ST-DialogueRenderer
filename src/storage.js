@@ -1,13 +1,13 @@
-import { SOURCE_STORE, PORTRAIT_STORES, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, dropPortraitSource, pruneUnusedSource } from "./portrait-sources.js?v=2.40.4";
-import { builtinPortraitByFile, builtinPortraitUrl } from "./avatar-pool.js?v=2.40.4";
-import { readingSettings, STYLE_DEFAULTS, STYLE_CONFIG_KEYS, normalizeMoodConfig, writeStyleSnapshot, clearStyleSnapshot } from "./config.js?v=2.40.4";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, buildColorConfigKey, extractDisplayName, getAvatarSyncScopeForCharId, getCurrentCharName } from "./context.js?v=2.40.4";
-import { FONT_EXT_FORMAT_MAP, FONT_EXT_MIME_MAP } from "./fonts.js?v=2.40.4";
-import { zipCreate, zipExtract, mimeToExt, extToMime, safeFileName } from "./zip.js?v=2.40.4";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.40.4";
-import { PROTOCOL_VERSION, PROMPT_TEMPLATE_KEY, loadPromptSettings, validatePromptTemplate } from "./protocol.js?v=2.40.4";
+import { SOURCE_STORE, PORTRAIT_STORES, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, dropPortraitSource, pruneUnusedSource } from "./portrait-sources.js?v=2.40.5";
+import { builtinPortraitByFile, builtinPortraitUrl } from "./avatar-pool.js?v=2.40.5";
+import { readingSettings, STYLE_DEFAULTS, STYLE_CONFIG_KEYS, normalizeMoodConfig, writeStyleSnapshot, clearStyleSnapshot } from "./config.js?v=2.40.5";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, buildColorConfigKey, extractDisplayName, getAvatarSyncScopeForCharId, getCurrentCharName } from "./context.js?v=2.40.5";
+import { FONT_EXT_FORMAT_MAP, FONT_EXT_MIME_MAP } from "./fonts.js?v=2.40.5";
+import { zipCreate, zipExtract, mimeToExt, extToMime, safeFileName } from "./zip.js?v=2.40.5";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.40.5";
+import { PROTOCOL_VERSION, PROMPT_TEMPLATE_KEY, loadPromptSettings, validatePromptTemplate } from "./protocol.js?v=2.40.5";
 
-import { POOL_LAYOUT_KEY, poolSettingNewer, validatePoolSetting } from "./pool-groups.js?v=2.40.4";
+import { POOL_LAYOUT_KEY, poolSettingNewer, validatePoolSetting } from "./pool-groups.js?v=2.40.5";
 
 const DB_NAME = 'BubbleDialogueAvatarsV8';
 const DB_VERSION = 3;
@@ -303,8 +303,8 @@ class AvatarDB {
         const oldAlias = oldName.trim().toLowerCase();
         const newAlias = newName.trim().toLowerCase();
         if (!this._recordMatchesStorageScope(source, charId)) failure = new Error(`角色名 "${oldName}" 不存在`);
-        else if (target || targetColor?.value != null || allMoods.some(mood => mood.alias === newAlias)) {
-          failure = new Error(`角色名 "${newName}" 已有头像、差分或颜色，不能覆盖`);
+        else if (target || allMoods.some(mood => mood.alias === newAlias)) {
+          failure = new Error(`角色名 "${newName}" 已有头像、参考图或情绪差分，不能覆盖`);
         }
         if (failure) { tx.abort(); return; }
         const previousMoods = allMoods.filter(mood => mood.alias === oldAlias);
@@ -316,7 +316,8 @@ class AvatarDB {
         for (let i = 0; i < previousMoods.length; i++) {
           moods.delete(previousMoods[i].id); moods.put(currentMoods[i]);
         }
-        if (color) { config.delete(oldColorKey); config.put({ ...color, key: newColorKey }); }
+        // Legacy backup metadata must neither reserve a role name nor overwrite another saved value.
+        if (color && targetColor?.value == null) { config.delete(oldColorKey); config.put({ ...color, key: newColorKey }); }
         result = { previous: { avatar: source, moods: previousMoods }, current: { avatar: currentAvatar, moods: currentMoods } };
       };
     });

@@ -1,4 +1,4 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.40.4";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.40.5";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -189,9 +189,8 @@ export function panelHTML() {
   </div>`;
 }
 
-export function avatarItemHTML(avatar,blobUrl,color,source,{assigned=true,profile=false}={}) {
+export function avatarItemHTML(avatar,blobUrl,source,{assigned=true,profile=false}={}) {
   const name=escapeText(avatar.displayName || avatar.alias);
-  const dot=/^#[\da-f]{6}$/i.test(color)?`<i style="--dot:${color}"></i>`:'';
   const info=[source,profile && 'NAI 标签',assigned && avatar.fileSize && (avatar.fileSize/1024).toFixed(1)+' KB',
     assigned && avatar.mimeType?.split('/')[1]?.toUpperCase()].filter(Boolean);
   return `<div class="bam-avatar-item" data-name="${name}" data-assigned="${assigned}">
@@ -199,7 +198,7 @@ export function avatarItemHTML(avatar,blobUrl,color,source,{assigned=true,profil
       ${blobUrl?`<button type="button" class="bam-avatar-thumb bam-role-photo" aria-label="查看${name}的头像" data-preview-src="${escapeText(blobUrl)}" data-preview-title="${name}"><img alt="" src="${escapeText(blobUrl)}"></button>`
         :`<span class="bam-role-photo" aria-hidden="true">${icon('user')}</span>`}
       <button type="button" class="bam-action-btn bam-btn-actions bam-grow" aria-label="管理${name}" aria-expanded="false" data-name="${name}">
-        <span class="bam-grow"><strong>${name}</strong><small>${dot}${escapeText(info.join(' · '))}</small></span>
+        <span class="bam-grow"><strong>${name}</strong><small>${escapeText(info.join(' · '))}</small></span>
         ${icon('expand')}
       </button>
       <button type="button" class="bam-action-btn bam-person-design" data-name="${name}" aria-label="${name}的形象设计">${icon('sparkle')}形象设计</button>

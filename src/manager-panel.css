@@ -182,7 +182,7 @@
 #bam-panel .bam-empty img:last-child { background:#dfe8de }
 #bam-panel #bam-fallback { padding:14px }
 #bam-panel #bam-fallback small { margin-top:2px }
-#bam-panel i[style] { flex:none; display:inline-block; background:var(--dot); height:9px; width:9px; border-radius:50%; margin-right:5px }
+#bam-panel .bam-mood-color-dot { flex:none; display:inline-block; background:var(--dot); height:9px; width:9px; border-radius:50%; margin-right:5px }
 
 /* Shared picker and library */
 #bam-panel .bam-pool-tools { margin-bottom:4px }

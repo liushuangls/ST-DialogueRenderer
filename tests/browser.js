@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.4";
-import { createExtension } from "../src/extension.js?v=2.40.4";
-import { MODULES } from "../src/modules.js?v=2.40.4";
-import { AvatarDB } from "../src/storage.js?v=2.40.4";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.4";
+import { imageHost } from "./image-host.js?v=2.40.5";
+import { createExtension } from "../src/extension.js?v=2.40.5";
+import { MODULES } from "../src/modules.js?v=2.40.5";
+import { AvatarDB } from "../src/storage.js?v=2.40.5";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.5";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -283,6 +283,18 @@ try {
     for (let i=0;i<60;i++) {if (predicate()) return;await tick();}
     throw new Error('Expected state missing: '+String(predicate)+' '+(document.querySelector('.bam-design .bam-tool-status')?.textContent || ''));
   };
+  document.querySelector('input[name=bam-target-scope][value=global]').click();
+  const globalRow=()=>document.querySelector('.bam-avatar-item[data-name="测试用户"][data-assigned=true]');
+  await until(globalRow);
+  check(!globalRow().querySelector('i[style]') && !globalRow().innerHTML.includes('#bc3344'),'legacy role color visible');
+  globalRow().querySelector('.bam-btn-actions').click();
+  globalRow().querySelector('.bam-btn-mood-toggle').click();
+  await until(()=>globalRow().querySelector('.bam-mood-panel .bam-mood-color-dot'));
+  const moodDot=globalRow().querySelector('.bam-mood-color-dot');
+  check(moodDot.offsetWidth>0 && getComputedStyle(moodDot).backgroundColor!=='rgba(0, 0, 0, 0)','mood color lost');
+  document.querySelector('input[name=bam-target-scope][value=character]').click();
+  await until(()=>document.querySelector('.bam-default-group'));
+  passes.push('PASS 旧角色色不再显示，情绪差分保留分类色');
   const designView=()=>document.querySelector('.bam-design');
   const enterPerson=async name=>{
     const input=document.querySelector('#bam-filter-avatars input');

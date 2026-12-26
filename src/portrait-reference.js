@@ -1,5 +1,5 @@
-import { buildAvatarKey } from "./context.js?v=2.40.4";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.40.4";
+import { buildAvatarKey } from "./context.js?v=2.40.5";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.40.5";
 
 // A reserved portrait variant travels with the base avatar during sync, rename,
 // export and deletion. This ID is outside the set of selectable mood groups.

@@ -4,10 +4,10 @@
   "requires": [],
   "optional": [],
   "dependencies": [],
-  "js": "index.js?v=2.40.4",
-  "css": "style.css?v=2.40.4",
+  "js": "index.js?v=2.40.5",
+  "css": "style.css?v=2.40.5",
   "author": "liushuangls",
-  "version": "2.40.4",
+  "version": "2.40.5",
   "homePage": "https://github.com/liushuangls/ST-DialogueRenderer",
   "hooks": {
     "disable": "onDisable"

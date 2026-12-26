@@ -1,23 +1,23 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.4";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.4";
-import { imageHost } from "./image-host.js?v=2.40.4";
-import { contentId } from "../src/portrait-sources.js?v=2.40.4";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.5";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.5";
+import { imageHost } from "./image-host.js?v=2.40.5";
+import { contentId } from "../src/portrait-sources.js?v=2.40.5";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.4";
-import { importExplore } from "../src/nai-import.js?v=2.40.4";
-import { AvatarDB } from "../src/storage.js?v=2.40.4";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.4";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.4";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.4";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.4";
-import { createExtension } from "../src/extension.js?v=2.40.4";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.4";
+import { ImageService } from "../src/image-service.js?v=2.40.5";
+import { importExplore } from "../src/nai-import.js?v=2.40.5";
+import { AvatarDB } from "../src/storage.js?v=2.40.5";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.5";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.5";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.5";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.5";
+import { createExtension } from "../src/extension.js?v=2.40.5";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.5";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.40.4";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.4";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.5";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.5";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -654,6 +654,36 @@ test('role photo, name and design button have independent actions', async () => 
   } finally { await f.close(); }
 });
 
+test('legacy role colors never appear in card or global rows and do not block renaming', async () => {
+  const f=await fixture();
+  try {
+    const doc=f.dom.window.document,card=getCurrentCharId();
+    for (const scope of [card,'_global_']) {
+      await f.db.add(scope,'林雪',null,{builtinFile:'anime01.webp'});
+      await f.db.setConfig(buildColorConfigKey(scope,'林雪'),'#ab12cd');
+    }
+    const oldKey=buildColorConfigKey(card,'小雪');
+    await f.db.setConfig(oldKey,'#123abc');
+    const panel=await f.app.openManager();
+    const checkRow=()=>{
+      const row=panel._row('林雪');
+      assert.match(row.querySelector('small').textContent,/内置/);
+      assert.doesNotMatch(row.innerHTML,/--dot|#ab12cd/i);
+      return row;
+    };
+    const local=checkRow();
+    local.querySelector('.bam-btn-actions').click();
+    local.querySelector('.bam-btn-mood-toggle').click();await tick();
+    assert.ok(local.querySelector('.bam-mood-panel .bam-mood-color-dot'));
+    await panel.roles.rename('林雪','小雪');
+    assert.ok(await f.db.get(card,'小雪'));
+    assert.equal(await f.db.getConfig(oldKey),'#123abc');
+    doc.querySelector('input[name=bam-target-scope][value=global]').click();await tick();
+    checkRow();
+    assert.equal(await f.db.getConfig(buildColorConfigKey('_global_','林雪')),'#ab12cd');
+  } finally { await f.close(); }
+});
+
 test('avatar rows support inline rename, search and switching between distinct scopes', async () => {
   const f = await fixture();
   try {
@@ -830,7 +860,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.4");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.5");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

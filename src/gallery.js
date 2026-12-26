@@ -1,10 +1,10 @@
-import { portraitCopy } from "./image-utils.js?v=2.40.4";
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.4";
-import { editImage } from "./image-editor.js?v=2.40.4";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.4";
-import { canonicalName } from "./role-rules.js?v=2.40.4";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.4";
-import { icon } from "./panel-view.js?v=2.40.4";
+import { portraitCopy } from "./image-utils.js?v=2.40.5";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.5";
+import { editImage } from "./image-editor.js?v=2.40.5";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.5";
+import { canonicalName } from "./role-rules.js?v=2.40.5";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.5";
+import { icon } from "./panel-view.js?v=2.40.5";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');

@@ -1,17 +1,17 @@
-import { bindGallery } from "./gallery.js?v=2.40.4";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.4";
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.40.4";
-import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.40.4";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.40.4";
-import { STORE_AVATARS } from "./storage.js?v=2.40.4";
-import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.40.4";
-import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.40.4";
-import { bindPoolManager } from "./pool-picker.js?v=2.40.4";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.40.4";
+import { bindGallery } from "./gallery.js?v=2.40.5";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.5";
+import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.40.5";
+import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.40.5";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.40.5";
+import { STORE_AVATARS } from "./storage.js?v=2.40.5";
+import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.40.5";
+import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.40.5";
+import { bindPoolManager } from "./pool-picker.js?v=2.40.5";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.40.5";
 
-import { bindModules } from "./module-panel.js?v=2.40.4";
-import { bindRoles } from "./role-panel.js?v=2.40.4";
-import { combinedPrompt } from "./modules.js?v=2.40.4";
+import { bindModules } from "./module-panel.js?v=2.40.5";
+import { bindRoles } from "./role-panel.js?v=2.40.5";
+import { combinedPrompt } from "./modules.js?v=2.40.5";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 
@@ -801,18 +801,15 @@ class AvatarManagerPanel {
     const directory=await this.roles.refresh(charId,avatars);
     if (!directory || revision!==this._listRevision || !list.isConnected) return;
     const rows = await Promise.all(avatars.map(async avatar => {
-      const [record, color] = await Promise.all([
-        this.db.get(charId, avatar.displayName),
-        this.db.getConfig(buildColorConfigKey(charId, avatar.displayName), null),
-      ]);
+      const record = await this.db.get(charId, avatar.displayName);
       const url = this.db._recordUrl(buildAvatarKey(charId, avatar.displayName), record);
       const source = record?.builtinFile ? '内置' : record?.syncedUrl ? '已同步' : '本地';
-      return avatarItemHTML({...avatar,displayName:directory.display(avatar.displayName)},url,color,source,{profile:directory.hasProfile(avatar.displayName)});
+      return avatarItemHTML({...avatar,displayName:directory.display(avatar.displayName)},url,source,{profile:directory.hasProfile(avatar.displayName)});
     }));
     if (revision !== this._listRevision || !list.isConnected) return;
     const additional=await Promise.all(directory.extra.map(async entry=>{
       const url=entry.shared ? await this.db.getBlobUrl(GLOBAL_CHAR_ID,entry.displayName) : null;
-      return avatarItemHTML(entry,url,null,entry.shared?'全局头像':'未指定头像',{assigned:false,profile:entry.profile});
+      return avatarItemHTML(entry,url,entry.shared?'全局头像':'未指定头像',{assigned:false,profile:entry.profile});
     }));
     if (revision!==this._listRevision || !list.isConnected) return;
     rows.push(...additional);
@@ -866,7 +863,7 @@ class AvatarManagerPanel {
       const thumb = url ? `<button class="bam-avatar-thumb" data-preview-src="${escapeText(url)}" data-preview-title="${safeName} · ${group.label}">
         <img src="${escapeText(url)}" alt="${group.label}差分"></button>` : '';
       return `<div class="bam-line">
-        <i style="--dot:${/^#[0-9a-f]{6}$/i.test(color) ? color : group.color}"></i><span class="bam-grow">${group.label}</span>
+        <i class="bam-mood-color-dot" style="--dot:${/^#[0-9a-f]{6}$/i.test(color) ? color : group.color}"></i><span class="bam-grow">${group.label}</span>
         ${thumb}<button class="bam-mood-action bam-mood-upload" ${attrs}>${record ? '替换' : '上传'}</button>
         ${record ? `<button class="bam-mood-action bam-mood-delete bam-danger" ${attrs}>删除</button>` : ''}
       </div>`;
@@ -1095,7 +1092,7 @@ class AvatarManagerPanel {
       const input = event.target;
       if (!input.classList.contains('bam-mood-color-picker')) return;
       this._moodConfigDraft[Number(input.dataset.groupIndex)].color = input.value;
-      input.closest('.bam-mood-group').querySelector('i').style.setProperty('--dot', input.value);
+      input.closest('.bam-mood-group').querySelector('.bam-mood-color-dot').style.setProperty('--dot', input.value);
       this._updateMoodDraft(true);
     });
     const redraw = (section, index) => {
