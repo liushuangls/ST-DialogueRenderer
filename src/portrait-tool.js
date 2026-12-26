@@ -1,9 +1,9 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.40.2";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.2";
-import { icon } from "./panel-view.js?v=2.40.2";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.40.2";
-import { chosenProfile, portraitPrompt } from "./appearance-ai.js?v=2.40.2";
-import { pickPortrait } from "./pool-picker.js?v=2.40.2";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.40.3";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.3";
+import { icon } from "./panel-view.js?v=2.40.3";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.40.3";
+import { chosenProfile, portraitPrompt } from "./appearance-ai.js?v=2.40.3";
+import { pickPortrait } from "./pool-picker.js?v=2.40.3";
 
 export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,message,tags,showCurrent}) {
   const {db,document:doc,imageService:service}=panel;

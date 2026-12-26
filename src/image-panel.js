@@ -1,5 +1,5 @@
-import { bindTemplates } from "./nai-templates.js?v=2.40.2";
-import { bindImageRoutes } from "./image-routes.js?v=2.40.2";
+import { bindTemplates } from "./nai-templates.js?v=2.40.3";
+import { bindImageRoutes } from "./image-routes.js?v=2.40.3";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -104,7 +104,7 @@ export function bindImagePanel(root,panel,onDirty) {
       : nai ? '从 NovelAI 账号设置获取 API Token。选中画风模板后自动切换对应模型。'
       : google ? '使用 Gemini 原生接口，支持 Google 官方和 CPA 的 /v1beta 地址。'
       : '支持 /v1 图片接口。CPA 可直接在模型中选择 GPT Image 或 Nano Banana。';
-    routes.update(nai?templates.items:null);
+    routes.update(nai?templates.items:null,templates.active()?.id);
     root.querySelector('.bam-api-title').textContent=field('split').checked?'默认生图 API 与头像':'生图 API 配置';
     const changed = routes.dirty || apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references
       || (nai && (templates.editing || templates.active()?.id!==config.styleId));

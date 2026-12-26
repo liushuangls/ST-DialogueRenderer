@@ -52,8 +52,13 @@ function preferences(input,models,style) {
 function storyRoutes(value) {
   if (value==null) return null;
   return Object.fromEntries(['sfw','nsfw'].map(rating=>{
-    const {format,styleId,model}=value[rating] ?? {};
+    const {format,styleId,model,followStyle}=value[rating] ?? {};
     const provider=providerOf(format);
+    if (followStyle!==undefined) {
+      if (provider!==novelaiImages || followStyle!==true) throw new RequestError(400,'只有 NAI 分流能跟随当前画风');
+      // Discard any previously resolved ID when saving the follow choice.
+      return [rating,{format,followStyle:true}];
+    }
     if (provider===novelaiImages) {
       if (typeof styleId!=='string' || !/^[a-f0-9-]{36}$/.test(styleId)) throw new RequestError(400,'请选择 NAI 画风模板');
       return [rating,{format,styleId}];
@@ -61,6 +66,12 @@ function storyRoutes(value) {
     if (!validModel(provider,model)) throw new RequestError(400,'请选择分流使用的模型');
     return [rating,{format,model}];
   }));
+}
+
+function routeStyleId(route, currentStyleId) {
+  if (!route.followStyle) return route.styleId;
+  if (!currentStyleId) throw new RequestError(400,'请先为 NovelAI 选择并保存画风模板');
+  return currentStyleId;
 }
 
 // Only the administrator may opt a second protocol on the same proxy into the host key.
@@ -111,8 +122,14 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       return {id,label:item.label,base:chosen?.base ?? item.base,models:chosen?.models ?? item.defaults,
         host:!!host && !stored?.binding,hasKey:!!stored?.binding,model:stored?.model,styleId:stored?.styleId};
     });
-    const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,revision};
-    return {provider,original,presets,saved,key,style,scope,public:{...prefs,provider:provider.label,models,api,routes:storyRoutes(saved?.routes)}};
+    const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,revision,followNaiStyle:true};
+    const routes=storyRoutes(saved?.routes);
+    // Expose the effective template for redraw, previews and deletion checks. Only the choice is stored.
+    const currentStyleId=format==='novelai' ? prefs.styleId : saved?.profiles?.novelai?.styleId;
+    for (const route of Object.values(routes || {})) {
+      if (route.followStyle) route.styleId=routeStyleId(route,currentStyleId);
+    }
+    return {provider,original,presets,saved,key,style,scope,public:{...prefs,provider:provider.label,models,api,routes}};
   }
 
   function requestFor(state,format,base) {
@@ -167,8 +184,9 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       } else if (input.api) {
         const next=draft(state,input.api);
         fresh=next.fresh;
-        if (previous!==next.format && api) {
-          profiles[previous]={...api,model:state.public.model,styleId:state.public.styleId};
+        if (previous!==next.format && (api || state.public.styleId)) {
+          const previousApi=api ?? state.presets.get(previous);
+          profiles[previous]={...previousApi,model:state.public.model,styleId:state.public.styleId};
         }
         const old=next.format===previous ? api : profiles[next.format];
         if (old?.binding && fresh) discard.add(old.binding);
@@ -195,7 +213,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
           if (!profile) throw new RequestError(400,'请先配置并保存分流所需的生图接口');
           draft(state,{format:route.format,base:profile.base});
         }
-        if (route.format==='novelai') await readTemplate(scope,route.styleId);
+        if (route.format==='novelai') await readTemplate(scope,routeStyleId(route,active ? prefs.styleId : profile.styleId));
         else if (!(active ? models : profile.models).includes(route.model)) throw new RequestError(400,'分流模型不在可用列表中，请重新选择');
       }
       await mkdir(scope.dir,{mode:0o700,recursive:true});

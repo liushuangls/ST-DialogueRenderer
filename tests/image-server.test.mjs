@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.2";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.2";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.3";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.3";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.40.2";
-import { registerImages } from "../server/index.mjs?v=2.40.2";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.40.2";
-import { openaiImages } from "../server/openai-images.mjs?v=2.40.2";
-import { publicError } from "../server/errors.mjs?v=2.40.2";
+import { toWebP } from "../server/webp.mjs?v=2.40.3";
+import { registerImages } from "../server/index.mjs?v=2.40.3";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.40.3";
+import { openaiImages } from "../server/openai-images.mjs?v=2.40.3";
+import { publicError } from "../server/errors.mjs?v=2.40.3";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -176,6 +176,59 @@ test('per-picture routing uses account profiles, fails closed on unknown or stal
   assert.equal(disabled.routes,null);
   assert.equal((await send('generate',{...request,automatic:false})).code,409);
   assert.equal((await send('nai-delete',style)).code,200);
+});
+
+test('following NAI routes resolve the latest saved style on generation and redraw, even with GPT as default',async t=>{
+  const {send,network,result,dir,mount}=await fixture(t);
+  const cfg=(await send('settings')).body;
+  assert.equal(cfg.api.followNaiStyle,true);
+  const template=async (name,model)=>(await send('nai-save',{name,model,artists:'artist:'+name,
+    negative:'avoid '+name,preview:webp.toString('base64')})).body;
+  const old=await template('first',naiV45), next=await template('second',naiV5);
+  const follow={format:'novelai',followStyle:true};
+  const fixed={format:'novelai',styleId:old.id};
+  const save={...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'test-nai'},
+    revision:cfg.api.revision,styleId:old.id,routes:{sfw:fixed,nsfw:follow}};
+  for (const nsfw of [{...follow,format:'openai',model:prefs.model},{...follow,followStyle:'true'}]) {
+    assert.equal((await send('settings',{save:{...save,routes:{sfw:fixed,nsfw}}})).code,400);
+  }
+  const first=(await send('settings',{save})).body;
+  assert.deepEqual(first.routes.nsfw,{...follow,styleId:old.id});
+  const job={...payload,format:'novelai',rating:'nsfw',revision:first.api.revision};
+  assert.equal((await send('generate',job)).code,202);
+  const image=await result();
+  assert.equal(image.state,'ready');
+  assert.equal(JSON.parse(network.at(-1).options.body).model,naiV45);
+  const changed=(await send('settings',{save:{...prefs,revision:first.api.revision,styleId:next.id}})).body;
+  assert.deepEqual(changed.routes,{sfw:fixed,nsfw:{...follow,styleId:next.id}});
+  const disk=JSON.parse(await readFile(join(dir,'one','huijing-images','settings.json'),'utf8'));
+  assert.deepEqual(disk.routes.nsfw,follow);
+  assert.deepEqual((await mount()('one','settings')).body.routes,changed.routes);
+  const redraw={...job,replace:image.version,keepOriginal:true};
+  assert.equal((await send('generate',redraw)).code,409);
+  assert.equal((await send('generate',{...redraw,revision:changed.api.revision})).code,202);
+  assert.equal((await result()).state,'ready');
+  const actual=JSON.parse(network.at(-1).options.body);
+  assert.equal(actual.model,naiV5);
+  assert.match(actual.input,/artist:second/);
+  assert.equal(actual.parameters.negative_prompt,'avoid second');
+  const album=(await send('gallery')).body.items;
+  assert.equal(album.find(i=>i.id===id).styleId,next.id);
+  assert.equal(album.find(i=>i.id!==id).styleId,old.id);
+  const primary=(await send('settings',{save:{...prefs,revision:changed.api.revision,
+    api:{format:'openai',base:cfg.api.base,models:cfg.models}}})).body;
+  assert.equal(primary.styleId,undefined);
+  assert.deepEqual(primary.routes,changed.routes);
+  assert.equal((await send('nai-delete',next)).code,409);
+  for (const [rating,expected] of [['sfw',old],['nsfw',next]]) {
+    const key=(rating==='sfw'?'b':'c').repeat(64);
+    assert.equal((await send('generate',{...job,id:key,rating,revision:primary.api.revision})).code,202);
+    assert.equal((await result(key)).state,'ready');
+    assert.equal(JSON.parse(network.at(-1).options.body).model,expected.model);
+  }
+  const both=(await send('settings',{save:{...prefs,revision:primary.api.revision,routes:{sfw:follow,nsfw:follow}}})).body;
+  assert.deepEqual(both.routes.sfw,{...follow,styleId:next.id});
+  assert.equal((await send('nai-delete',old)).code,200);
 });
 
 test('appearance trials pin NAI template and seed across both draws, even with GPT active, without gallery writes',async t=>{

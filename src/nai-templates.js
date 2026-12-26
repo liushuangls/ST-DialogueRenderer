@@ -1,6 +1,6 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.40.2";
-import { imageErrorMessage } from "./image-service.js?v=2.40.2";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.2";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.40.3";
+import { imageErrorMessage } from "./image-service.js?v=2.40.3";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.3";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);

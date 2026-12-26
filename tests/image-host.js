@@ -59,7 +59,11 @@ export function imageHost(context,generate) {
         settings.api={formats,format:api.format,base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true};
       }
       if (restore) settings.api={...preset};
-      return Response.json(Object.assign(settings,prefs));
+      Object.assign(settings,prefs);
+      for (const route of Object.values(settings.routes || {})) {
+        if (route.followStyle) route.styleId=settings.api.format==='novelai' ? settings.styleId : formats[2].styleId;
+      }
+      return Response.json(settings);
     }
     if (url.endsWith('/appearance-preview')) {
       requests.push({url,options,body});

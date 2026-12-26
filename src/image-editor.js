@@ -1,7 +1,7 @@
-import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.40.2";
-import { frameFor } from "./appearance.js?v=2.40.2";
-import { storyCardScope } from "./context.js?v=2.40.2";
-import { usesNai } from "./modules.js?v=2.40.2";
+import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.40.3";
+import { frameFor } from "./appearance.js?v=2.40.3";
+import { storyCardScope } from "./context.js?v=2.40.3";
+import { usesNai } from "./modules.js?v=2.40.3";
 
 const frames=[
   ['portrait','竖图','832 × 1216','2:3'],
@@ -47,7 +47,7 @@ export async function editImage(doc,service,item,signal) {
       const option=doc.createElement('option');
       option.value=value;
       const style=templates.find(t=>t.id===route.styleId);
-      option.textContent=value.toUpperCase()+' · '+(style?'NAI / '+style.name:route.model);
+      option.textContent=value.toUpperCase()+' · '+(style?'NAI / '+style.name+(route.followStyle?'（跟随）':''):route.model);
       rating.append(option);
     }
     rating.value=item.rating || '';
@@ -80,15 +80,19 @@ export async function editImage(doc,service,item,signal) {
       option.textContent=t.name+' · '+t.model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-',' ');
       select.append(option);
     }
-    const initial=templates.find(t=>t.id===item.styleId) ||
-      templates.find(t=>!item.styleId && t.name===item.styleName && t.model===item.model) ||
-      templates.find(t=>t.id===target()?.styleId) ||
-      templates.find(t=>routes && Object.values(routes).some(route=>route.styleId===t.id));
+    const original=templates.find(t=>t.id===item.styleId) ||
+      templates.find(t=>!item.styleId && t.name===item.styleName && t.model===item.model);
+    const route=target();
+    const current=templates.find(t=>t.id===route?.styleId);
+    const initial=route?.followStyle ? current : original || current ||
+      templates.find(t=>routes && Object.values(routes).some(r=>r.styleId===t.id));
     if (!initial) throw new Error('画风模板已变化，请刷新图库');
     select.value=initial.id;
     negative.maxLength=negativeLimit;
-    negative.value=item.negative ?? initial.negative ?? defaultNegative;
+    const keepNegative=!route?.followStyle || original===initial;
+    negative.value=(keepNegative ? item.negative : undefined) ?? initial.negative ?? defaultNegative;
     const drafts=new Map();
+    if (!keepNegative && original && item.negative!=null) drafts.set(original.id,item.negative);
     let active=initial.id;
     select.onchange=()=>{
       drafts.set(active,negative.value);

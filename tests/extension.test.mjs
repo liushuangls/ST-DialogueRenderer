@@ -1,23 +1,23 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.2";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.2";
-import { imageHost } from "./image-host.js?v=2.40.2";
-import { contentId } from "../src/portrait-sources.js?v=2.40.2";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.3";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.3";
+import { imageHost } from "./image-host.js?v=2.40.3";
+import { contentId } from "../src/portrait-sources.js?v=2.40.3";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.2";
-import { importExplore } from "../src/nai-import.js?v=2.40.2";
-import { AvatarDB } from "../src/storage.js?v=2.40.2";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.2";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.2";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.2";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.2";
-import { createExtension } from "../src/extension.js?v=2.40.2";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.2";
+import { ImageService } from "../src/image-service.js?v=2.40.3";
+import { importExplore } from "../src/nai-import.js?v=2.40.3";
+import { AvatarDB } from "../src/storage.js?v=2.40.3";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.3";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.3";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.3";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.3";
+import { createExtension } from "../src/extension.js?v=2.40.3";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.3";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.40.2";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.2";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.40.3";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.3";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -830,7 +830,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.2");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.3");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1534,6 +1534,58 @@ test('SFW and NSFW share a reply but route independently, and unlabeled images w
     assert.equal(host.requests[5].body.rating,'sfw');
     assert.equal(host.requests[5].body.naiTags,undefined);
     assert.equal(host.settings.api.format,'novelai');
+  } finally {host.restore();await f.close();}
+});
+
+test('a follow selection survives template changes, reloads and one-off redraw overrides',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window,doc=win.document;
+    const find=s=>doc.querySelector(s);
+    const change=el=>el.dispatchEvent(new win.Event('change',{bubbles:true}));
+    Object.assign(host.settings.api,{format:'novelai',followNaiStyle:true});
+    const sfw={format:'openai',model:'gpt-image-2.6-sunburst'};
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:host.settings.api.formats[2].models,
+      styleId:'1',routes:{sfw,nsfw:{format:'novelai',styleId:'1'}}});
+    const id='a'.repeat(64);
+    host.pictures.set(id,{id,version:'1',time:1,type:'story',rating:'nsfw',description:'书店',participants:[],
+      styleId:'1',negative:'old style only',naiTags:['bookstore']});
+    await f.app.openManager({tab:'gallery'});await tick();
+    const selector=find('.bam-route-choices [name=nsfw]');
+    const save=find('.bam-image-settings .bam-primary');
+    const status=find('.bam-route-choices [role=status]');
+    assert.equal(save.disabled,true);
+    const follow=[...selector.options].find(o=>o.textContent==='跟随当前 NAI 画风').value;
+    selector.value=follow;change(selector);
+    assert.equal(save.disabled,false);
+    assert.match(status.textContent,/NSFW 跟随「酒吧暖光」/);
+    save.click();await tick();
+    assert.equal(selector.value,follow);
+    assert.equal(save.disabled,true);
+    find('.bam-nai-grid button:last-child').click();
+    assert.match(status.textContent,/跟随「暖光人物」/);
+    assert.equal(host.settings.routes.nsfw.styleId,'1');
+    save.click();await tick();
+    assert.deepEqual(host.settings.routes,{sfw,nsfw:{format:'novelai',followStyle:true,styleId:'6'}});
+    find('.bam-reload-images').click();await tick();
+    assert.equal(selector.value,follow);
+    assert.equal(save.disabled,true);
+    find('.bam-gallery-tile').click();await tick();
+    find('[data-action=edit]').click();await tick();
+    assert.match(find('.bd-redraw-rating').selectedOptions[0].textContent,/暖光人物（跟随）/);
+    const style=find('.bd-redraw-nai select');
+    assert.equal(style.value,'6');
+    assert.doesNotMatch(find('.bd-redraw-negative').value,/old style only/);
+    style.value='1';change(style);
+    assert.equal(find('.bd-redraw-negative').value,'old style only');
+    find('.bd-redraw-submit').click();await tick();
+    assert.equal(host.requests[0].body.styleId,'1');
+    assert.equal(host.settings.routes.nsfw.styleId,'6');
+    win.confirm=()=>true;
+    find('[data-action=redraw]').click();await tick();
+    assert.equal(host.requests[1].body.styleId,undefined);
+    assert.equal(host.requests[1].body.rating,'nsfw');
+    assert.equal(host.pictures.get(id).styleId,'6');
   } finally {host.restore();await f.close();}
 });
 

@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.2";
-import { createExtension } from "../src/extension.js?v=2.40.2";
-import { MODULES } from "../src/modules.js?v=2.40.2";
-import { AvatarDB } from "../src/storage.js?v=2.40.2";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.2";
+import { imageHost } from "./image-host.js?v=2.40.3";
+import { createExtension } from "../src/extension.js?v=2.40.3";
+import { MODULES } from "../src/modules.js?v=2.40.3";
+import { AvatarDB } from "../src/storage.js?v=2.40.3";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.3";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -919,6 +919,23 @@ try {
     check(fits(designView()) && designView().querySelector('.bam-tag-content').value.includes('green eyes'),'appearance editor');
     manager.close();
     passes.push('PASS 首次出镜建档、画幅切换、编辑重绘和原图保留');
+    images.settings.api.followNaiStyle=true;
+    images.settings.models=images.settings.api.formats.find(f=>f.id==='novelai').models;
+    images.settings.routes={sfw:{format:'openai',model:'gpt-image-2.6-sunburst'},nsfw:{format:'novelai',styleId:'1'}};
+    await app.openManager({tab:'gallery'});
+    document.querySelector('#bam-tab-gallery .bam-module-open').click();
+    const routes=document.querySelector('.bam-route-choices');
+    await until(()=>document.querySelectorAll('.bam-nai-grid button').length===6);
+    for (const choice of routes.querySelectorAll('select')) {
+      const option=[...choice.options].find(o=>o.textContent==='跟随当前 NAI 画风');
+      check(option && choice.offsetWidth>0,'follow option missing');
+      choice.value=option.value;
+      choice.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    document.querySelector('.bam-nai-grid button:last-child').click();
+    check(routes.textContent.includes('SFW、NSFW 跟随「暖光人物」') && fits(routes),'follow style preview or layout');
+    manager.close();
+    passes.push('PASS 两个剧情分流可分别跟随当前画风，切换模板即时预览');
   } finally { images.restore(); }
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {
