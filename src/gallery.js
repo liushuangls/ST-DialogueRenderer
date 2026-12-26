@@ -1,8 +1,9 @@
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.36.0";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.36.0";
-import { canonicalName } from "./role-rules.js?v=2.36.0";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.36.0";
-import { icon } from "./panel-view.js?v=2.36.0";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.37.0";
+import { editImage } from "./image-editor.js?v=2.37.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.37.0";
+import { canonicalName } from "./role-rules.js?v=2.37.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.37.0";
+import { icon } from "./panel-view.js?v=2.37.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -75,8 +76,10 @@ export function bindGallery(panel) {
     const siblings = [...host.children].filter(el=>!el.inert);
     for (const el of siblings) el.inert = true;
     host.append(root);
-    const view = {root,close(){
+    const lifetime=new AbortController();
+    const view = {root,signal:lifetime.signal,close(){
       if (stack.at(-1)!==view) return;
+      lifetime.abort();
       stack.pop();
       releaseTiles(root);
       root.remove();
@@ -306,7 +309,7 @@ export function bindGallery(panel) {
         <div class="bam-gallery-actions">
           ${picker ? '<button class="bam-primary" data-action="pick">选用此图</button>' : `
           <button data-action="avatar">设为头像</button><button data-action="reference">设为参考图</button>
-          <button data-action="download">下载</button><button data-action="redraw">重新生成</button>
+          <button data-action="download">下载</button><button data-action="edit">编辑重绘</button><button data-action="redraw">重新生成</button>
           <button class="bam-danger" data-action="delete">删除</button>`}
         </div>
         <div class="bam-gallery-target" hidden>
@@ -357,6 +360,8 @@ export function bindGallery(panel) {
       if (redraw) {
         redraw.textContent = item.type==='avatar' ? '再生成一张' : '重新生成';
         redraw.disabled = !service.avatarEnabled || !item.description;
+        find('[data-action=edit]').hidden=item.type==='avatar';
+        find('[data-action=edit]').disabled=redraw.disabled;
         if (!item.description) note.textContent = '缺少画面描述，无法重新生成。';
         else if (!service.avatarEnabled) note.textContent = '开启 AI 生图后可重新生成。';
       }
@@ -471,18 +476,23 @@ export function bindGallery(panel) {
           link.href = pictureUrl(item);
           link.download = '绘境-'+item.time+'.webp';
           link.click();
-        } else if (action==='delete' || action==='redraw') {
+        } else if (action==='delete' || action==='redraw' || action==='edit') {
           const avatar = item.type==='avatar';
           let nextId;
           if (action==='delete') {
             const warning = avatar ? '从所有设备的图库删除这张头像？' : '从所有设备删除这张图？原消息将只显示描述。';
             if (!doc.defaultView.confirm(warning+'已设置的头像和参考图会保留。')) return;
             await api('delete',{id:item.id,version:item.version});
+          } else if (action==='edit') {
+            const edits=await editImage(doc,service,item,view.signal);
+            if (!edits || !root.isConnected) return;
+            note.textContent='生成中…';
+            nextId=await service.redraw(item,AbortSignal.timeout(270000),edits);
           } else {
             const noRef = item.participants.length && service.config.references && (!item.card || item.card!==storyCardScope());
             const warning = avatar
               ? (service.config.references ? '以这张头像为参考，' : '仅使用原提示词，')+'再生成一张头像？原图会保留，角色头像不变。'
-              : (noRef ? '当前角色卡与原图不匹配，仅使用文字描述。' : '')+'使用当前生图设置重新生成并替换原图？';
+              : (noRef ? '当前角色卡与原图不匹配，仅使用文字描述。' : '')+'使用当前生图设置重新生成？原图会保留在图库。';
             if (!doc.defaultView.confirm(warning+'这会消耗额度。')) return;
             note.textContent='生成中…';
             nextId = await service.redraw(item,AbortSignal.timeout(270000));
@@ -495,7 +505,7 @@ export function bindGallery(panel) {
           items=album.items;
           show(items.findIndex(i=>i.id===nextId));
         }
-      },action==='redraw' ? imageErrorMessage : undefined);
+      },action==='redraw' || action==='edit' ? imageErrorMessage : undefined);
     };
     show(index);
   }

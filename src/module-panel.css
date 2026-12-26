@@ -80,6 +80,10 @@
 #bam-panel .bam-add-sticker { width:100%; margin-bottom:8px; color:var(--accent) }
 #bam-panel #bam-role-editor { background:var(--tint); padding:10px 13px 13px; border-radius:12px; margin-bottom:12px; overflow-wrap:anywhere }
 #bam-panel #bam-role-editor :is(form,small[role=status]:not(:empty)) { margin-top:8px }
+#bam-panel .bam-appearance { margin-top:10px }
+#bam-panel .bam-appearance textarea { min-height:84px; margin-bottom:6px; font-size:16px }
+#bam-panel .bam-appearance .bam-line { flex-wrap:wrap }
+#bam-panel .bam-appearance .bam-line button { padding-inline:9px }
 #bam-panel #bam-role-editor button[aria-label] { width:var(--hit); padding:0; background:none; border:none }
 #bam-panel #bam-role-list { margin-top:12px }
 #bam-panel .bam-default-group { font-size:13px; justify-content:space-between; min-height:54px }

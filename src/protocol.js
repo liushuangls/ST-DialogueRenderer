@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.36.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.37.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.36.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.37.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -64,7 +64,7 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
   const invalid = reason => ({ kind: incomplete ? 'incomplete' : 'invalid', reason });
   if (line[header[0].length] !== ':') return invalid('类型后需要英文冒号，例如 @' + type + ':');
   if (/[\r\n]/.test(line)) return invalid('每条消息、台词或想法必须独占一行');
-  let fields = FORMATS[type];
+  let fields = type==='appearance' ? ['name','text'] : FORMATS[type];
   const fieldNames = fieldLabels[type] ? { ...labels, ...fieldLabels[type] } : labels;
   let cursor = header[0].length + 1;
   if (type === 'txn' && line.slice(cursor).split('|').length === 4) fields = ['name','time','summary','amount'];
@@ -111,8 +111,21 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
       entry.messages.push({name:match[1].trim(),text:match[2].trim()});
     }
   }
+  if (type==='appearance') {
+    if (entry.name.length>64 || entry.name==='-' || /[<>|\x00-\x1f]/.test(entry.name)
+      || (/[{}]/.test(entry.name) && !/^\{\{user\}\}$/i.test(entry.name))
+      || entry.text.length>600 || /[|;；<>{}@\x00-\x1f]/.test(entry.text) || !/[a-z]/i.test(entry.text)) {
+      return invalid('外貌档案需填写姓名和英文标签');
+    }
+  }
   if (type === 'image') {
     // Leave the visible caption and its formatted DOM range independent of NAI tags.
+    const frame=/\s+@frame[:：]\s*(portrait|square|landscape)(?=\s+@nai[:：]|\s*$)/i.exec(entry.text);
+    if (frame) {
+      entry.frame=frame[1].toLowerCase();
+      entry.text=entry.text.replace(frame[0],'').trimEnd();
+      entry.end=entry.start+entry.text.length;
+    }
     const tags=/\s+@nai[:：]\s*/i.exec(entry.text);
     if (tags) {
       const extra=entry.text.slice(tags.index+tags[0].length);

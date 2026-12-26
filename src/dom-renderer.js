@@ -1,18 +1,18 @@
-import { storyImage } from "./story-image.js?v=2.36.0";
-import { bankCard } from "./bank-card.js?v=2.36.0";
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.36.0";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.36.0";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.36.0";
+import { storyImage } from "./story-image.js?v=2.37.0";
+import { bankCard } from "./bank-card.js?v=2.37.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.37.0";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.37.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.37.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.36.0";
-import { speakerName, nameKey } from "./role-rules.js?v=2.36.0";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.36.0";
-import { bindPicture } from "./personal-image.js?v=2.36.0";
-import { callScreen } from "./call-screen.js?v=2.36.0";
-import { attachment, receipt } from "./chat-extras.js?v=2.36.0";
-import { contactCard, friendCard } from "./contacts.js?v=2.36.0";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.37.0";
+import { speakerName, nameKey } from "./role-rules.js?v=2.37.0";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.37.0";
+import { bindPicture } from "./personal-image.js?v=2.37.0";
+import { callScreen } from "./call-screen.js?v=2.37.0";
+import { attachment, receipt } from "./chat-extras.js?v=2.37.0";
+import { contactCard, friendCard } from "./contacts.js?v=2.37.0";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.36.0";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.37.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -384,6 +384,10 @@ export function decorateMessage(root, assets, options = {}) {
       markerIndex++;
       const incomplete = streaming && isTail(line);
       let result = parseDialogueLine(line.text, { incomplete });
+      if (result.type==='appearance') {
+        count++;
+        return result;
+      }
       if (result.type === 'rtc' && result.participants.every(n=>nameKey(speakerName(n,settings.userName)) === nameKey(settings.userName))) {
         result = {kind:incomplete ? 'incomplete' : 'invalid',reason:'通话需填写对方姓名'};
       }
@@ -462,7 +466,7 @@ export function decorateMessage(root, assets, options = {}) {
         const entry = parsed[index];
         if (entry.kind === 'dialogue') {
           narration = null;
-          if (entry.type === 'receipt' || entry.type === 'txn') return;
+          if (entry.type === 'receipt' || entry.type === 'txn' || entry.type==='appearance') return;
           if (PARENT[entry.type] === 'profile') {
             appendProfileDetail(thread,entry,inlineContent(doc,entry,line));
             return;
@@ -502,6 +506,7 @@ export function decorateMessage(root, assets, options = {}) {
           narration.append(p);
         }
       });
+      if (!segment.childNodes.length) segment.hidden=true;
       original.replaceWith(segment);
       patches.push({ original, segment, token });
     }

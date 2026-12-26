@@ -1,6 +1,6 @@
 import { link, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { RequestError } from './errors.mjs';
 
 export function picturePath(dir,id) {
@@ -30,8 +30,20 @@ async function remove(path) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
+// Preserve the original inode and its matching sidecar under an independent gallery ID.
+// The message's stable ID continues to point to the newest successful render.
+async function archivePicture(path,version) {
+  const target=join(dirname(path),randomBytes(32).toString('hex')+'.webp');
+  const record=sidecar(target,version);
+  try { await link(sidecar(path,version),record); }
+  catch (error) { if (error.code!=='ENOENT') throw error; }
+  try { await link(path,target); }
+  catch (error) { await remove(record); throw error; }
+  return async()=>{await remove(target);await remove(record);};
+}
+
 // Publish a complete metadata record before its exact version of the image becomes visible.
-export async function savePicture(path,bytes,details,{importing=false}={}) {
+export async function savePicture(path,bytes,details,{importing=false,keepOriginal=false}={}) {
   const tmp = path+'.'+randomUUID()+'.tmp';
   const old = await result(path);
   if (importing && old.state === 'ready') return (await readFile(path)).equals(bytes);
@@ -40,10 +52,13 @@ export async function savePicture(path,bytes,details,{importing=false}={}) {
     const {version} = await result(tmp);
     const record = sidecar(path,version);
     await writeFile(record,JSON.stringify(details),{mode:0o600,flag:'wx'});
+    let undo;
     try {
+      if (keepOriginal && old.version) undo=await archivePicture(path,old.version);
       if (importing) await link(tmp,path);
       else await rename(tmp,path);
     } catch (error) {
+      await undo?.();
       await remove(record);
       if (importing && error.code === 'EEXIST') return (await readFile(path)).equals(bytes);
       throw error;
@@ -65,7 +80,8 @@ async function readItem(path,id,{version,fileSize}) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   // Pictures created before types were recorded were all story illustrations.
   return {id,version,fileSize,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
-    participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || '',styleName:data.styleName,naiTags:data.naiTags};
+    participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || '',styleName:data.styleName,naiTags:data.naiTags,
+    frame:data.frame,styleId:data.styleId,negative:data.negative,seed:data.seed,edited:data.edited};
 }
 
 const pageSize = 24;

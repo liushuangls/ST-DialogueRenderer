@@ -5,23 +5,28 @@ const imageMoments = `根据剧情自然、主动地配图，优先捕捉以下�
 
 不同场景或画面变化明显的关键时刻可分别配图。避免重复相似画面，不为配图刻意改变剧情。优先遵循用户的配图要求。
 
-每张图片独占一行，紧跟对应段落。动态、帖子、新闻的配图紧跟原文，放在互动前。`;
+每张图片独占一行，紧跟对应段落。动态、帖子、新闻的配图紧跟原文，放在互动前。
+图注后用空格接画幅标记，按构图三选一：全身、穿搭用 @frame:portrait，特写、自拍用 @frame:square，多人互动、风景用 @frame:landscape。`;
 
 export const NAI_IMAGE_PROMPT = {
   id:'imageNai', name:'NAI 剧情图片',
-  chatPrompt:'聊天发图沿用剧情图片的标签分组，发送者不一定出镜。格式为 @image:会话|发送者|出镜角色|中文图注 @nai:场景标签;角色标签',
+  chatPrompt:'聊天发图沿用剧情图片的标签分组，发送者不一定出镜。格式为 @image:会话|发送者|出镜角色|中文图注 @frame:square @nai:场景标签;角色标签',
   prompt:`[剧情图片 · NovelAI]
 ${imageMoments}
-@image:出镜角色|中文图注 @nai:场景标签;角色标签
-每条 @image 都要在图注后留一个空格，同一行写完 @nai:。中文简述定格瞬间，只写可见内容。英文标签须独立还原同一画面。优先用常见的 Danbooru 标签，词间用空格，组内用英文逗号，组间用英文分号。勿写长句、画师、画质词或参数。
+@image:出镜角色|中文图注 @frame:portrait @nai:场景标签;角色标签
+每条 @image 都在画幅后留一个空格，同一行写完 @nai:。中文简述定格瞬间，只写可见内容。优先用常见的英文 Danbooru 标签，词间用空格，组内用英文逗号，组间用英文分号。勿写长句、画师、画质词或参数。
+
+首次出镜且没有档案的角色，根据角色卡与正文已知设定，在本次回复末尾另起一行写 @appearance:姓名|固定外貌英文标签。只填持久特征，如原作角色与作品名、发色、眼睛、体型和辨识特征。不猜未知细节，不写服装、表情或动作。没有可靠信息就省略。已有档案无需重复，除非设定明确永久改变。临时染发、变装等只写在本张图的人物组，覆盖对应特征。
 
 - 场景组先写人数（如 1girl, 1boy），再写共同环境、人物相对位置、景别、视角、光线与色调。选能看清关键动作的构图，站姿重要时用 full body。无人时出镜填 -，只写 no humans 开头的场景组，突出景物或物品。
 - 只列实际出镜的人，用顿号分隔。并排时从左到右列名。按名单顺序每人一组，以 girl、boy 或 other 开头，人数只写在场景组。确定是原作角色时可加通用角色名标签和作品标签，不确定就省略。
-- 每人分别写姿势、方位、动作、持物、视线与表情，再写标志性发型、发色、眼睛和当前衣着。两人都站立就各写 standing。互动时分清双方，如主动拥抱者写 source#hug，被拥抱者写 target#hug。保持造型与剧情连续，核对人数、站位和动作与图注一致。
+- 每人分别写姿势、方位、动作、持物、视线、表情与当前衣着。档案特征会自动加入，人物组只写当下的样子和变化。两人都站立就各写 standing。互动时分清双方，如主动拥抱者写 source#hug，被拥抱者写 target#hug。保持造型与剧情连续，核对人数、站位和动作与图注一致。
 
 示例（按剧情替换）
-@image:林雪、陈砚|晨光照进书店，左边的林雪站着翻书，右边的陈砚站在她身旁看着她。 @nai:1girl, 1boy, side-by-side, full body, eye level, indoors, bookstore, morning, sunlight;girl, standing, on the left, reading, holding book, looking down, long hair, black hair, white sweater;boy, standing, on the right, looking at another, smile, short hair, brown hair, blue shirt
-@image:-|雨后，蓝伞靠在书店门边。 @nai:no humans, blue umbrella, wooden door, bookstore, wet pavement, reflection`,
+@image:林雪、陈砚|晨光照进书店，左边的林雪站着翻书，右边的陈砚站在她身旁看着她。 @frame:landscape @nai:1girl, 1boy, side-by-side, full body, eye level, indoors, bookstore, morning, sunlight;girl, standing, on the left, reading, holding book, looking down, white sweater;boy, standing, on the right, looking at another, smile, blue shirt
+@image:-|雨后，蓝伞靠在书店门边。 @frame:landscape @nai:no humans, blue umbrella, wooden door, bookstore, wet pavement, reflection
+@appearance:林雪|long hair, black hair, brown eyes
+@appearance:陈砚|short hair, brown hair`,
 };
 
 export function imagePrompt(config) {
@@ -84,13 +89,13 @@ export const MODULES = [
 @friend:姓名|收到申请|来源|验证消息
 状态可换发出申请、已通过、已拒绝、已拉黑、被拉黑、已删除、被删除。` },
   { id:'image', key:'imagesEnabled', name:'剧情图片', icon:'image', hint:'聊天发图、动态配图与剧情插图',
-    chatPrompt:'聊天发图用 @image:会话|发送者|出镜角色|画面描述，发送者不一定出镜。',
+    chatPrompt:'聊天发图用 @image:会话|发送者|出镜角色|画面描述 @frame:square，按构图选择画幅，发送者不一定出镜。',
     previewLabel:'插图',
     sample:'@image:-|雨后的书店门口，蓝伞靠着木门，玻璃上挂着水珠。',
     examples:[['聊天','@image:摄影社|林雪|陈砚|陈砚站在书店窗前，举着刚买的画册。']],
     prompt:`[剧情图片]
 ${imageMoments}
-@image:出镜角色|画面描述
+@image:出镜角色|画面描述 @frame:landscape
 出镜角色只填画面中实际出现且需要保持形象一致的人名，多人用顿号分隔，无人或仅展示物景填 -。
 
 画面描述应独立、具体、具有视觉表现力。
@@ -237,7 +242,7 @@ export const PARENT = { like:'moment', comment:'moment', quote:'post', stats:'po
 const VARIANTS = { phone:'notify', email:'sms', note:'letter', diary:'memo', profile:'post', contact:'chat', friend:'chat' };
 
 export function moduleFor(type) {
-  if (type === 'photo') type = 'image'; // Read old chat records without teaching the alias.
+  if (type === 'photo' || type === 'appearance') type = 'image';
   if (!Object.hasOwn(FORMATS,type)) return null;
   const owner = PARENT[type] || type;
   const id = FORMATS[type][0] === 'room' ? 'chat' : VARIANTS[owner] || owner;

@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.36.0";
-import { createExtension } from "../src/extension.js?v=2.36.0";
-import { MODULES } from "../src/modules.js?v=2.36.0";
-import { AvatarDB } from "../src/storage.js?v=2.36.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.36.0";
+import { imageHost } from "./image-host.js?v=2.37.0";
+import { createExtension } from "../src/extension.js?v=2.37.0";
+import { MODULES } from "../src/modules.js?v=2.37.0";
+import { AvatarDB } from "../src/storage.js?v=2.37.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.37.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -865,6 +865,31 @@ try {
     passes.push('PASS 图库服务端分页、跨页查看、显示更多和跨页人物筛选');
     manager.close();
     passes.push('PASS 头像提示词、WebP 预览保存、头像回退和独立生图参考图');
+    images.settings.api.format='novelai';
+    Object.assign(images.settings,{mode:'auto',model:'nai-diffusion-5-full',models:['nai-diffusion-5-full'],styleId:'1'});
+    await app.controller.imageService.refresh();
+    const newScene=addMessage('@image:林雪|林雪站在书店窗前，翻看一本书。 @frame:portrait @nai:1girl, solo, full body, bookstore;girl, adult, standing, reading, white sweater\n@appearance:林雪|short hair, auburn hair, green eyes');
+    for (const fn of events.get('received')) fn(context.chat.length-1,'normal');
+    await until(()=>newScene.querySelector('.bd-image-result')?.naturalWidth);
+    check(!newScene.textContent.includes('@appearance') && requests.at(-1).body.naiTags[1].includes('green eyes'),'appearance in first frame');
+    newScene.querySelector('.bd-image-edit').click();
+    await until(()=>document.querySelector('.bd-redraw'));
+    const modal=document.querySelector('.bd-redraw');
+    const bounds=modal.getBoundingClientRect(), viewport=window.visualViewport;
+    check(bounds.left>=viewport.offsetLeft-1 && bounds.top>=viewport.offsetTop-1 &&
+      bounds.right<=viewport.offsetLeft+viewport.width+1 && bounds.bottom<=viewport.offsetTop+viewport.height+1,'redraw outside visible viewport');
+    check(fits(modal) && fits(modal.querySelector('section')) && modal.querySelector('[aria-pressed=true]').value==='portrait','edit frame or width');
+    modal.querySelector('[value=square]').click();
+    modal.querySelector('.bd-redraw-seed button').click();
+    modal.querySelector('.bd-redraw-submit').click();
+    await until(()=>requests.at(-1).body.frame==='square' && !newScene.querySelector('[aria-busy=true]'));
+    check(requests.at(-1).body.keepOriginal && requests.at(-1).body.seed===123,'edit dropped seed or backup');
+    await app.openManager({speaker:'林雪'});
+    const appearance=document.querySelector('.bam-appearance');
+    appearance.open=true;
+    check(fits(appearance) && appearance.querySelector('textarea').value.includes('green eyes'),'appearance editor');
+    manager.close();
+    passes.push('PASS 首次出镜建档、画幅切换、编辑重绘和原图保留');
   } finally { images.restore(); }
   output.textContent = passes.join('\n'); output.dataset.status = 'passed';
 } catch (error) {

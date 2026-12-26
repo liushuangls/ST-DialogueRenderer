@@ -19,12 +19,13 @@
   border:0; margin:0; padding:0; cursor:pointer; box-shadow:none; text-shadow:none;
   background:none; display:block; border-radius:0; width:100%; min-height:0;
 }
-:is(.bd-content,#bam-panel) .bd-story-image .bd-image-action {
+:is(.bd-content,#bam-panel) .bd-story-image :is(.bd-image-action,.bd-image-edit) {
   width:auto; padding:6px 12px; min-height:38px; color:var(--picture-accent);
   font:600 13px/1.5 system-ui,sans-serif; border-radius:9px;
   background:color-mix(in srgb,currentColor 10%,transparent);
 }
-.bd-content .bd-story-image .bd-image-action:disabled { opacity:.6; cursor:progress }
+.bd-content .bd-story-image .bd-image-edit { background:transparent }
+.bd-content .bd-story-image button:disabled { opacity:.6; cursor:progress }
 .bd-content .bd-story-image img.bd-image-result {
   display:block; width:100%; height:auto; max-height:min(60vh,520px); object-fit:contain;
   padding:0; margin:0; border:0; border-radius:0; box-shadow:none; cursor:zoom-in;
@@ -35,3 +36,43 @@ dialog.bd-image-zoom[open] {
 }
 dialog.bd-image-zoom::backdrop { background:#000d }
 dialog.bd-image-zoom img { max-width:100%; max-height:100dvh; width:auto; height:auto; object-fit:contain }
+
+dialog.bd-redraw[open] {
+  --page:#f5f8f6; --surface:#fff; --ink:#192f2c; --sub:#617470; --edge:#dce5e1; --accent:#147563; --tint:#e2f2eb;
+  background:var(--page); color:var(--ink); max-width:none; box-sizing:border-box;
+  position:fixed; inset:auto; transform:translate(-50%,-50%); overflow:hidden;
+  border:1px solid var(--edge); border-radius:17px; padding:0; margin:0;
+  display:flex; flex-direction:column; box-shadow:0 12px 64px #0003;
+  text-align:left; font:14px/1.5 system-ui,sans-serif; text-shadow:none;
+}
+dialog.bd-redraw.bd-redraw-dark[open] {
+  color-scheme:dark; --page:#192324; --surface:#202f30; --ink:#f2f7f6; --sub:#aec0bc;
+  --edge:#374647; --accent:#8ad6c2; --tint:#25423f;
+}
+dialog.bd-redraw::backdrop { background:#0b1c2080 }
+dialog.bd-redraw * { box-sizing:border-box; letter-spacing:normal; text-shadow:none; min-width:0 }
+dialog.bd-redraw :is(header,footer) { display:flex; align-items:center; gap:12px; justify-content:space-between; padding:12px 17px; background:var(--surface) }
+dialog.bd-redraw header { border-bottom:1px solid var(--edge); font-size:17px }
+dialog.bd-redraw footer { border-top:1px solid var(--edge); padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+dialog.bd-redraw :is(section,.bd-redraw-nai,.bd-redraw-tags) { display:flex; flex-direction:column; gap:14px }
+dialog.bd-redraw section { overflow:auto; overscroll-behavior:contain; padding:16px 18px }
+dialog.bd-redraw :is(label,legend) { display:grid; gap:6px; font-size:14px; font-weight:600; overflow-wrap:anywhere; color:inherit }
+dialog.bd-redraw fieldset { border:0; padding:0; margin:0 }
+dialog.bd-redraw legend { padding:0; margin-bottom:6px }
+dialog.bd-redraw small { color:var(--sub); font-size:12px; font-weight:400 }
+dialog.bd-redraw .bd-error { color:#ce554d }
+dialog.bd-redraw :is(button,input,textarea,select) {
+  border:1px solid var(--edge); border-radius:10px; padding:9px 11px; margin:0;
+  background:var(--surface); color:var(--ink); font:400 16px/1.45 system-ui,sans-serif; width:100%;
+}
+dialog.bd-redraw textarea { resize:vertical; min-height:70px }
+dialog.bd-redraw button { width:auto; font-size:14px; cursor:pointer; font-weight:600; flex:none }
+dialog.bd-redraw header button { font-size:24px; padding:0 8px; border:none; color:var(--sub) }
+dialog.bd-redraw button:disabled { opacity:.54; cursor:default }
+dialog.bd-redraw .bd-redraw-submit { color:var(--surface); background:var(--accent); padding-inline:17px }
+dialog.bd-redraw :is(.bd-frames,.bd-redraw-seed) { display:flex; gap:8px }
+dialog.bd-redraw .bd-frames button { flex:1; display:grid; justify-items:center; align-items:center; grid-template-rows:24px auto auto; padding:9px 0; gap:3px }
+dialog.bd-redraw .bd-frames [aria-pressed=true] { border-color:var(--accent); background:var(--tint); color:var(--accent) }
+dialog.bd-redraw .bd-frames i { width:20px; height:20px; border:1.6px solid currentColor; border-radius:3px }
+dialog.bd-redraw [value=landscape] i { width:24px; height:16px }
+dialog.bd-redraw [value=portrait] i { width:16px; height:24px }

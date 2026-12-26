@@ -1,22 +1,22 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.36.0";
-import { imageHost } from "./image-host.js?v=2.36.0";
-import { contentId } from "../src/portrait-sources.js?v=2.36.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.0";
+import { imageHost } from "./image-host.js?v=2.37.0";
+import { contentId } from "../src/portrait-sources.js?v=2.37.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.36.0";
-import { importExplore } from "../src/nai-import.js?v=2.36.0";
-import { AvatarDB } from "../src/storage.js?v=2.36.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.36.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.36.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.36.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.36.0";
-import { createExtension } from "../src/extension.js?v=2.36.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.36.0";
+import { ImageService } from "../src/image-service.js?v=2.37.0";
+import { importExplore } from "../src/nai-import.js?v=2.37.0";
+import { AvatarDB } from "../src/storage.js?v=2.37.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.37.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.0";
+import { createExtension } from "../src/extension.js?v=2.37.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.36.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.36.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -735,7 +735,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.36.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1340,6 +1340,104 @@ test('image format switches preview CPA paths without copying keys or losing uns
     change('base','https://generativelanguage.googleapis.com/v1beta');
     assert.match(box.querySelector('.bam-key-note').textContent,/重新填写/);
   } finally { host.restore(); await f.close(); }
+});
+
+test('new NAI replies save per-card appearance once, keep aliases and temporary changes out of the profile and support locks',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  const doc=f.dom.window.document,body=doc.querySelector('.mes_text');
+  const scope=getCurrentCharId(),rules=()=>f.context.extensionSettings.dialogue_renderer.portraitRules;
+  const send=async(lines,received=true)=>{
+    const mes=lines.join('\n');
+    f.context.chat[0]={mes};
+    body.innerHTML=lines.map(l=>'<p>'+l+'</p>').join('');
+    if (received) for (const call of f.events.get('received')) call(0,'normal');
+    await tick();await tick();
+  };
+  try {
+    host.settings.api.format='novelai';
+    await f.app.controller.imageService.refresh({mode:'auto'});
+    await f.app.setSettings({portraitRules:{[scope]:{aliases:[{name:'林雪',aliases:['小雪']}]},
+      _global_:{appearances:[{name:'测试用户',tags:'black hair',locked:true}]}}});
+    const image='@image:摄影社|陈砚|小雪、我|窗边合影 @frame:square @nai:1girl, 1boy;girl, smiling;boy, standing';
+    const profile='@appearance:林雪|brown hair, green eyes';
+    await send([image,profile],false);
+    assert.equal(rules()[scope].appearances,undefined);
+    assert.equal(host.requests.length,0);
+    await send([image,profile,'@appearance:旁人|tall','@appearance:我|red hair']);
+    assert.doesNotMatch(body.textContent,/@appearance|@frame|@nai|green eyes/);
+    assert.deepEqual(rules()[scope].appearances,[{name:'林雪',tags:'brown hair, green eyes',locked:false}]);
+    assert.match(f.prompts.get(PROMPT_IDS.image).text,/已建外貌档案.*林雪/);
+    assert.equal(host.requests.length,1);
+    assert.equal(host.requests[0].body.frame,'square');
+    assert.deepEqual(host.requests[0].body.naiTags,['1girl, 1boy','girl, smiling, brown hair, green eyes','boy, standing, black hair']);
+    const panel=await f.app.openManager({speaker:'林雪'});
+    const field=s=>doc.querySelector('.bam-appearance '+s);
+    assert.equal(field('textarea').value,'brown hair, green eyes');
+    field('[role=switch]').click();
+    field('.bam-primary').click();await tick();
+    assert.equal(rules()[scope].appearances[0].locked,true);
+    panel.close();
+    await send(['@image:林雪|染了蓝发 @frame:portrait @nai:1girl, full body;girl, blue hair, walking','@appearance:林雪|blue hair']);
+    assert.equal(rules()[scope].appearances[0].tags,'brown hair, green eyes');
+    assert.equal(host.requests.at(-1).body.naiTags[1],'girl, blue hair, walking, green eyes');
+    f.context.characters.push({avatar:'other.png'});
+    f.context.characterId=1;
+    for (const call of f.events.get('chat')) call();
+    await send(['@image:林雪|远景 @nai:1girl, forest;girl, standing']);
+    assert.equal(host.requests.at(-1).body.naiTags[1],'girl, standing');
+    assert.equal(host.requests.at(-1).body.frame,'portrait');
+    assert.doesNotMatch(f.prompts.get(PROMPT_IDS.image).text,/已建外貌档案.*林雪/);
+  } finally {host.restore();await f.close();}
+});
+
+test('inline editor and gallery share per-image NAI changes, leave original chat and defaults intact',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const doc=f.dom.window.document;
+    host.settings.api.format='novelai';
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:['nai-diffusion-5-full'],styleId:'1'});
+    await f.app.controller.imageService.refresh();
+    const body=doc.querySelector('.mes_text');
+    const line='@image:林雪|翻书 @frame:portrait @nai:1girl, full body;girl, reading';
+    f.context.chat[0].mes=line;
+    body.innerHTML='<p>'+line+'</p><p>@appearance:林雪|brown hair</p>';
+    f.context.chat[0].mes+='\n@appearance:林雪|brown hair';
+    for (const call of f.events.get('received')) call(0,'normal');
+    await tick();await tick();
+    assert.equal(host.requests.length,0);
+    body.querySelector('.bd-image-action').click();await tick();
+    assert.equal(host.requests[0].body.frame,'portrait');
+    body.querySelector('.bd-image-edit').click();await tick();
+    const find=s=>doc.querySelector('.bd-redraw '+s);
+    assert.equal(find('.bd-redraw-tags label:nth-child(2) textarea').value,'girl, reading, brown hair');
+    find('select').value='6';
+    find('select').dispatchEvent(new f.dom.window.Event('change'));
+    find('.bd-redraw-description').value='微笑';
+    find('.bd-redraw-tags textarea').value='1girl, close-up';
+    find('.bd-redraw-tags label:nth-child(2) textarea').value='girl, smiling';
+    find('.bd-redraw-negative').value='blurry';
+    find('[value=square]').click();
+    find('.bd-redraw-seed button').click();
+    find('.bd-redraw-submit').click();await tick();
+    const second=host.requests[1].body;
+    assert.equal(second.seed,123);
+    assert.equal(second.styleId,'6');
+    assert.equal(second.negative,'blurry');
+    assert.equal(second.keepOriginal,true);
+    assert.equal(second.frame,'square');
+    assert.equal(second.id,host.requests[0].body.id);
+    assert.deepEqual(second.naiTags,['1girl, close-up','girl, smiling']);
+    assert.equal(body.querySelector('.bd-photo-text').textContent,'微笑');
+    assert.equal(host.settings.styleId,'1');
+    assert.ok(f.context.chat[0].mes.startsWith(line));
+    await f.app.openManager({tab:'gallery'});
+    doc.querySelector('.bam-gallery-tile').click();
+    doc.querySelector('[data-action=edit]').click();await tick();
+    assert.equal(find('.bd-redraw-description').value,'微笑');
+    assert.equal(find('select').value,'6');
+    find('header button').click();await tick();
+    assert.equal(host.requests.length,2);
+  } finally {host.restore();await f.close();}
 });
 
 test('NAI example tags reach the image service in actor order and only Chinese captions reach the reader',async()=>{

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.36.0";
+import { artistTags, defaultNegative, inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.37.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.36.0";
-import { registerImages } from "../server/index.mjs?v=2.36.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.36.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.36.0";
-import { publicError } from "../server/errors.mjs?v=2.36.0";
+import { toWebP } from "../server/webp.mjs?v=2.37.0";
+import { registerImages } from "../server/index.mjs?v=2.37.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.37.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.37.0";
+import { publicError } from "../server/errors.mjs?v=2.37.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -803,6 +803,68 @@ test('NAI templates support either field, preserve legacy text on read and rejec
   const cleared=(await send('nai-save',{...item,artists:'artist:x',style:''})).body;
   assert.equal(cleared.artists,'artist:x');
   assert.equal(cleared.style,'');
+});
+
+test('story frame hints route to the requested OpenAI size or Gemini aspect ratio',async t=>{
+  const {send,upstream,result}=await fixture(t);
+  await send('settings',{save:prefs});
+  await send('generate',{...payload,frame:'portrait'});
+  await result();
+  assert.equal(JSON.parse(upstream[0].data).size,'1024x1536');
+  for (const [frame,aspectRatio] of [['square','1:1'],['portrait','2:3'],['landscape','3:2']]) {
+    let data;
+    const request=async(url,options)=>{
+      data=JSON.parse(options.body);
+      return Response.json({candidates:[{content:{parts:[{inlineData:{mimeType:'image/png',data:b64}}]}}]});
+    };
+    await geminiImages.generate({request,base:'https://example.org',model:'gemini-2.5-flash-image',key:'test'}, {...payload,frame});
+    assert.equal(data.generationConfig.imageConfig.aspectRatio,aspectRatio);
+  }
+});
+
+test('per-picture NAI edits switch frame, model, UC and seed without changing defaults or deleting earlier versions',async t=>{
+  const {send,network,result,mount}=await fixture(t);
+  const preview=webp.toString('base64');
+  const a=(await send('nai-save',{name:'蓝',artists:'artist:blue',model:naiV5,preview})).body;
+  const b=(await send('nai-save',{name:'绿',style:'watercolor',model:naiV45,negative:'text',preview})).body;
+  const save={...prefs,revision:(await send('settings')).body.api.revision,styleId:a.id,
+    api:{format:'novelai',base:'https://image.novelai.net',key:'test-only'}};
+  assert.equal((await send('settings',{save})).code,200);
+  const base={...payload,participants:['甲'],card:'card:test.png',format:'novelai',naiTags:['1girl, street','girl, walking']};
+  for (const bad of [{seed:-1},{seed:2**32},{seed:'7'},{negative:42},{frame:'bad'},{styleId:'../bad'},{format:'gemini'}]) {
+    assert.ok((await send('generate',{...base,...bad})).code>=400);
+  }
+  assert.equal(network.length,0);
+  await send('generate',{...base,frame:'portrait'});
+  const first=await result();
+  const firstParams=JSON.parse(network[0].options.body).parameters;
+  assert.deepEqual([firstParams.width,firstParams.height],[832,1216]);
+  const original=(await send('status',{id,details:true})).body.item;
+  assert.equal(original.seed,firstParams.seed);
+  const edit={...base,frame:'square',seed:0,negative:'film grain',styleId:b.id,keepOriginal:true,
+    replace:first.version,description:'近景',edited:true,naiTags:['1girl, close-up','girl, smile']};
+  await send('generate',edit);
+  const second=await result();
+  assert.notEqual(first.version,second.version);
+  assert.equal((await send('generate',edit)).code,409);
+  const edited=JSON.parse(network[1].options.body);
+  assert.equal(edited.model,naiV45);
+  assert.deepEqual([edited.parameters.width,edited.parameters.height,edited.parameters.seed],[1024,1024,0]);
+  assert.equal(edited.parameters.negative_prompt,'film grain');
+  assert.equal(edited.parameters.v4_negative_prompt.caption.base_caption,'film grain');
+  const {items}= (await mount()('one','gallery')).body;
+  assert.equal(items.length,2);
+  const current=items.find(r=>r.id===id),backup=items.find(r=>r.id!==id);
+  assert.deepEqual({...backup,id},original);
+  assert.deepEqual(current.naiTags,edit.naiTags);
+  assert.equal(current.negative,edit.negative);
+  assert.equal(current.frame,'square');
+  assert.equal(current.seed,0);
+  assert.equal(current.styleId,b.id);
+  assert.equal((await send('settings')).body.styleId,a.id);
+  assert.equal((await send('nai-templates')).body.items.find(r=>r.id===b.id).negative,'text');
+  assert.equal((await send('delete',backup)).code,200);
+  assert.equal((await result()).version,second.version);
 });
 
 test('NAI verifies credentials without generating, binds the selected model server-side, and switches back to CPA safely',async t=>{

@@ -1,19 +1,24 @@
-import { storyCardScope } from "./context.js?v=2.36.0";
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.36.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.36.0";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.36.0";
-import { MODULES } from "./modules.js?v=2.36.0";
-import { isDialogueCandidate } from "./protocol.js?v=2.36.0";
-import { findProfile } from "./social-profile.js?v=2.36.0";
-import { contactHistory } from "./contacts.js?v=2.36.0";
-import { icon } from "./story-cards.js?v=2.36.0";
-import { roleResolver } from "./role-rules.js?v=2.36.0";
+import { storyCardScope } from "./context.js?v=2.37.0";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.37.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.37.0";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.37.0";
+import { MODULES } from "./modules.js?v=2.37.0";
+import { isDialogueCandidate } from "./protocol.js?v=2.37.0";
+import { findProfile } from "./social-profile.js?v=2.37.0";
+import { contactHistory } from "./contacts.js?v=2.37.0";
+import { icon } from "./story-cards.js?v=2.37.0";
+import { roleResolver } from "./role-rules.js?v=2.37.0";
+import { collectAppearances } from "./appearance.js?v=2.37.0";
+
+const conversationKey=context=>JSON.stringify([storyCardScope(context),context.characterId,
+  context.getCurrentChatId?.() ?? context.chatId,context.name1?.trim() || '']);
 
 export class DialogueController {
-  constructor({ getContext, assets, imageService, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
+  constructor({ getContext, assets, imageService, onAppearances, onAvatar, document, ready = Promise.resolve(), onError = console.error, onDiagnostics = () => {}, chatSurface }) {
     this.getContext = getContext;
     this.assets = assets;
     this.imageService = imageService;
+    this.onAppearances = onAppearances;
     this.received = new Map();
     this.onAvatar = onAvatar;
     this.document = document;
@@ -66,10 +71,12 @@ export class DialogueController {
       const received = (id,type) => {
         const context = this.getContext();
         const message = context.chat?.[id];
-        if (!this.settings.masterEnabled || !this.settings.imagesEnabled || this.imageService?.config.mode !== 'auto'
+        const config=this.imageService?.config;
+        const auto=config?.mode==='auto';
+        if (!this.settings.masterEnabled || !this.settings.imagesEnabled || (!auto && config?.mode!=='manual')
             || !message || type === 'first_message' || context.streamingProcessor?.isStopped
             || !/@(?:image|photo):/.test(message.mes)) return;
-        this.received.set(Number(id),{message,body:message.mes,swipe:message.swipe_id});
+        this.received.set(Number(id),{message,body:message.mes,swipe:message.swipe_id,auto,chat:conversationKey(context)});
         this.ready.then(()=>this.schedule()).catch(this.onError);
       };
       eventSource.on(eventTypes.MESSAGE_RECEIVED,received);
@@ -208,10 +215,11 @@ export class DialogueController {
     if (this.disposed) return;
     const context = this.getContext();
     const userName = context.name1?.trim() || '';
-    const key = JSON.stringify([context.characterId, context.groupId, context.getCurrentChatId?.() ?? context.chatId, userName]);
+    const key = conversationKey(context);
     if (key !== this.chatKey) {
       this.closeProfile();
-      if (this.chatKey !== null) this.received.clear();
+      // The first reply can arrive in the same frame as the chat switch.
+      for (const [id,pending] of this.received) if (pending.chat!==key) this.received.delete(id);
       for (const id of [...this.active.keys()]) this.release(id);
       this.assets.cache.clear();
       this.chatKey = key;
@@ -246,7 +254,7 @@ export class DialogueController {
         imageService:this.imageService, imageScope,
         isCurrentChat:()=>{
           const current = this.getContext();
-          return current.chat[id] === message && (current.getCurrentChatId?.() ?? current.chatId) === chatId;
+          return current.chat[id] === message && conversationKey(current)===key;
         },
       }));
       this.active.set(id, { content, view, streaming });
@@ -258,9 +266,15 @@ export class DialogueController {
         continue;
       }
       const entry = this.active.get(id);
-      if (!entry || entry.streaming) continue;
+      if (id===streamingId || entry?.streaming) continue;
+      if (!stream?.isStopped && !received.collected && this.onAppearances && this.imageService.config.api?.format==='novelai') {
+        received.collected=true;
+        const rules=collectAppearances(context,message,this.settings,this.assets.settings.style_globalAvatarFallback);
+        if (rules) this.onAppearances(rules).catch(this.onError);
+      }
+      if (!entry && received.auto) continue;
       this.received.delete(id);
-      if (this.imageService.config.mode === 'auto' && !stream?.isStopped) entry.view.generateImages?.();
+      if (received.auto && this.imageService.config.mode === 'auto' && !stream?.isStopped) entry.view.generateImages?.();
     }
     const diagnostics = [...this.active].flatMap(([mesid, entry]) => entry.view.diagnostics.map(issue => ({ mesid, ...issue })));
     const signature = JSON.stringify(diagnostics);

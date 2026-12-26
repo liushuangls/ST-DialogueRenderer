@@ -69,14 +69,16 @@ export const novelaiImages={
   async generate({base,key,model,request=fetch,style,prepareReference},input,signal) {
     if (!style || style.model!==model) throw new RequestError(409,'NAI 模板与模型不一致，请刷新设置');
     const positive=prompt(input,style);
-    const negative=style.negative ?? defaultNegative;
+    const negative=input.negative ?? style.negative ?? defaultNegative;
     const sampling=samplingOf(style.sampling,model);
     if (style.sampling!=null && !sampling) throw new RequestError(422,'画风模板的采样参数与当前模型不匹配，请重新编辑模板');
     const characters=tags(input).slice(1);
     const char_captions=characters.map(char_caption=>({char_caption,centers:[{x:0.5,y:0.5}]}));
     const params={
-      params_version:3,width:input.transparent?1024:1216,height:input.transparent?1024:832,
-      seed:randomInt(0x100000000),n_samples:1,...defaultSampling,...sampling,
+      params_version:3,
+      width:input.transparent || input.frame==='square'?1024:input.frame==='portrait'?832:1216,
+      height:input.transparent || input.frame==='square'?1024:input.frame==='portrait'?1216:832,
+      seed:input.seed ?? randomInt(0x100000000),n_samples:1,...defaultSampling,...sampling,
       qualityToggle:false,ucPreset:0,negative_prompt:negative,uncond_scale:1,prefer_brownian:true,
       legacy:false,legacy_v3_extend:false,deliberate_euler_ancestral_bug:false,use_coords:false,
       v4_prompt:{caption:{base_caption:positive,char_captions},use_coords:false,use_order:true},

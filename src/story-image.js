@@ -1,5 +1,6 @@
-import { button, icon, node } from "./story-cards.js?v=2.36.0";
-import { imageErrorMessage } from "./image-service.js?v=2.36.0";
+import { button, icon, node } from "./story-cards.js?v=2.37.0";
+import { imageErrorMessage } from "./image-service.js?v=2.37.0";
+import { editImage } from "./image-editor.js?v=2.37.0";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');
@@ -13,8 +14,10 @@ export function storyImage(doc,entry,content,options,isAlive) {
   const status = node(doc,'small','bd-image-status');
   status.setAttribute('role','status');
   const action = button(doc,'bd-image-action','生成图片','生成图片');
+  const edit = button(doc,'bd-image-edit','编辑重绘','编辑重绘');
+  const lifetime = new AbortController();
   const footer = node(doc,'div','bd-image-footer',status);
-  footer.append(action);
+  footer.append(edit,action);
   card.append(footer);
   let version;
   let dialog;
@@ -27,13 +30,18 @@ export function storyImage(doc,entry,content,options,isAlive) {
   };
   options.imageCleanups.push(()=>{
     close();
+    lifetime.abort();
     reading?.abort();
   });
+  const text=caption.querySelector('.bd-photo-text');
+  const original=text.cloneNode(true);
+  const restore=()=>text.replaceChildren(...original.cloneNode(true).childNodes);
   function show(result) {
     if (!result) {
       if (version) {
         close();
         version = undefined;
+        restore();
         card.querySelector('.bd-image-preview')?.remove();
         action.textContent = '生成图片';
         action.setAttribute('aria-label','生成图片');
@@ -44,7 +52,9 @@ export function storyImage(doc,entry,content,options,isAlive) {
     close();
     version = result.version;
     const img = node(doc,'img','bd-image-result');
-    img.alt = entry.text;
+    if (result.caption) text.textContent=result.caption;
+    else restore();
+    img.alt = result.caption || entry.text;
     img.addEventListener('error',()=>{
       if (isAlive() && img.isConnected) status.textContent = '图片无法显示，请重新生成';
     });
@@ -71,14 +81,23 @@ export function storyImage(doc,entry,content,options,isAlive) {
       action.setAttribute('aria-label','重试');
     }
   }
-  async function generate(automatic) {
+  async function generate(automatic,editing=false) {
     if (!isAlive() || busy || (automatic && version)) return;
     reading?.abort();
-    action.disabled = busy = true;
-    status.textContent = '生成中…';
+    edit.disabled=action.disabled = busy = true;
+    status.textContent = editing?'读取设置…':'生成中…';
     card.setAttribute('aria-busy','true');
     try {
-      const result = await picture.generate(version,automatic);
+      let changes;
+      if (editing) {
+        const draft=await picture.details(version,lifetime.signal);
+        if (!isAlive()) return;
+        status.textContent='';
+        changes=await editImage(doc,service,draft,lifetime.signal);
+        if (!changes || !isAlive()) return;
+        status.textContent='生成中…';
+      }
+      const result = await picture.generate(version,automatic,changes);
       if (!isAlive()) return;
       show(result);
       status.textContent = '';
@@ -87,12 +106,13 @@ export function storyImage(doc,entry,content,options,isAlive) {
     } finally {
       busy = false;
       if (isAlive()) {
-        action.disabled = false;
+        edit.disabled=action.disabled = false;
         card.removeAttribute('aria-busy');
       }
     }
   }
   action.addEventListener('click',event=>{ event.stopPropagation(); void generate(false); });
+  edit.addEventListener('click',event=>{event.stopPropagation(); void generate(false,true);});
   options.autoImages.push(()=>generate(true));
   function refresh() {
     if (!isAlive() || busy || reading) return;

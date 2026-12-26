@@ -1,6 +1,8 @@
-import { storyCardScope } from "./context.js?v=2.36.0";
-import { contentId } from "./portrait-sources.js?v=2.36.0";
-import { speakerName } from "./role-rules.js?v=2.36.0";
+import { storyCardScope } from "./context.js?v=2.37.0";
+import { contentId } from "./portrait-sources.js?v=2.37.0";
+import { speakerName } from "./role-rules.js?v=2.37.0";
+import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.37.0";
+import { SETTINGS_KEY } from "./settings.js?v=2.37.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -121,19 +123,19 @@ export class ImageService {
           return reference(source?.url,name,signal);
         }))).filter(Boolean) : [];
     if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
-    return this.post('generate',{...input,references},signal);
+    return this.post('generate',{format:this.config.api?.format,keepOriginal:!!input.replace,...input,references},signal);
   }
 
   async waitForImage(id,state,signal) {
     while (state.state === 'pending') {
       await new Promise(resolve=>setTimeout(resolve,1500));
       signal.throwIfAborted();
-      state = await this.post('status',{id},signal);
+      state = await this.post('status',{id,details:true},signal);
     }
     return state;
   }
 
-  async redraw(item,signal) {
+  async redraw(item,signal,edits) {
     const {id,version,card,description,participants,naiTags} = item;
     if (item.type === 'avatar') {
       const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card);
@@ -142,7 +144,8 @@ export class ImageService {
     }
     const active = storyCardScope(this.getContext());
     const sameCard = !!card && card === active;
-    const job = await this.submit({id,replace:version,card,description,participants,naiTags,automatic:false},
+    const job = await this.submit({id,replace:version,card,description,participants,naiTags,frame:item.frame,
+      edited:item.edited,automatic:false,...edits},
       ()=>storyCardScope(this.getContext()) === active,signal,sameCard);
     const state = await this.waitForImage(id,job,signal);
     if (state.error || state.state !== 'ready') throw new Error(state.error || '图片未生成，请刷新图库');
@@ -155,10 +158,25 @@ export class ImageService {
     // All devices hash the same message identity. The server selects the authenticated account.
     const identity = [scope,entry.room,entry.name,participants,entry.text];
     if (entry.naiTags) identity.push(entry.naiTags);
+    if (entry.frame) identity.push(entry.frame);
     const key = JSON.stringify(identity);
     const hash = contentId(new Blob([key]));
+    const draft=()=>{
+      const input={description:entry.text,participants,naiTags:entry.naiTags,frame:frameFor(entry),card};
+      if (this.config.api?.format==='novelai' && participants.length) {
+        const context=this.getContext();
+        const book=appearanceBook(context,context.extensionSettings?.[SETTINGS_KEY]?.portraitRules,
+          this.assets.settings?.style_globalAvatarFallback);
+        const profiles=participants.map(name=>book.lookup(name)?.tags);
+        if (profiles.some(Boolean)) {
+          const [scene,...actors]=entry.naiTags || [entry.text];
+          input.naiTags=[scene,...profiles.map((tags,i)=>mergeAppearance(actors[i] || '',tags) || 'other')];
+        }
+      }
+      return input;
+    };
     const read = async (id,signal) => {
-      let state = await this.post('status',{id},signal);
+      let state = await this.post('status',{id,details:true},signal);
       if (state.state === 'empty' && this.legacyAccount != null && !state.error) {
         const oldId = await contentId(new Blob([JSON.stringify([this.legacyAccount,...identity])]));
         const old = await this.db.readStoryImage(['result',oldId]);
@@ -169,26 +187,38 @@ export class ImageService {
       }
       return state;
     };
-    const run = async (generate,replace,automatic,signal)=>{
+    const run = async (generate,replace,automatic,signal,edits)=>{
       const id = await hash;
       let state = await read(id,signal);
+      if (edits && (state.state==='pending' || state.version!==replace)) throw new Error('图片已变化，请刷新后再编辑');
       if (generate && state.state !== 'pending' && (state.state === 'empty' || state.version === replace)) {
-        state = await this.submit({id,replace,automatic,card,description:entry.text,participants,naiTags:entry.naiTags},isCurrent,signal);
+        const input=draft();
+        if (state.item?.edited) {
+          const {description,frame,naiTags}=state.item;
+          Object.assign(input,{description,frame,naiTags,edited:true});
+        }
+        state = await this.submit({id,replace,automatic,...input,...edits},isCurrent,signal);
       }
       state = await this.waitForImage(id,state,signal);
       if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);
       if (state.state === 'empty' && !generate) return null;
       if (state.state !== 'ready' || !/^\d+$/.test(state.version)) throw new Error('未能读取服务器上的图片，请重试');
-      return {url:pictureUrl({id,version:state.version}),version:state.version,error:state.error};
+      return {url:pictureUrl({id,version:state.version}),version:state.version,error:state.error,
+        caption:state.item?.edited ? state.item.description : edits?.description};
     };
     return {
+      details:async (version,signal)=>{
+        const state=await read(await hash,signal);
+        if (state.state==='pending' || state.version!==version) throw new Error('图片已变化，请刷新后再编辑');
+        return state.item?.description ? state.item : draft();
+      },
       load: signal => this.pending.get(key)?.promise ?? run(false,null,false,signal),
-      generate: (replace,automatic) => {
+      generate: (replace,automatic,edits) => {
         if (this.pending.has(key)) return this.pending.get(key).promise;
         if (this.config.mode === 'off') throw new Error('生图已关闭');
         const controller = new AbortController();
         const timer = setTimeout(()=>controller.abort(new DOMException('生图等待超时','TimeoutError')),270000);
-        const promise = run(true,replace,automatic,controller.signal).finally(()=>{
+        const promise = run(true,replace,automatic,controller.signal,edits).finally(()=>{
           clearTimeout(timer);
           if (this.pending.get(key)?.controller === controller) this.pending.delete(key);
         });

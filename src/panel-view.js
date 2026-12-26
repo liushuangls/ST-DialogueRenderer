@@ -1,5 +1,5 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.36.0";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.36.0";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.37.0";
+import { builtinPortraitUrl } from "./avatar-pool.js?v=2.37.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -221,7 +221,7 @@ export function avatarItemHTML(avatar, blobUrl, color, source) {
       <button class="bam-action-btn bam-btn-actions" data-name="${name}" title="管理头像" aria-label="管理${name}的头像" aria-expanded="false">${icon('expand')}</button>
     </div>
     <div class="bam-row-edit" hidden>
-      <div class="bam-row-actions">${[['replace','上传替换'],['aliases','别名'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除']].map(([key,title]) =>
+      <div class="bam-row-actions">${[['replace','上传替换'],['aliases','别名'],['appearance','外貌档案'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除']].map(([key,title]) =>
         `<button class="bam-action-btn bam-btn-${key}" data-name="${name}">${title}</button>`).join('')}</div>
       <div class="bam-row-images">
         <button type="button" class="bam-action-btn bam-btn-gallery" data-name="${name}">图库选图</button>

@@ -1,9 +1,10 @@
-import { registerTemplates } from './nai-templates.mjs';
+import { readTemplate, registerTemplates } from './nai-templates.mjs';
+import { defaultNegative, negativeLimit } from './nai-metadata.mjs';
 import { cardScope, galleryItem, picturePath, registerGallery, result, savePicture } from './gallery.mjs';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { toWebP } from './webp.mjs';
 import { imageConnections } from './connection.mjs';
 import { publicError, RequestError } from './errors.mjs';
@@ -59,6 +60,29 @@ function parseInput(body,allowReferences) {
   return {description,participants,references:images,naiTags};
 }
 
+async function storyOptions(scope,body,input,connection) {
+  const {frame,styleId,negative,seed}=body;
+  if (frame!==undefined) {
+    if (!['portrait','square','landscape'].includes(frame)) throw new RequestError(400,'画幅无效，请重新选择');
+    input.frame=frame;
+    input.size={portrait:'1024x1536',square:'1024x1024',landscape:'1536x1024'}[frame];
+  }
+  if (!connection.style) {
+    if (styleId!==undefined || negative!==undefined || seed!==undefined) throw new RequestError(409,'生图接口已切换，请重新打开编辑器');
+    return;
+  }
+  if (styleId!==undefined) {
+    const style=await readTemplate(scope,styleId);
+    // This connection belongs to this job only. Never change the account's default template.
+    connection.style=style;
+    connection.model=style.model;
+  }
+  if (negative!==undefined && (typeof negative!=='string' || negative.length>negativeLimit)) throw new RequestError(400,'负面提示词无效');
+  if (seed!==undefined && (!Number.isSafeInteger(seed) || seed<0 || seed>0xffffffff)) throw new RequestError(400,'Seed 必须为 0 至 4294967295 的整数');
+  input.negative=negative ?? connection.style.negative ?? defaultNegative;
+  input.seed=seed ?? randomInt(0x100000000);
+}
+
 // Authentication and CSRF checks are performed by Luker before mounting the router.
 export function registerImages(router,readSecret,options={}) {
   const connections = imageConnections({readJSON,atomicWrite,readSecret,...options});
@@ -98,7 +122,9 @@ export function registerImages(router,readSecret,options={}) {
   route('post','/status',async(scope,req,res)=>{
     const path = picturePath(scope.dir,req.body?.id);
     if (running.has(path)) return res.json({state:'pending'});
-    res.json({...await result(path),error:failures.get(path)});
+    const state=await result(path);
+    if (state.version && req.body.details) state.item=await galleryItem(scope.dir,req.body.id);
+    res.json({...state,error:failures.get(path)});
   });
 
   // A v2.21 device may contain an existing result. Never overwrite a shared image.
@@ -117,7 +143,7 @@ export function registerImages(router,readSecret,options={}) {
     res.json({...await result(path),imported});
   });
 
-  async function renderAndSave(path,provider,connection,input,details) {
+  async function renderAndSave(path,provider,connection,input,details,keepOriginal=false) {
     try { await mkdir(dirname(path),{recursive:true,mode:0o700}); }
     catch (error) { throw publicError(error,'无法创建酒馆图库目录'); }
     const bytes = await provider.generate(connection,input,AbortSignal.timeout(240000));
@@ -131,7 +157,8 @@ export function registerImages(router,readSecret,options={}) {
     try {
       await savePicture(path,output,{...details,participants:input.participants,
         model:connection.model,prompt:provider.prompt(input,connection.style),
-        styleName:connection.style?.name,naiTags:input.naiTags});
+        styleName:connection.style?.name,styleId:connection.style?.id,naiTags:input.naiTags,
+        frame:input.frame,negative:input.negative,seed:input.seed},{keepOriginal});
     } catch (error) {
       throw publicError(error,'图片已生成，但写入酒馆图库失败');
     }
@@ -168,21 +195,31 @@ export function registerImages(router,readSecret,options={}) {
   route('post','/generate',async(scope,req,res)=>{
     const body = req.body;
     const path = picturePath(scope.dir,body?.id);
-    if (running.has(path)) return res.status(202).json({state:'pending'});
+    const pending=()=>{
+      if (body.edited) throw new RequestError(409,'图片正在生成，请完成后重新编辑');
+      return res.status(202).json({state:'pending'});
+    };
+    if (running.has(path)) return pending();
     const {provider,connection,public:state} = await connections.generation(scope);
     if (state.mode === 'off' || (body.automatic && state.mode !== 'auto')) throw new RequestError(409,'生图模式已变更，请刷新');
     const input = parseInput(body,state.references);
     const card = cardScope(body.card);
+    if (body.format && body.format!==state.api.format) throw new RequestError(409,'生图接口已切换，请刷新后再试');
+    await storyOptions(scope,body,input,connection);
     if (body.replace && (await galleryItem(scope.dir,body.id))?.type === 'avatar') {
       throw new RequestError(409,'无法用剧情配图覆盖头像，请更新绘境后重新生成');
     }
     const current = await result(path);
-    if (running.has(path)) return res.status(202).json({state:'pending'});
+    if (running.has(path)) return pending();
     // A late duplicate must not replace a newer result, even after the first job has finished.
     if (body.replace && current.state === 'empty') throw new RequestError(409,'图片已删除，请刷新');
-    if (current.state === 'ready' && body.replace !== current.version) return res.json(current);
+    if (current.state === 'ready' && body.replace !== current.version) {
+      if (body.edited) throw new RequestError(409,'图片已变化，请刷新后再编辑');
+      return res.json(current);
+    }
     running.set(path,work(path,async()=>{
-      await renderAndSave(path,provider,connection,input,{type:'story',card,description:input.description});
+      await renderAndSave(path,provider,connection,input,{type:'story',card,description:input.description,
+        edited:body.edited===true},body.keepOriginal===true);
     }));
     res.status(202).json({state:'pending'});
   });

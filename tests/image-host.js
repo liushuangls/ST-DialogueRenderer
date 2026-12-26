@@ -99,13 +99,17 @@ export function imageHost(context,generate) {
       pictures.delete(id);
       return Response.json({deleted:true});
     }
-    if (url.endsWith('/status')) return Response.json(pictures.get(id) || {state:'empty'});
+    if (url.endsWith('/status')) {
+      const item=pictures.get(id);
+      return Response.json(item?{...item,...(body.details && {item})}:{state:'empty'});
+    }
     if (url.endsWith('/generate') || url.endsWith('/import')) {
       requests.push({url,options,body});
       const error=await generate?.(requests.length);
       if (error) return error;
       const ready={state:'ready',type:'story',version:String(requests.length),fileSize:requests.length*524288,id,card:body.card || '',time:Date.now(),model:settings.model,
-        description:body.description,participants:body.participants,prompt:body.description};
+        description:body.description,participants:body.participants,prompt:body.description,styleId:body.styleId||settings.styleId,
+        frame:body.frame,seed:body.seed??123,negative:body.negative,edited:body.edited,naiTags:body.naiTags};
       pictures.set(id,ready);
       return Response.json({...ready,imported:url.endsWith('/import')});
     }

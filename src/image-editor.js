@@ -1,0 +1,155 @@
+import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.37.0";
+import { frameFor } from "./appearance.js?v=2.37.0";
+import { storyCardScope } from "./context.js?v=2.37.0";
+
+const frames=[
+  ['portrait','竖图','832 × 1216','2:3'],
+  ['square','方图','1024 × 1024','1:1'],
+  ['landscape','横图','1216 × 832','3:2'],
+];
+
+// Work on a private draft. Returning null never posts a generation job or edits chat text.
+export async function editImage(doc,service,item,signal) {
+  const {api,styleId,references}=service.config;
+  const nai=api?.format==='novelai';
+  const templates=nai ? (await service.post('nai-templates',{},AbortSignal.timeout(15000))).items : [];
+  if (signal.aborted) return null;
+  if (nai && !templates.length) throw new Error('请先在图库保存画风模板');
+  const dialog=doc.createElement('dialog');
+  dialog.className='bd-redraw';
+  if (doc.querySelector('#bam-container[data-theme=dark]') || doc.querySelector('.bd-content[data-bd-color-mode=dark]')) dialog.classList.add('bd-redraw-dark');
+  dialog.setAttribute('aria-label','编辑重绘');
+  dialog.innerHTML=`
+    <header><strong>编辑重绘</strong><button type="button" aria-label="关闭">×</button></header>
+    <section>
+      <label>画面描述<textarea class="bd-redraw-description" rows="3" maxlength="16000"></textarea></label>
+      <fieldset><legend>画幅</legend><div class="bd-frames"></div></fieldset>
+      <div class="bd-redraw-nai">
+        <label>画风模板<select></select></label>
+        <div class="bd-redraw-tags"></div>
+        <small>NAI 优先使用英文标签。只改中文图注不会改变已有标签。</small>
+        <label>负面提示词（UC）<textarea class="bd-redraw-negative" rows="3"></textarea></label>
+        <label>Seed（留空随机）<span class="bd-redraw-seed">
+          <input type="text" inputmode="numeric" maxlength="10" placeholder="随机">
+          <button type="button">沿用原图</button></span></label>
+      </div>
+      <small class="bd-redraw-ref"></small>
+    </section>
+    <footer><small role="status"></small><button type="button" class="bd-redraw-submit">确认生成</button></footer>`;
+  const find=s=>dialog.querySelector(s);
+  const description=find('textarea');
+  description.value=item.description;
+  let frame=frameFor({...item,text:item.description});
+  const group=find('.bd-frames');
+  for (const [id,label,dimensions,ratio] of frames) {
+    const option=doc.createElement('button');
+    option.type='button';
+    option.value=id;
+    option.innerHTML='<i></i><b>'+label+'</b><small>'+(nai?dimensions:ratio)+'</small>';
+    option.setAttribute('aria-pressed',String(frame===id));
+    option.onclick=()=>{
+      frame=id;
+      for (const b of group.children) b.setAttribute('aria-pressed',String(b===option));
+    };
+    group.append(option);
+  }
+  const select=find('select'),negative=find('.bd-redraw-negative'),seed=find('input');
+  const tagInputs=[];
+  if (!nai) find('.bd-redraw-nai').remove();
+  else {
+    for (const t of templates) {
+      const option=doc.createElement('option');
+      option.value=t.id;
+      option.textContent=t.name+' · '+t.model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-',' ');
+      select.append(option);
+    }
+    const initial=templates.find(t=>t.id===item.styleId) ||
+      templates.find(t=>!item.styleId && t.name===item.styleName && t.model===item.model) ||
+      templates.find(t=>t.id===styleId);
+    if (!initial) throw new Error('画风模板已变化，请刷新图库');
+    select.value=initial.id;
+    negative.maxLength=negativeLimit;
+    negative.value=item.negative ?? initial.negative ?? defaultNegative;
+    const drafts=new Map();
+    let active=initial.id;
+    select.onchange=()=>{
+      drafts.set(active,negative.value);
+      active=select.value;
+      negative.value=drafts.get(active) ?? templates.find(t=>t.id===active).negative ?? defaultNegative;
+    };
+    for (const [i,name] of ['场景',...item.participants].entries()) {
+      const label=doc.createElement('label');
+      label.textContent=name+'标签';
+      const field=doc.createElement('textarea');
+      field.rows=2;
+      field.spellcheck=false;
+      field.value=item.naiTags?.[i] || '';
+      label.append(field);
+      find('.bd-redraw-tags').append(label);
+      tagInputs.push(field);
+    }
+    const reuse=find('.bd-redraw-seed button');
+    reuse.disabled=!Number.isInteger(item.seed);
+    if (reuse.disabled) reuse.textContent='未记录';
+    reuse.onclick=()=>{seed.value=String(item.seed);};
+  }
+  const ref=find('.bd-redraw-ref');
+  ref.hidden=!references || !item.participants.length || !!item.card && item.card===storyCardScope(service.getContext());
+  ref.textContent='当前角色卡与原图不同，本次不使用参考图。';
+  const status=find('[role=status]');
+  status.textContent=(item.version?'原图保留在图库。':'')+'仅本张生效，生成可能消耗额度。';
+  const win=doc.defaultView,viewport=win.visualViewport;
+  const layout=()=>{
+    const w=viewport?.width || win.innerWidth,h=viewport?.height || win.innerHeight;
+    dialog.style.width=Math.min(540,w-24)+'px';
+    dialog.style.maxHeight=Math.max(160,h-24)+'px';
+    dialog.style.left=((viewport?.offsetLeft || 0)+w/2)+'px';
+    dialog.style.top=((viewport?.offsetTop || 0)+h/2)+'px';
+    const focus=doc.activeElement;
+    if (dialog.contains(focus) && focus.matches('textarea,input,select')) focus.scrollIntoView?.({block:'nearest'});
+  };
+  return new Promise(resolve=>{
+    const exit=value=>{
+      win.removeEventListener('resize',layout);
+      viewport?.removeEventListener('resize',layout);
+      viewport?.removeEventListener('scroll',layout);
+      signal.removeEventListener('abort',cancel);
+      dialog.remove();
+      resolve(value);
+    };
+    const cancel=()=>exit(null);
+    signal.addEventListener('abort',cancel,{once:true});
+    dialog.oncancel=cancel;
+    dialog.onclose=cancel;
+    dialog.onkeydown=event=>event.stopPropagation();
+    find('header button').onclick=cancel;
+    find('.bd-redraw-submit').onclick=()=>{
+      const result={description:description.value.trim(),frame,edited:true,format:api?.format};
+      status.classList.add('bd-error');
+      if (!result.description) {status.textContent='请填写画面描述';return;}
+      if (nai) {
+        const tags=tagInputs.map(field=>field.value.trim());
+        while (tags.length && !tags.at(-1)) tags.pop();
+        if (tags.some(t=>!t) || tags.join('').length>8000) {
+          status.textContent='请按顺序填写场景和人物标签，合计不超过 8000 字';return;
+        }
+        const number=seed.value.trim();
+        if (number && (!/^\d+$/.test(number) || Number(number)>0xffffffff)) {
+          status.textContent='Seed 应为 0 至 4294967295 的整数';return;
+        }
+        result.naiTags=tags.length?tags:undefined;
+        result.styleId=select.value;
+        result.negative=negative.value;
+        if (number) result.seed=Number(number);
+      }
+      exit(result);
+    };
+    doc.body.append(dialog);
+    layout();
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute('open','');
+    win.addEventListener('resize',layout);
+    viewport?.addEventListener('resize',layout);
+    viewport?.addEventListener('scroll',layout);
+  });
+}
