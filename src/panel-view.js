@@ -1,5 +1,4 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.39.0";
-import { builtinPortraitUrl } from "./avatar-pool.js?v=2.39.0";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.40.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -67,51 +66,32 @@ function avatarView() {
       </button>
     </div>
     <div id="bam-sync-error" role="alert" hidden></div>
+    <div class="bam-list-head bam-role-heading"><strong>选择角色</strong><span id="bam-stats"></span></div>
+    <form class="bam-line" id="bam-filter-avatars">
+      ${search('搜索或输入角色名')}
+      <button type="submit" class="bam-primary" id="bam-add-person">添加角色</button>
+    </form>
     <div id="bam-role-editor" hidden></div>
-    <div class="bam-add-actions">
-      <details id="bam-pool" class="bam-pool">
-        <summary><span class="bam-primary">${icon('image')}从头像池选择</span><span class="bam-back">${icon('back')}<span>选择头像</span></span></summary>
-        ${search('搜索头像、作品或分组')}${gallery()}
-      </details>
-      <button id="bam-upload-area" type="button" title="点击或拖入图片，最大 2 MB">${icon('upload')}上传头像</button>
-      <button type="button" id="bam-gallery-avatar">${icon('image')}从图库选择</button>
-      <button class="bam-btn-generate" id="bam-new-avatar" type="button" hidden>${icon('sparkle')}生成头像</button>
-      <input id="bam-file-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
-    </div>
-    <div id="bam-alias-input-area" hidden>
-      <div class="bam-line">
-        <img id="bam-preview-img" alt="选中的头像">
-        <label class="bam-grow">角色名<input type="text" id="bam-alias-input" placeholder="与台词中的姓名一致" autocomplete="off"></label>
-      </div>
-      <details class="bam-colors"><summary>角色标记色</summary>
-        <div class="bam-line">${['#58a6ff','#f47b67','#45ddc0','#e78bff','#f0b232','#ff9a76','#7ee787','#d2a8ff'].map(color =>
-          `<button type="button" class="bam-color-dot" data-color="${color}" style="--dot:${color}" aria-label="标记色 ${color}"></button>`).join('')}
-          <input id="bam-color-input" type="color" value="#58a6ff" aria-label="自定义标记色"></div>
-      </details>
-      <div class="bam-end"><button id="bam-btn-cancel-upload">取消</button><button class="bam-primary" id="bam-btn-confirm-upload">保存头像</button></div>
-    </div>
+    <div id="bam-avatar-list"></div>
+    <div id="bam-no-avatar-match" class="bam-no-results" hidden>没有同名角色。点「添加角色」为此人设计形象。</div>
     <div id="bam-role-list"></div>
     <details id="bam-avatar-moods" class="bam-options">
       <summary>情绪与差分匹配</summary>
       <small>匹配词决定使用哪张情绪差分，未匹配时使用基础头像。</small>
       <div class="bam-groups"></div>${saveBar('mood','词表')}
     </details>
-    <div class="bam-assigned">
-      <div class="bam-list-head"><strong>已指定头像</strong><span id="bam-stats"></span></div>
-      <div id="bam-filter-avatars" hidden>${search('搜索角色名')}</div>
-      <div id="bam-avatar-list"></div>
-      <div id="bam-no-avatar-match" class="bam-no-results" hidden>没有找到该角色</div>
-    </div>
     <label class="bam-toggle" id="bam-fallback">
       <span>同名角色共用全局头像<small>仅在本卡没有指定头像时使用</small></span>
       <input id="bam-chk-global-avatar-fallback" type="checkbox" role="switch">
     </label>`;
 }
 
+export function poolSelectionHTML() {
+  return `${search('搜索头像、作品或分组')}${gallery()}`;
+}
+
 export function emptyAvatars() {
-  return `<div class="bam-empty"><div aria-hidden="true">${['ghibli01.webp', 'anime03.webp', 'ghero01.webp'].map(file =>
-    `<img alt="" src="${escapeText(builtinPortraitUrl({file}))}">`).join('')}</div>
-    <strong>还没有指定头像</strong><small>未指定时，自动从简单头像组分配</small></div>`;
+  return '<div class="bam-empty"><strong>还没有角色</strong><small>输入姓名开始设计，聊天中出现的人物也会列在这里。</small></div>';
 }
 
 function poolView() {
@@ -208,26 +188,23 @@ export function panelHTML() {
   </div>`;
 }
 
-export function avatarItemHTML(avatar, blobUrl, color, source) {
-  const name = escapeText(avatar.displayName || avatar.alias);
-  const url = escapeText(blobUrl);
-  const dot = /^#[\da-f]{6}$/i.test(color) ? `<i style="--dot:${color}"></i>` : '';
-  const info = [avatar.fileSize && (avatar.fileSize / 1024).toFixed(1) + ' KB', avatar.mimeType?.split('/')[1]?.toUpperCase()].filter(Boolean);
-  return `<div class="bam-avatar-item" data-name="${name}">
+export function avatarItemHTML(avatar,blobUrl,color,source,{assigned=true,profile=false}={}) {
+  const name=escapeText(avatar.displayName || avatar.alias);
+  const dot=/^#[\da-f]{6}$/i.test(color)?`<i style="--dot:${color}"></i>`:'';
+  const info=[source,profile && 'NAI 标签',assigned && avatar.fileSize && (avatar.fileSize/1024).toFixed(1)+' KB',
+    assigned && avatar.mimeType?.split('/')[1]?.toUpperCase()].filter(Boolean);
+  return `<div class="bam-avatar-item" data-name="${name}" data-assigned="${assigned}">
     <div class="bam-line">
-      <button class="bam-avatar-thumb" aria-label="查看${name}的大图" data-preview-src="${url}" data-preview-title="${name}"><img src="${url}" alt=""></button>
-      <div class="bam-grow"><strong title="${name}">${name}</strong><small>${dot}${source} · ${escapeText(info.join(' · '))}</small></div>
-      <button class="bam-action-btn bam-btn-pool" data-name="${name}" title="从头像池选择" aria-label="为${name}从头像池选择">${icon('image')}</button>
-      <button class="bam-action-btn bam-btn-actions" data-name="${name}" title="管理头像" aria-label="管理${name}的头像" aria-expanded="false">${icon('expand')}</button>
+      <button type="button" class="bam-action-btn bam-person-design bam-grow" data-name="${name}" aria-label="为${name}设计形象">
+        <span class="bam-role-photo">${blobUrl?`<img alt="" src="${escapeText(blobUrl)}">`:icon('user')}</span>
+        <span class="bam-grow"><strong>${name}</strong><small>${dot}${escapeText(info.join(' · '))}</small></span>
+        ${icon('sparkle')}<span class="bam-design-label">形象设计</span>
+      </button>
+      <button type="button" class="bam-action-btn bam-btn-actions" aria-label="${name}的更多操作" aria-expanded="false" data-name="${name}">${icon('more')}</button>
     </div>
     <div class="bam-row-edit" hidden>
-      <div class="bam-row-actions">${[['replace','上传替换'],['aliases','别名'],['appearance','外貌档案'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除']].map(([key,title]) =>
-        `<button class="bam-action-btn bam-btn-${key}" data-name="${name}">${title}</button>`).join('')}</div>
-      <div class="bam-row-images">
-        <button type="button" class="bam-action-btn bam-btn-gallery" data-name="${name}">图库选图</button>
-        <button type="button" class="bam-action-btn bam-btn-reference" data-name="${name}">${icon('image')}生图参考图</button>
-        <button type="button" class="bam-action-btn bam-btn-generate" data-name="${name}" hidden>${icon('sparkle')}生成头像</button>
-      </div>
+      <div class="bam-row-actions">${(assigned?[['aliases','别名'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除头像']]:[['aliases','别名']]).map(([key,title]) =>
+        `<button type="button" class="bam-action-btn bam-btn-${key}" data-name="${name}">${title}</button>`).join('')}</div>
       <form class="bam-rename" hidden><input type="text" aria-label="新角色名" required><button type="submit" class="bam-primary">保存</button><button type="button">取消</button></form>
       <div class="bam-mood-panel" data-name="${name}" hidden></div>
     </div>

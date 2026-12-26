@@ -1,23 +1,23 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.39.0";
-import { mergeAppearance } from "../src/appearance.js?v=2.39.0";
-import { imageHost } from "./image-host.js?v=2.39.0";
-import { contentId } from "../src/portrait-sources.js?v=2.39.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.0";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.0";
+import { imageHost } from "./image-host.js?v=2.40.0";
+import { contentId } from "../src/portrait-sources.js?v=2.40.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.39.0";
-import { importExplore } from "../src/nai-import.js?v=2.39.0";
-import { AvatarDB } from "../src/storage.js?v=2.39.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.39.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.39.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.39.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.39.0";
-import { createExtension } from "../src/extension.js?v=2.39.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.39.0";
+import { ImageService } from "../src/image-service.js?v=2.40.0";
+import { importExplore } from "../src/nai-import.js?v=2.40.0";
+import { AvatarDB } from "../src/storage.js?v=2.40.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.0";
+import { createExtension } from "../src/extension.js?v=2.40.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.39.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.39.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.40.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -712,9 +712,13 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
     await f.db.addMoodAvatar(card,'A','mood-calm',new Blob(['smile'],{type:'image/png'}));
     await f.app.refresh();
     doc.querySelector('.dc-msg-avatar').click();
-    // The editor opens after the panel import and async portrait lookups.
+    for (let i=0; i<25 && !doc.querySelector('.bam-design-name'); i++) await tick();
+    assert.equal(doc.querySelector('.bam-design-name').textContent,'A');
+    await tick();
+    doc.querySelector('.bam-design .bam-back').click();
+    doc.querySelector('.bam-btn-actions').click();
+    doc.querySelector('.bam-btn-aliases').click();
     const editor = () => doc.querySelector('#bam-role-editor form');
-    for (let i=0; i<25 && !editor(); i++) await tick();
     const form = editor();
     assert.ok(form, 'avatar click did not open the role editor');
     assert.equal(f.app.panel.currentTab,'avatar');
@@ -736,7 +740,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.39.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -848,10 +852,9 @@ test('story images, gallery redraw and avatar preview show the server moderation
     assert.equal(body.querySelector('.bd-image-result'),image);
     assert.equal(message.textContent,'上次重绘失败，'+output);
     await panel._switchTab('avatar');
-    doc.getElementById('bam-new-avatar').click();await tick();
-    const editor=doc.querySelector('#bam-portrait-tool');
-    editor.querySelector('input[type=text]').value='甲';
-    const prompt=editor.querySelector('textarea');
+    panel.roles.open('甲');await tick();
+    const editor=doc.querySelector('.bam-design');
+    const prompt=editor.querySelector('.bam-portrait-ai textarea');
     prompt.value='微笑';
     prompt.dispatchEvent(new f.dom.window.Event('input'));
     editor.querySelector('.bam-tool-start').click();await tick();
@@ -1069,25 +1072,27 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     await service.refresh();
     const panel=await f.app.openManager();
     panel._getImageMeta=async()=>({width:1024,height:1024});
-    const current=()=>doc.querySelector('#bam-portrait-tool');
+    const current=()=>doc.querySelector('.bam-design');
     const row=()=>panel._row('甲');
-    assert.ok(doc.getElementById('bam-new-avatar').hidden);
-    assert.ok(row().querySelector('.bam-btn-generate').hidden);
-    row().querySelector('.bam-btn-actions').click();
-    row().querySelector('.bam-btn-reference').click(); await tick();
+    assert.equal(doc.getElementById('bam-new-avatar'),null);
+    row().querySelector('.bam-person-design').click();await tick();
+    assert.equal(current().querySelector('.bam-tool-start').hidden,true);
     assert.match(current().querySelector('.bam-current-image strong').textContent,/当前头像/);
     const upload=current().querySelector('input[type=file]');
     Object.defineProperty(upload,'files',{value:[new Blob(['custom'],{type:'image/png'})]});
     upload.dispatchEvent(new f.dom.window.Event('change')); await tick();
+    assert.equal(await (await f.db.get(scope,'甲')).imageBlob.text(),'old');
     assert.equal(await f.db.getMoodAvatar(scope,'甲',IMAGE_REFERENCE),null);
-    current().querySelector('.bam-tool-save').click(); await tick();
+    current().querySelector('.bam-ref-save').click(); await tick();
     assert.equal(await (await f.db.getMoodAvatar(scope,'甲',IMAGE_REFERENCE)).imageBlob.text(),'custom');
+    current().querySelector('.bam-discard').click();
+    current().querySelector('.bam-back').click();
+    row().querySelector('.bam-btn-actions').click();
     row().querySelector('.bam-btn-mood-toggle').click();await tick();
     assert.match(row().querySelector('.bam-mood-panel small').textContent,/已上传 0\//);
     await service.refresh({mode:'auto'});
     await panel._switchTab('avatar');
-    assert.ok(!doc.getElementById('bam-new-avatar').hidden);
-    row().querySelector('.bam-btn-generate').click();await tick();
+    row().querySelector('.bam-person-design').click();await tick();
     assert.equal(host.requests.length,0);
     const generate=current().querySelector('.bam-tool-start');
     assert.ok(generate.disabled);
@@ -1114,13 +1119,14 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     assert.equal(saved.fileName,'甲.webp');
     assert.equal(await saved.imageBlob.text(),'webp2');
     assert.equal(await (await f.db.getMoodAvatar(scope,'甲',IMAGE_REFERENCE)).imageBlob.text(),'custom');
-    row().querySelector('.bam-btn-reference').click();await tick();
     doc.defaultView.confirm=()=>true;
-    current().querySelector('.bam-tool-reset').click();await tick();
+    current().querySelector('.bam-ref-clear').click();await tick();
     assert.equal(await f.db.getMoodAvatar(scope,'甲',IMAGE_REFERENCE),null);
     assert.equal((await f.app.assets.resolveReference('甲')).custom,false);
-    doc.getElementById('bam-new-avatar').click(); await tick();
-    current().querySelector('input[type=text]').value='乙';
+    current().querySelector('.bam-back').click();
+    doc.querySelector('#bam-filter-avatars input').value='乙';
+    doc.querySelector('#bam-add-person').click(); await tick();
+    assert.equal(current().querySelector('.bam-design-name').textContent,'乙');
     const other=current().querySelector('textarea');
     other.value='一位戴眼镜的摄影师';
     other.dispatchEvent(new f.dom.window.Event('input'));
@@ -1140,7 +1146,7 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     names.dispatchEvent(new f.dom.window.Event('change'));await tick();
     assert.equal(tiles().length,1);
     tiles()[0].click();
-    const viewer=()=>doc.querySelector('.bam-gallery-overlay');
+    const viewer=()=>doc.querySelector('.bam-gallery-overlay:last-child');
     const redraw=viewer().querySelector('[data-action=redraw]');
     assert.equal(redraw.textContent,'再生成一张');
     assert.equal(viewer().querySelector('.bam-gallery-size').textContent,'生成头像 · 5 B');
@@ -1215,7 +1221,8 @@ test('gallery and picker fetch more pages on demand and never replace newer filt
     release();await tick();
     assert.deepEqual([...tiles()].map(t=>t.querySelector('img').alt),['图片3','图片1']);
     await panel._switchTab('avatar');
-    doc.getElementById('bam-gallery-avatar').click();await tick();
+    panel.roles.open('甲');await tick();
+    doc.querySelector('.bam-design .bam-tool-gallery').click();await tick();
     assert.equal(viewer().querySelectorAll('.bam-gallery-tile').length,24);
     viewer().querySelector('.bam-gallery-more').click();await tick();
     assert.equal(viewer().querySelectorAll('.bam-gallery-tile').length,48);
@@ -1269,7 +1276,7 @@ test('gallery filters by card and cast, redraws the right image, and removes its
     assert.equal(names.options.length,2);
     assert.equal(tiles().length,1);
     tiles()[0].click();
-    const viewer=()=>doc.querySelector('.bam-gallery-overlay');
+    const viewer=()=>doc.querySelector('.bam-gallery-overlay:last-child');
     assert.equal(viewer().querySelector('.bam-gallery-prompt').textContent,'窗边的甲');
     assert.equal(viewer().querySelector('.bam-gallery-size').textContent,'剧情配图 · 512.0 KB');
     doc.defaultView.confirm=()=>false;
@@ -1447,6 +1454,69 @@ test('a temporary length or color replaces only that part of a compound hair tag
   assert.equal(mergeAppearance('smile','long blonde hair, freckles'),'smile, long blonde hair, freckles');
 });
 
+test('one role designer handles natural-language NAI avatar edits, opt-in references and tag extraction without cross-saving',async()=>{
+  const f=await fixture(),host=imageHost(f.context,n=>new Response(new Blob(['generated'+n],{type:'image/webp'})));
+  try {
+    const doc=f.dom.window.document,win=f.dom.window,scope=getCurrentCharId(),calls=[];
+    f.context.extensionSettings.connectionManager={selectedProfile:'main',profiles:[{mode:'cc',name:'连接',id:'main'}]};
+    f.context.ConnectionManagerRequestService={sendRequest:async(id,messages)=>{
+      const request=messages[1].content;
+      calls.push(request);
+      return {content:typeof request==='string'?'short hair, green eyes, smiling':JSON.stringify({
+        before:'短发',after:'黑色短发，绿色眼睛',diagnosis:'增加瞳色',subject:'girl',tags:'black hair, short hair, green eyes',
+      })};
+    }};
+    win.createImageBitmap=async()=>({width:200,height:200,close(){}});
+    win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},fillRect(){}});
+    win.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/jpeg;base64,ZmFrZQ==';
+    host.settings.api.format='novelai';
+    await f.app.controller.imageService.refresh({mode:'manual',styleId:'1'});
+    await f.app.setSettings({portraitRules:{[scope]:{appearances:[{name:'林雪',tags:'short hair',locked:false}]}}});
+    const panel=await f.app.openManager();
+    panel._getImageMeta=async()=>({width:640,height:640});
+    assert.ok(panel._row('A'));
+    assert.ok(panel._row('林雪'));
+    assert.equal(doc.querySelectorAll('.bam-add-actions,.bam-row-images').length,0);
+    panel._row('林雪').querySelector('.bam-person-design').click();await tick();
+    const find=s=>doc.querySelector('.bam-design '+s);
+    const file=find('input[type=file]');
+    Object.defineProperty(file,'files',{value:[new Blob(['reference'],{type:'image/png'})]});
+    file.dispatchEvent(new win.Event('change'));await tick();
+    const goal=find('.bam-portrait-ai textarea');
+    goal.value='眼睛改成绿色，微笑';
+    goal.dispatchEvent(new win.Event('input'));
+    find('.bam-design-open').click();
+    assert.equal(find('.bam-tag-content').value,'short hair');
+    assert.equal(find('.bam-design-avatar').disabled,true);
+    assert.equal(find('.bam-use-preview').hidden,false);
+    find('.bam-design-portrait-tab').click();
+    assert.equal(goal.value,'眼睛改成绿色，微笑');
+    assert.equal(calls.length+host.requests.length,0);
+    find('.bam-tool-start').click();await tick();
+    assert.match(calls[0],/short hair.*眼睛改成绿色/);
+    assert.equal(typeof calls[0],'string');
+    assert.equal(host.requests[0].body.description,'short hair, green eyes, smiling');
+    assert.equal(atob(host.requests[0].body.references[0].data),'reference');
+    assert.equal(await f.db.get(scope,'林雪'),null);
+    find('.bam-current-image input').click();
+    find('.bam-tool-start').click();await tick();
+    assert.deepEqual(host.requests[1].body.references,[]);
+    assert.equal(find('.bam-current-image input').checked,false);
+    find('.bam-tool-save').click();await tick();
+    assert.equal(await (await f.db.get(scope,'林雪')).imageBlob.text(),'generated2');
+    find('.bam-design-open').click();
+    assert.equal(find('.bam-design-avatar').disabled,false);
+    find('.bam-design-avatar').click();await tick();
+    assert.equal(calls[2][1].type,'image_url');
+    assert.equal(find('.bam-tag-content').value,'black hair, short hair, green eyes');
+    assert.equal(f.context.extensionSettings.dialogue_renderer.portraitRules[scope].appearances[0].tags,'short hair');
+    find('.bam-design-apply').click();await tick();
+    assert.equal(f.context.extensionSettings.dialogue_renderer.portraitRules[scope].appearances[0].tags,'black hair, short hair, green eyes');
+    assert.equal(await (await f.db.get(scope,'林雪')).imageBlob.text(),'generated2');
+    assert.equal(doc.querySelectorAll('.bam-avatar-item[data-name="林雪"]').length,1);
+  } finally {host.restore();await f.close();}
+});
+
 test('design uses a chosen profile for text and photos, previews both variants at one seed and only applies on request',async()=>{
   const f=await fixture(),host=imageHost(f.context);
   try {
@@ -1464,20 +1534,24 @@ test('design uses a chosen profile for text and photos, previews both variants a
     const original={name:'林雪',tags:'black hair, blue eyes',locked:true};
     await f.app.setSettings({portraitRules:{[scope]:{appearances:[original]}}});
     const saved=()=>f.context.extensionSettings.dialogue_renderer.portraitRules[scope].appearances[0];
-    const panel=await f.app.openManager({speaker:'林雪'});
+    const panel=await f.app.openManager();
+    panel._getImageMeta=async()=>({width:200,height:200});
     const find=s=>doc.querySelector('.bam-design '+s);
     assert.equal(doc.querySelector('#bam-nav-avatar').getAttribute('aria-label'),'角色设置');
-    const open=()=>doc.querySelector('.bam-design-open').click();
+    const open=async()=>{
+      panel._row('林雪').querySelector('.bam-person-design').click();await tick();
+      find('.bam-design-open').click();
+    };
     const select=doc.querySelector('#bam-tab-modules #bam-ai-profile');
     assert.equal(select.options.length,3);
     assert.equal(select.value,'');
     select.value='vision';select.dispatchEvent(new win.Event('change',{bubbles:true}));await tick();
     assert.equal(f.context.extensionSettings.connectionManager.selectedProfile,'primary');
     assert.equal(f.context.extensionSettings.dialogue_renderer.aiProfileId,'vision');
-    open();
+    await open();
     assert.equal(find('.bam-design-profile'),null);
     assert.match(find('.bam-design-hint').textContent,/看图/);
-    find('textarea').value='把眼睛改成琥珀色，其他保持不变';
+    find('.bam-tag-goal').value='把眼睛改成琥珀色，其他保持不变';
     assert.equal(calls.length,0);
     find('.bam-design-run').click();await tick();
     assert.equal(calls[0][0],'vision');
@@ -1495,12 +1569,15 @@ test('design uses a chosen profile for text and photos, previews both variants a
     assert.deepEqual({...a,tags:b.tags},b);
     assert.equal(a.styleId,'1');
     assert.ok(Number.isInteger(a.seed));
+    find('.bam-design-portrait-tab').click();
     const file=find('input[type=file]');
     Object.defineProperty(file,'files',{value:[new Blob(['original metadata'],{type:'image/png'})]});
     file.dispatchEvent(new win.Event('change'));await tick();
     assert.equal(calls.length,1);
     response={...response,tags:'long hair, black hair, amber eyes'};
-    find('.bam-design-run').click();await tick();
+    find('.bam-design-open').click();
+    assert.equal(find('.bam-tag-content').value,'black hair, amber eyes');
+    find('.bam-use-preview').click();await tick();
     const parts=calls[1][1][1].content;
     assert.match(parts[0].text,/black hair, amber eyes/);
     assert.equal(parts[1].image_url.url,'data:image/jpeg;base64,ZmFrZQ==');
@@ -1510,13 +1587,18 @@ test('design uses a chosen profile for text and photos, previews both variants a
     assert.deepEqual(saved(),original);
     find('.bam-design-apply').click();await tick();
     assert.deepEqual(saved(),{...original,tags:response.tags});
+    assert.equal(find('.bam-tag-content').value,response.tags);
+    find('.bam-design-portrait-tab').click();
+    assert.equal(find('.bam-tool-save').hidden,false);
+    find('.bam-discard').click();
+    find('.bam-back').click();
     assert.equal(doc.querySelector('.bam-design'),null);
-    open();
+    await open();
     assert.equal(select.value,'vision');
     response={...response,tags:'bad;@image:private'};
     find('.bam-design-run').click();await tick();
     assert.match(find('[role=status].bam-tool-status').textContent,/标签格式无效/);
-    assert.equal(find('.bam-design-apply').hidden,true);
+    assert.equal(find('.bam-design-apply').disabled,true);
     assert.equal(saved().tags,'long hair, black hair, amber eyes');
     panel.close();
   } finally {host.restore();await f.close();}
@@ -1535,9 +1617,11 @@ test('design never falls back to another profile and discards results after a ca
         before:'未设置',diagnosis:'新增发色',after:'黑发',subject:'girl',tags:'black hair',
       })});});
     }};
-    const panel=await f.app.openManager({speaker:'林雪'});
-    const open=()=>doc.querySelector('.bam-design-open').click();
-    open();
+    const panel=await f.app.openManager();
+    const open=async()=>{
+      panel.roles.open('林雪','tags');await tick();
+    };
+    await open();
     assert.ok(doc.querySelector('.bam-design-run').disabled);
     assert.match(doc.querySelector('.bam-design-hint').textContent,/全局 AI 连接/);
     doc.querySelector('.bam-design .bam-back').click();
@@ -1545,21 +1629,21 @@ test('design never falls back to another profile and discards results after a ca
     assert.match(select.selectedOptions[0].textContent,/失效/);
     select.value='primary';
     select.dispatchEvent(new f.dom.window.Event('change'));await tick();
-    const request=()=>{
-      open();
-      doc.querySelector('.bam-design textarea').value='黑色头发';
+    const request=async()=>{
+      await open();
+      doc.querySelector('.bam-design .bam-tag-goal').value='黑色头发';
       doc.querySelector('.bam-design-run').click();
     };
-    request();
+    await request();
     assert.equal(count,1);
     f.context.characters.push({avatar:'other.png'});
     f.context.characterId=1;
     finish();await tick();
     assert.match(doc.querySelector('.bam-design .bam-tool-status').textContent,/角色卡已切换/);
-    assert.ok(doc.querySelector('.bam-design-apply').hidden);
+    assert.ok(doc.querySelector('.bam-design-apply').disabled);
     f.context.characterId=0;
     doc.querySelector('.bam-design .bam-back').click();
-    request();
+    await request();
     f.dom.window.confirm=()=>true;
     doc.querySelector('.bam-design .bam-back').click();
     assert.equal(signal.aborted,true);
@@ -1600,10 +1684,12 @@ test('new NAI replies save per-card appearance once, keep aliases and temporary 
     assert.equal(host.requests[0].body.frame,'square');
     assert.deepEqual(host.requests[0].body.naiTags,[scene,'girl, smiling, brown hair, green eyes','boy, standing, holding camera, black hair']);
     const panel=await f.app.openManager({speaker:'林雪'});
-    const field=s=>doc.querySelector('.bam-appearance '+s);
-    assert.equal(field('textarea').value,'brown hair, green eyes');
+    await tick();
+    doc.querySelector('.bam-design-open').click();
+    const field=s=>doc.querySelector('.bam-design-labels '+s);
+    assert.equal(field('.bam-tag-content').value,'brown hair, green eyes');
     field('[role=switch]').click();
-    field('.bam-primary').click();await tick();
+    doc.querySelector('.bam-design-apply').click();await tick();
     assert.equal(rules()[scope].appearances[0].locked,true);
     panel.close();
     await send(['@image:林雪|染了蓝发 @frame:portrait @nai:1girl, full body;girl, blue hair, walking','@appearance:林雪|blue hair']);

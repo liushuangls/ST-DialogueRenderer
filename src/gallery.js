@@ -1,9 +1,10 @@
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.39.0";
-import { editImage } from "./image-editor.js?v=2.39.0";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.39.0";
-import { canonicalName } from "./role-rules.js?v=2.39.0";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.39.0";
-import { icon } from "./panel-view.js?v=2.39.0";
+import { portraitCopy } from "./image-utils.js?v=2.40.0";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.0";
+import { editImage } from "./image-editor.js?v=2.40.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.0";
+import { canonicalName } from "./role-rules.js?v=2.40.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.0";
+import { icon } from "./panel-view.js?v=2.40.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -33,19 +34,7 @@ async function readPicture(item) {
   if (!response.ok) throw new Error('无法读取图片，请刷新图库');
   const blob = await response.blob();
   if (blob.type !== 'image/webp' || !blob.size) throw new Error('图片格式无效');
-  if (blob.size <= 2097152) return blob;
-  // Keep the full-size original in the gallery. Only resize oversized portrait copies.
-  const bitmap = await createImageBitmap(blob);
-  try {
-    const scale = Math.min(1,1024 / Math.max(bitmap.width,bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1,Math.round(bitmap.width*scale));
-    canvas.height = Math.max(1,Math.round(bitmap.height*scale));
-    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
-    const small = await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.98));
-    if (!small || small.type !== 'image/webp' || small.size > 2097152) throw new Error('无法将图片缩小到 2 MB 以内');
-    return small;
-  } finally { bitmap.close(); }
+  return portraitCopy(blob);
 }
 
 export function bindGallery(panel) {

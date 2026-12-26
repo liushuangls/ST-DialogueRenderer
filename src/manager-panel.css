@@ -126,29 +126,24 @@
 #bam-panel #bam-btn-sync-now svg { width:15px }
 #bam-panel #bam-btn-sync-now[data-state=error] { color:var(--danger) }
 #bam-panel #bam-sync-error { overflow-wrap:anywhere; padding:0 0 12px }
-#bam-panel .bam-add-actions { display:grid; grid-template-columns:1fr 1fr; align-items:start; gap:10px }
-#bam-panel #bam-pool > summary { display:block; padding:0; background:none }
-#bam-panel #bam-pool > summary > span { width:100%; min-height:44px; font-size:14px }
-#bam-panel #bam-pool:not([open]) .bam-back, #bam-panel #bam-pool[open] .bam-primary { display:none }
-#bam-panel #bam-upload-area { color:var(--accent); font-size:14px; min-height:44px }
-#bam-panel #bam-upload-area.bam-dragging { border:1px dashed var(--accent); background:var(--tint) }
-#bam-panel #bam-tab-avatar:has(#bam-pool[open]) > :not(.bam-add-actions),
-#bam-panel #bam-pool[open] ~ #bam-upload-area { display:none }
-#bam-panel #bam-pool[open] { grid-column:1/-1; min-width:0 }
 #bam-panel #bam-pool .bam-search { margin:8px 0 14px }
-#bam-panel #bam-pool[open] > summary, #bam-panel .bam-pool-tools {
+#bam-panel .bam-pool-tools {
   position:sticky; top:calc(-1 * var(--pad)); z-index:2;
   background:var(--bg); padding-block:10px; margin-top:-10px; border-radius:0;
 }
 #bam-panel .bam-back { justify-content:flex-start; border:0; padding:0; background:none; color:var(--accent) }
-#bam-panel #bam-alias-input-area { margin-top:12px; padding:14px; background:var(--surface); border:1px solid var(--line); border-radius:14px }
-#bam-panel #bam-preview-img { height:58px; width:58px; border-radius:12px; object-fit:cover; background:var(--soft) }
-#bam-panel .bam-colors { margin:10px 0 }
-#bam-panel .bam-colors .bam-line { gap:5px; flex-wrap:wrap }
-#bam-panel .bam-color-dot { padding:0; min-height:32px; width:32px; border-radius:50%; border:4px solid var(--surface); background:var(--dot) }
 #bam-panel .bam-list-head { font-size:15px; font-weight:600; justify-content:space-between; margin:0 0 12px }
 #bam-panel .bam-list-head span { color:var(--muted); font-size:12px; font-weight:400 }
-#bam-panel .bam-assigned { margin:24px 0 16px }
+#bam-panel .bam-role-heading { margin-top:14px }
+#bam-panel #bam-add-person { flex:none }
+#bam-panel #bam-filter-avatars input { font-size:16px }
+#bam-panel #bam-filter-avatars .bam-search { min-width:0 }
+#bam-panel .bam-person-design { min-width:0; justify-content:flex-start; padding:0; background:none; border:none; text-align:left; gap:9px }
+#bam-panel .bam-person-design > svg, #bam-panel .bam-design-label { color:var(--accent); font-size:12px; font-weight:550; flex:none }
+#bam-panel .bam-person-design strong { font-size:15px }
+#bam-panel .bam-role-photo { width:46px; height:46px; display:grid; place-items:center; flex:none; overflow:hidden; padding:0; border:none; background:var(--soft); border-radius:12px; color:var(--muted) }
+#bam-panel .bam-role-photo img { width:100%; height:100%; min-width:0; min-height:0; object-fit:cover }
+@media(max-width:395px) { #bam-panel .bam-design-label { display:none } }
 #bam-panel #bam-filter-avatars { margin-bottom:10px }
 #bam-panel #bam-avatar-list, #bam-panel #bam-fallback, #bam-panel .bam-groups {
   border-radius:14px; background:var(--surface); border:1px solid var(--line);
@@ -158,9 +153,9 @@
 #bam-panel .bam-avatar-item .bam-grow small { margin-top:3px; font-size:11px; overflow-wrap:anywhere }
 #bam-panel .bam-avatar-thumb { padding:0; border:0; overflow:hidden; background:var(--soft); cursor:zoom-in }
 #bam-panel .bam-avatar-thumb img { width:48px; height:48px; object-fit:cover; display:block }
-#bam-panel :is(.bam-btn-pool,.bam-btn-actions) { padding:0; width:var(--hit); color:var(--muted); border:0; background:none }
-#bam-panel :is(.bam-btn-actions[aria-expanded=true],.bam-btn-pool) { background:var(--tint); color:var(--accent) }
-#bam-panel .bam-btn-actions[aria-expanded=true] svg { transform:rotate(180deg) }
+#bam-panel .bam-btn-actions { padding:0; width:var(--hit); color:var(--muted); border:0; background:none }
+#bam-panel .bam-btn-actions[aria-expanded=true] { background:var(--tint); color:var(--accent) }
+
 #bam-panel :is(.bam-row-actions,.bam-rename,.bam-group-input,.bam-group-actions) { display:flex; flex-wrap:wrap; gap:6px }
 #bam-panel :is(.bam-row-actions,.bam-rename) { margin-top:12px }
 #bam-panel :is(.bam-row-actions,.bam-group-actions) button { padding:0 7px; flex:1 0 auto }
@@ -299,7 +294,7 @@
   #bam-container { --pad:12px }
   #bam-panel .bam-tab-btn svg { display:none }
   #bam-panel .bam-fonts label { flex-basis:43% }
-  #bam-panel #bam-pool > summary .bam-primary { padding-inline:5px; font-size:13px }
+
   #bam-panel .bam-pool-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px }
 }
 @media (max-height:510px) {
@@ -313,15 +308,6 @@
 
 /* Keep the editor outside the list so a sync refresh cannot erase a draft. */
 #bam-panel { position:relative }
-#bam-panel #bam-new-avatar { grid-column:1/-1; color:var(--accent); min-height:44px; background:var(--tint); border:none }
-#bam-panel #bam-pool[open] ~ #bam-new-avatar { display:none }
-#bam-panel .bam-row-images { display:flex; gap:6px; margin-top:7px }
-#bam-panel .bam-row-images button { flex:1; color:var(--accent); background:var(--tint); border:none; padding:0 6px }
-#bam-panel .bam-row-images svg { width:16px }
-#bam-panel #bam-portrait-tool {
-  position:absolute; inset:0; z-index:5; display:flex; flex-direction:column;
-  background:var(--bg); color:var(--ink); overflow:hidden;
-}
 #bam-panel .bam-tool-head, #bam-panel .bam-tool-footer {
   flex:none; background:var(--surface); padding:10px var(--pad); border-bottom:1px solid var(--line);
 }

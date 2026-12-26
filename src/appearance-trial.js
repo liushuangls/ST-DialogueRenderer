@@ -1,4 +1,4 @@
-import { imageErrorMessage } from "./image-service.js?v=2.39.0";
+import { imageErrorMessage } from "./image-service.js?v=2.40.0";
 
 export function bindAppearanceTrial(panel,view,existing) {
   const {root,signal}=view;
@@ -43,7 +43,11 @@ export function bindAppearanceTrial(panel,view,existing) {
     slot.image.removeAttribute('src');
     slot.button.hidden=true;
   }
-  signal.addEventListener('abort',()=>slots.forEach(clear),{once:true});
+  function dispose() {
+    slots.forEach(clear);
+    signal.removeEventListener('abort',dispose);
+  }
+  signal.addEventListener('abort',dispose,{once:true});
   function update() {
     label.textContent='Seed '+seed;
     const count=slots.filter(s=>!s.url).length;
@@ -120,7 +124,7 @@ export function bindAppearanceTrial(panel,view,existing) {
       results.scrollIntoView?.({block:'nearest'});
     }
   }
-  return {start,draw:async check=>{
+  return {start,dispose,draw:async check=>{
     try {await draw(check);}
     finally {if (!signal.aborted) {status.textContent='';update();}}
   },show:next=>show(next).catch(e=>{

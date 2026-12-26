@@ -1,19 +1,17 @@
-import { bindGallery } from "./gallery.js?v=2.39.0";
-import { openPortraitTool } from "./portrait-tool.js?v=2.39.0";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.39.0";
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.39.0";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.39.0";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.39.0";
-import { STORE_AVATARS } from "./storage.js?v=2.39.0";
-import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.39.0";
-import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.39.0";
-import { bindPoolPicker, bindPoolManager } from "./pool-picker.js?v=2.39.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.39.0";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.39.0";
+import { bindGallery } from "./gallery.js?v=2.40.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.0";
+import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.40.0";
+import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.40.0";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.40.0";
+import { STORE_AVATARS } from "./storage.js?v=2.40.0";
+import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.40.0";
+import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.40.0";
+import { bindPoolManager } from "./pool-picker.js?v=2.40.0";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.40.0";
 
-import { bindModules } from "./module-panel.js?v=2.39.0";
-import { bindRoles } from "./role-panel.js?v=2.39.0";
-import { combinedPrompt } from "./modules.js?v=2.39.0";
+import { bindModules } from "./module-panel.js?v=2.40.0";
+import { bindRoles } from "./role-panel.js?v=2.40.0";
+import { combinedPrompt } from "./modules.js?v=2.40.0";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 
@@ -42,7 +40,6 @@ class AvatarManagerPanel {
     this.onError = onError;
     this.avatarSync = avatarSync;
     this.styleSync = styleSync;
-    this.pendingFile = null;
     this.isOpen = false;
     this._mainWindow = null;
     this._syncOverlayLayoutBound = null;
@@ -438,7 +435,6 @@ class AvatarManagerPanel {
     }
     this.gallery?.dispose();
     this.gallery = null;
-    this.portraitTool?.dispose();
     this.modules?.dispose();
     this.modules = null;
     this.roles = null;
@@ -448,9 +444,7 @@ class AvatarManagerPanel {
     el?.close?.();
     el?.remove();
     this._listRevision++;
-    this.pendingPoolItem = null;
     this._mainWindow = null;
-    this.pendingFile = null;
     this._styleDraftLoaded = false;
     this._styleDraftDirty = false;
     this._moodConfigDirty = false;
@@ -480,12 +474,9 @@ class AvatarManagerPanel {
     if (preview) { preview.click(); return; }
     if (this.gallery?.close()) return;
     if (doc.querySelector('#bam-dialogue-template.bam-expanded')) { doc.getElementById('bam-expand-prompt').click(); return; }
-    if (this.portraitTool) { this.portraitTool.close(); return; }
     const backup = doc.getElementById('bam-backup');
     if (backup.open) { backup.open = false; backup.querySelector('summary').focus(); return; }
-    const picker = doc.getElementById('bam-pool');
-    if (picker.open) { picker.open = false; picker.querySelector('summary').focus(); return; }
-    if ((this._styleDraftDirty || this._moodConfigDirty || this.modules.dirty() || this.pendingFile)
+    if ((this._styleDraftDirty || this._moodConfigDirty || this.modules.dirty())
         && !doc.defaultView.confirm('还有未保存的修改。放弃修改并关闭设置？')) return;
     this.close();
   }
@@ -570,53 +561,26 @@ class AvatarManagerPanel {
       this._openImagePreview(src, thumb.dataset.previewTitle || '');
     });
 
-    const picker = bindPoolPicker($('#bam-pool'), this.db, {
-      selectFile: (file, name, item) => this._handleFileSelected(file, name, item),
-      imageMeta: file => this._getImageMeta(file),
-    });
     this._renderPoolManager = bindPoolManager($('#bam-tab-pool'), this.db, {
       imageMeta: file => this._getImageMeta(file),
       preview: (src, label) => this._openImagePreview(src, label),
       changed: () => {
-        picker.refresh();
         this._requestAvatarAssetPreviewRefresh();
         this._refreshList().catch(this.onError);
       },
     });
 
-    $('#bam-upload-area').addEventListener('click', () => $('#bam-file-input').click());
-
-    const uploadArea = $('#bam-upload-area');
-    uploadArea.addEventListener('dragover', event => {
+    const choose=$('#bam-filter-avatars input');
+    choose.maxLength=128;
+    choose.required=true;
+    $('#bam-filter-avatars').onsubmit=event=>{
       event.preventDefault();
-      uploadArea.classList.add('bam-dragging');
-    });
-    uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('bam-dragging'));
-    uploadArea.addEventListener('drop', event => {
-      event.preventDefault();
-      uploadArea.classList.remove('bam-dragging');
-      const file = event.dataTransfer.files[0];
-      if (file) this._handleFileSelected(file);
-    });
-
-    $('#bam-file-input').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (file) this._handleFileSelected(file);
-      e.target.value = '';
-    });
-
-    const pickAvatar = name=>this.gallery.pick('从图库选择头像',{assign:true,name,scope:this._getActiveCharId()});
-    $('#bam-gallery-avatar').addEventListener('click',()=>pickAvatar(this.roles.current()));
-    $('#bam-new-avatar').addEventListener('click',event=>openPortraitTool(this,event.currentTarget,'generate'));
-    $('#bam-btn-cancel-upload').addEventListener('click', () => this._hideAliasInput());
-    $('#bam-btn-confirm-upload').addEventListener('click', () => this._confirmUpload());
-    $('#bam-alias-input').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.isComposing) this._confirmUpload();
-    });
-
-    container.querySelectorAll('.bam-color-dot').forEach(dot => {
-      dot.addEventListener('click', () => { $('#bam-color-input').value = dot.dataset.color; });
-    });
+      const name=choose.value.trim();
+      if (!name) {choose.focus();return;}
+      this.roles.open(name);
+      choose.value='';
+      this._filterList();
+    };
 
     $('#bam-btn-export').addEventListener('click', async (event) => {
       const button = event.currentTarget;
@@ -634,7 +598,7 @@ class AvatarManagerPanel {
 
     $('#bam-btn-import').addEventListener('click', () => {
       backup.open = false;
-      if ((this._styleDraftDirty || this._moodConfigDirty || this.modules.dirty() || this.pendingFile)
+      if ((this._styleDraftDirty || this._moodConfigDirty || this.modules.dirty())
           && !doc.defaultView.confirm('导入文件可能会覆盖未保存的修改。继续导入？')) return;
       $('#bam-import-input').click();
     });
@@ -668,14 +632,9 @@ class AvatarManagerPanel {
         edit.hidden = !edit.hidden;
         btn.setAttribute('aria-expanded', String(!edit.hidden));
       } else if (btn.classList.contains('bam-btn-delete')) this._handleDelete(name);
-      else if (btn.classList.contains('bam-btn-aliases')) this.roles.open(name);
-      else if (btn.classList.contains('bam-btn-appearance')) this.roles.open(name,true);
+      else if (btn.classList.contains('bam-person-design')) this.roles.open(name);
+      else if (btn.classList.contains('bam-btn-aliases')) this.roles.aliases(name);
       else if (btn.classList.contains('bam-btn-rename')) this._showRename(btn, name);
-      else if (btn.classList.contains('bam-btn-pool')) picker.open(name);
-      else if (btn.classList.contains('bam-btn-gallery')) pickAvatar(name);
-      else if (btn.classList.contains('bam-btn-reference')) openPortraitTool(this,btn,'reference',name);
-      else if (btn.classList.contains('bam-btn-generate')) openPortraitTool(this,btn,'generate',name);
-      else if (btn.classList.contains('bam-btn-replace')) this._handleReplace(name);
       else if (btn.classList.contains('bam-btn-mood-toggle')) this._handleMoodToggle(name);
     });
 
@@ -724,83 +683,6 @@ class AvatarManagerPanel {
       await this._saveCurrentStyleSettings();
     });
     $('#bam-btn-reset-style').addEventListener('click', () => this._resetStyleDefaults());
-  }
-
-  // -- 文件处理 --
-
-  _handleFileSelected(file, name, poolItem = null) {
-    if (file.size > 2 * 1024 * 1024) { alert('图片不能超过 2MB'); return; }
-    if (!file.type.startsWith('image/')) { alert('请选择图片文件'); return; }
-    this.pendingFile = file;
-    this.pendingPoolItem = poolItem;
-    const doc = this._getMainDocument();
-    const reader = new FileReader();
-    reader.onload = e => { if (this.isOpen && this.pendingFile === file) doc.getElementById('bam-preview-img').src = e.target.result; };
-    reader.readAsDataURL(file);
-    doc.getElementById('bam-alias-input').value = name ?? this.roles.current() ?? poolItem?.label ?? portraitNameFromFile(file.name);
-    this._showAliasInput();
-  }
-
-  _showAliasInput() {
-    const doc = this._getMainDocument();
-    doc.getElementById('bam-alias-input-area').hidden = false;
-    doc.querySelectorAll('input[name="bam-target-scope"]').forEach(input => { input.disabled = true; });
-    const input = doc.getElementById('bam-alias-input');
-    input.focus();
-    input.select();
-  }
-
-  _hideAliasInput() {
-    const doc = this._getMainDocument();
-    doc.getElementById('bam-alias-input-area').hidden = true;
-    doc.querySelectorAll('input[name="bam-target-scope"]').forEach(input => {
-      input.disabled = input.value === 'character' && this._charId === GLOBAL_CHAR_ID;
-    });
-    doc.getElementById('bam-preview-img').removeAttribute('src');
-    this.pendingFile = this.pendingPoolItem = null;
-  }
-
-  async _confirmUpload() {
-    const file = this.pendingFile;
-    const poolItem = this.pendingPoolItem;
-    if (!file) return;
-    const doc = this._getMainDocument();
-    const name = this.roles.canonical(doc.getElementById('bam-alias-input').value.trim());
-    if (!name) { alert('请输入角色名'); return; }
-    const color = doc.getElementById('bam-color-input').value;
-    const charId = this._getActiveCharId();
-    const button = doc.getElementById('bam-btn-confirm-upload');
-    if (button.disabled) return;
-    const label = button.textContent;
-    button.disabled = true;
-    button.textContent = '处理中...';
-    try {
-      const exists = await this.db.get(charId, name);
-      if (exists && !confirm(`角色名 "${name}" 已存在，是否替换图片和颜色？`)) return;
-      const meta = await this._getImageMeta(file);
-      if (!meta.width) throw new Error('图片无法解码');
-      let blob = null;
-      if (poolItem?.uploadKey) {
-        const source = await this.db.get(AVATAR_POOL_SCOPE, poolItem.uploadKey);
-        if (!source) throw new Error('这张池内头像已删除，请重新选择');
-        Object.assign(meta, {sourceId:source.sourceId, syncedUrl:source.syncedUrl, requirePoolKey:poolItem.uploadKey});
-      } else if (poolItem) {
-        meta.builtinFile = poolItem.file;
-      } else {
-        blob = await compressImage(file, await getCompressOptions(this.db));
-      }
-      meta.fileSize = blob?.size ?? file.size;
-      meta.mimeType = file.type;
-      if (exists) await this.db.update(charId, name, blob, meta);
-      else await this.db.add(charId, name, blob, meta);
-      await this.db.setConfig(buildColorConfigKey(charId, name), color);
-      if (button.isConnected) {
-        if (this.pendingFile === file) { this._hideAliasInput(); this.roles.close(); }
-        await this._refreshList();
-      }
-      this._requestAvatarAssetPreviewRefresh();
-    } catch (error) { alert('保存头像失败：' + error.message); }
-    finally { button.disabled = false; button.textContent = label; }
   }
 
   _getImageMeta(file) { return imageMeta(file); }
@@ -871,34 +753,6 @@ class AvatarManagerPanel {
     return [...this.document.querySelectorAll('#bam-avatar-list .bam-avatar-item')].find(el => el.dataset.name === name);
   }
 
-  async _handleReplace(name) {
-    const doc = this._getMainDocument();
-    const charId = this._getActiveCharId();
-    const replaceBtn = this._row(name)?.querySelector('.bam-btn-replace');
-    const input = doc.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/jpeg,image/png,image/gif,image/webp';
-    input.onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (file.size > 2 * 1024 * 1024) { alert('图片不能超过 2MB'); return; }
-      const origText = replaceBtn ? replaceBtn.textContent : '';
-      if (replaceBtn) { replaceBtn.disabled = true; replaceBtn.textContent = '处理中...'; }
-      try {
-        const meta = await this._getImageMeta(file);
-        const compOpts = await getCompressOptions(this.db);
-        const blob = await compressImage(file, compOpts);
-        await this.db.update(charId, name, blob, meta);
-        await this._refreshList();
-        this._requestAvatarAssetPreviewRefresh();
-      } catch (err) {
-        alert('替换失败: ' + err.message);
-        if (replaceBtn) { replaceBtn.disabled = false; replaceBtn.textContent = origText; }
-      }
-    };
-    input.click();
-  }
-
   _getActiveCharId() {
     const doc = this._getMainDocument();
     const radio = doc.querySelector('input[name="bam-target-scope"]:checked');
@@ -914,13 +768,8 @@ class AvatarManagerPanel {
       row.hidden = !row.dataset.name.toLowerCase().includes(query);
       if (!row.hidden) matched++;
     }
-    this.document.getElementById('bam-no-avatar-match').hidden = !rows.length || matched > 0;
-  }
-
-  updateGenerationButtons() {
-    const settings = this.getSettings();
-    const enabled = settings.masterEnabled && settings.imagesEnabled && this.imageService?.avatarEnabled;
-    for (const button of this.document.querySelectorAll('#bam-tab-avatar .bam-btn-generate')) button.hidden = !enabled;
+    this.document.getElementById('bam-no-avatar-match').hidden = !query || matched>0;
+    this.document.getElementById('bam-add-person').textContent=Array.from(rows).some(row=>row.dataset.name.toLowerCase()===query)?'进入设计':'添加角色';
   }
 
   async _refreshList() {
@@ -938,6 +787,9 @@ class AvatarManagerPanel {
       list.dataset.scope = charId;
     }
     const [avatars, stats] = await Promise.all([this.db.list(charId), this.db.getStats(charId)]);
+    if (revision !== this._listRevision || !list.isConnected) return;
+    const directory=await this.roles.refresh(charId,avatars);
+    if (!directory || revision!==this._listRevision || !list.isConnected) return;
     const rows = await Promise.all(avatars.map(async avatar => {
       const [record, color] = await Promise.all([
         this.db.get(charId, avatar.displayName),
@@ -945,18 +797,18 @@ class AvatarManagerPanel {
       ]);
       const url = this.db._recordUrl(buildAvatarKey(charId, avatar.displayName), record);
       const source = record?.builtinFile ? '内置' : record?.syncedUrl ? '已同步' : '本地';
-      return avatarItemHTML(avatar, url, color, source);
+      return avatarItemHTML({...avatar,displayName:directory.display(avatar.displayName)},url,color,source,{profile:directory.hasProfile(avatar.displayName)});
     }));
     if (revision !== this._listRevision || !list.isConnected) return;
-    doc.getElementById('bam-stats').textContent = `${stats.count} 张` +
-      (stats.totalSize && avatars.every(a=>a.fileSize) ? ` · ${(stats.totalSize / 1024).toFixed(1)} KB` : '');
-    const filter = doc.getElementById('bam-filter-avatars');
-    filter.hidden = rows.length < 5;
-    if (filter.hidden) filter.querySelector('input').value = '';
-    list.innerHTML = rows.length ? rows.join('') : emptyAvatars();
-    this.updateGenerationButtons();
+    const additional=await Promise.all(directory.extra.map(async entry=>{
+      const url=entry.shared ? await this.db.getBlobUrl(GLOBAL_CHAR_ID,entry.displayName) : null;
+      return avatarItemHTML(entry,url,null,entry.shared?'全局头像':'未指定头像',{assigned:false,profile:entry.profile});
+    }));
+    if (revision!==this._listRevision || !list.isConnected) return;
+    rows.push(...additional);
+    doc.getElementById('bam-stats').textContent=rows.length+' 人 · '+stats.count+' 张头像';
+    list.innerHTML=rows.length?rows.join(''):emptyAvatars();
     this._filterList();
-    await this.roles.refresh(charId, avatars);
     if (this._expandedMoodName) await this._renderMoodPanel(this._expandedMoodName);
   }
 
@@ -1054,7 +906,6 @@ class AvatarManagerPanel {
     const expanded = doc.querySelector('#bam-dialogue-template.bam-expanded');
     if (expanded && tabName !== 'modules') doc.getElementById('bam-expand-prompt').click();
     this.currentTab = tabName;
-    if (tabName !== 'avatar') doc.getElementById('bam-pool').open = false;
     for (const btn of doc.querySelectorAll('#bam-tab-bar .bam-tab-btn')) {
       const active = btn.dataset.tab === tabName;
       btn.setAttribute('aria-selected', String(active));

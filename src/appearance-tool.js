@@ -1,164 +1,219 @@
-import { getCurrentContext } from "./context.js?v=2.39.0";
-import { chosenProfile, designAppearance, designPhoto } from "./appearance-ai.js?v=2.39.0";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.39.0";
-import { icon } from "./panel-view.js?v=2.39.0";
+import { getCurrentContext } from "./context.js?v=2.40.0";
+import { chosenProfile, designAppearance, designPhoto } from "./appearance-ai.js?v=2.40.0";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.40.0";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.40.0";
+import { icon } from "./panel-view.js?v=2.40.0";
 
-export function openAppearanceTool(panel,{name,scope,scopeLabel,existing,locked,check,apply}) {
+export function openAppearanceTool(panel,{name,scope,scopeLabel,initial,existing,locked,local,check:checkRole,apply}) {
   const doc=panel.document;
-  const context=getCurrentContext();
-  let busy=false,saving=false,proposal,photo;
-  const view=panel.gallery.overlay('AI 形象设计',()=>{
+  let busy=false,saving=false,proposal,trial;
+  const view=panel.gallery.overlay('形象设计',()=>{
     if (saving) return false;
     if (busy) return doc.defaultView.confirm('请求还在处理，离开后可能仍会消耗额度。确定离开？');
-    return !proposal || doc.defaultView.confirm('还没采用这份方案，确定放弃？');
+    return !(tagsChanged() || portrait.unsaved) || doc.defaultView.confirm('有未保存的形象调整，确定放弃？');
   });
   const {root,signal}=view;
   root.classList.add('bam-design');
   root.querySelector('.bam-gallery-position').textContent=scopeLabel;
   root.querySelector('.bam-back').setAttribute('aria-label','返回角色设置');
-  const body=doc.createElement('div');
-  body.className='bam-scroll';
-  body.innerHTML=`
-    <div class="bam-portrait-form">
-      <div class="bam-line"><strong class="bam-grow bam-design-name"></strong><small class="bam-design-state"></small></div>
-      <label>想调整什么？
-        <textarea rows="3" maxlength="1200" placeholder="例如，眼神柔和一点，保留原来的发色和脸型。也可以留空，让 AI 先诊断。"></textarea>
-      </label>
-      <div class="bam-design-sources">
-        <button type="button" class="bam-design-upload">${icon('upload')}上传图片</button>
-        <button type="button" class="bam-design-avatar">用头像</button>
-        <button type="button" class="bam-design-gallery">从图库选</button>
-        <input type="file" accept="image/png,image/jpeg,image/webp" hidden>
+  root.insertAdjacentHTML('beforeend',`
+    <div class="bam-design-heading">
+      <div class="bam-line">
+        <button type="button" class="bam-design-photo bam-role-photo" aria-label="查看当前头像">${icon('user')}<img hidden alt="当前头像"></button>
+        <div class="bam-grow"><strong class="bam-design-name"></strong><small class="bam-design-state"></small></div>
       </div>
-      <div class="bam-current-image bam-line" hidden>
-        <button type="button" class="bam-avatar-thumb" aria-label="放大参考图"><img alt="本次参考"></button>
-        <span class="bam-grow">仅用于这次分析</span><button type="button" class="bam-design-clear">移除</button>
+      <div class="bam-scope" role="group" aria-label="设计内容">
+        <button type="button" class="bam-design-portrait-tab" aria-controls="bam-design-portrait">头像</button>
+        <button type="button" class="bam-design-open" aria-controls="bam-design-labels">NAI 英文标签</button>
       </div>
-      <small class="bam-design-hint"></small>
-      <button type="button" class="bam-design-run bam-primary"></button>
-      <div class="bam-design-result" hidden>
-        <div class="bam-design-readout">
-          <small>调整前</small><p data-result="before"></p>
-          <small>AI 诊断</small><p data-result="diagnosis"></p>
-          <strong>建议形象</strong><p data-result="after"></p>
+    </div>
+    <div id="bam-design-portrait" class="bam-scroll bam-design-portrait"></div>
+    <div id="bam-design-labels" class="bam-scroll bam-design-labels">
+      <div class="bam-portrait-form">
+        <small>英文标签仅供 NovelAI（NAI）生图使用，描述长期外貌。保存标签不会更换头像。</small>
+        <label>想调整哪些特征？
+          <textarea class="bam-tag-goal" rows="3" maxlength="1200" placeholder="例如，眼神柔和一点，保留原来的发色和脸型。已有标签时可留空，让 AI 诊断。"></textarea>
+        </label>
+        <div class="bam-tag-actions">
+          <button type="button" class="bam-design-avatar">根据头像生成</button>
+          <button type="button" class="bam-design-run bam-primary">AI 调整标签</button>
         </div>
-        <details class="bam-options bam-design-tags">
-          <summary>查看英文标签</summary>
-          <small>原档案</small><p data-result="original"></p>
-          <small>新方案</small><p data-result="tags"></p>
-        </details>
-        <div class="bam-trial"></div>
+        <button type="button" class="bam-use-preview" hidden>根据头像页的预览图生成</button>
+        <small class="bam-design-hint"></small>
+        <div class="bam-design-result" hidden>
+          <div class="bam-design-readout">
+            <small>调整前</small><p data-result="before"></p>
+            <small>AI 诊断</small><p data-result="diagnosis"></p>
+            <strong>建议形象</strong><p data-result="after"></p>
+          </div>
+          <div class="bam-trial"></div>
+        </div>
+        <label>NAI 英文标签<textarea class="bam-tag-content" rows="3" maxlength="600" spellcheck="false" placeholder="可根据中文要求或头像生成，也可以手动填写英文标签，用逗号分隔。"></textarea></label>
         <label class="bam-toggle"><span class="bam-grow">锁定档案，阻止剧情 AI 改写</span><input type="checkbox" role="switch"></label>
+        <div class="bam-line">
+          <button type="button" class="bam-design-reset">还原</button>
+          <button type="button" class="bam-delete-tags bam-danger">删除档案</button>
+        </div>
       </div>
-    </div>`;
-  const footer=doc.createElement('div');
-  footer.className='bam-line bam-tool-footer';
-  footer.innerHTML=`<small role="status" aria-live="polite" class="bam-tool-status"></small>
-    <button type="button" class="bam-design-refine" hidden>继续调整</button>
-    <button type="button" class="bam-design-apply bam-primary" hidden>采用并保存</button>`;
-  root.append(body,footer);
+    </div>
+    <div class="bam-line bam-tool-footer">
+      <small role="status" aria-live="polite" class="bam-tool-status"></small>
+      <button type="button" class="bam-tool-start bam-primary">生成预览</button>
+      <button type="button" class="bam-tool-save bam-primary" hidden>用作头像</button>
+      <button type="button" class="bam-design-refine" hidden>继续调整</button>
+      <button type="button" class="bam-design-apply bam-primary">保存标签</button>
+    </div>`);
   const find=s=>root.querySelector(s);
-  const goal=find('textarea'),upload=find('input[type=file]');
-  const source=find('.bam-current-image'),run=find('.bam-design-run'),status=find('[role=status]');
+  const tabs=[find('.bam-design-portrait-tab'),find('.bam-design-open')];
+  const panes=tabs.map(t=>doc.getElementById(t.getAttribute('aria-controls')));
+  const status=find('.bam-tool-status'),heading=find('.bam-design-heading');
+  const goal=find('.bam-tag-goal'),box=find('.bam-tag-content'),run=find('.bam-design-run');
   const result=find('.bam-design-result'),accept=find('.bam-design-apply'),refine=find('.bam-design-refine');
-  const trial=bindAppearanceTrial(panel,view,existing);
-  const lock=find('[role=switch]');
-  lock.checked=locked;
+  const lock=find('.bam-design-labels [role=switch]');
+  const photo=find('.bam-design-photo'),current=photo.querySelector('img');
+  const profile=chosenProfile(getCurrentContext(),panel.getSettings());
   find('.bam-design-name').textContent=name;
-  find('.bam-design-state').textContent=existing?'已有外貌档案':'新建外貌档案';
-  const profile=chosenProfile(context,panel.getSettings());
   find('.bam-design-hint').textContent=profile
-    ? '点击下方按钮才会将角色名、标签、要求和所选图片发给「'+profile.name+'」，可能消耗模型额度。看图需支持视觉的模型。'
-    : '请在「渲染模块 → 全局 AI 连接」选择可用的插头连接。';
+    ? '由「'+profile.name+'」分析。仅点按图片生成标签时发送对应图片，需支持看图。'
+    : '请在「渲染模块 → 全局 AI 连接」选择聊天模型，或手动编辑标签。';
+  let page=initial==='tags'?1:0;
+  box.value=existing;
+  lock.checked=locked;
+  const tagsChanged=()=>box.value.trim()!==existing || lock.checked!==locked;
+  const portrait=bindPortraitTool(panel,view,{name,scope,check,perform,message,tags:()=>existing,showCurrent(url){
+    photo.disabled=!url;
+    current.hidden=!url;
+    photo.querySelector('svg').style.display=url?'none':'';
+    if (url) current.src=url;
+    else current.removeAttribute('src');
+    photo.onclick=()=>url && panel._openImagePreview(url,name);
+  }});
   function message(text,error=false) {
     status.dataset.state=error?'error':'ok';
     status.textContent=text;
-    footer.hidden=!proposal && !text;
   }
-  function update() {
-    body.inert=busy;
-    body.setAttribute('aria-busy',String(busy));
+  function update(){
+    for (const [i,tab] of tabs.entries()) {
+      tab.setAttribute('aria-pressed',String(i===page));
+      tab.disabled=busy;
+      panes[i].hidden=i!==page;
+      panes[i].inert=busy;
+    }
+    const avatar=!!portrait.url;
+    find('.bam-design-state').textContent=(avatar?(portrait.shared?'沿用全局头像':'已设置头像'):'未指定头像')+' · '+(existing?(local?'已有 NAI 标签':'沿用全局标签'):'暂无 NAI 标签');
     run.disabled=busy || !profile;
-    run.textContent=photo?'分析图片并优化':proposal?'按新要求优化':existing?'诊断并优化':'生成形象方案';
-    refine.hidden=accept.hidden=!proposal;
-    refine.disabled=accept.disabled=busy;
-    footer.hidden=!proposal && !status.textContent;
+    run.textContent=box.value.trim()?'AI 调整标签':'用描述生成';
+    find('.bam-design-avatar').disabled=busy || !profile || !avatar;
+    find('.bam-use-preview').hidden=!portrait.draftUrl;
+    find('.bam-use-preview').disabled=!profile;
+    find('.bam-delete-tags').hidden=!local;
+    find('.bam-design-reset').disabled=!tagsChanged() && !proposal;
+    accept.textContent=proposal?'采用并保存':'保存标签';
+    accept.hidden=page===0;
+    accept.disabled=busy || !tagsChanged() || !box.value.trim();
+    refine.hidden=page===0 || !proposal;
+    refine.disabled=busy;
+    portrait.refresh();
+    for (const button of root.querySelectorAll('.bam-tool-start,.bam-tool-save')) {
+      if (page!==0) button.hidden=true;
+      button.disabled ||= busy;
+    }
+    status.parentElement.hidden=!status.textContent && !status.parentElement.querySelector('button:not([hidden])');
   }
-  async function perform(task) {
+  for (const [i,tab] of tabs.entries()) tab.onclick=()=>{page=i;message('');update();};
+  function check(){
+    signal.throwIfAborted();
+    checkRole();
+  }
+  async function perform(task,write=false) {
     if (busy || signal.aborted) return;
     busy=true;
+    saving=write;
     message('');
     update();
-    try {
-      check();
-      await task();
-    } catch (e) {
+    try {check();await task();}
+    catch (e) {
       if (!signal.aborted) message(e.name==='TimeoutError'?'请求超时，请稍后再试。':e.message,true);
     } finally {
-      busy=false;
+      busy=saving=false;
       if (!signal.aborted) update();
     }
   }
-  function setPhoto(data) {
-    photo=data;
-    source.hidden=!data;
-    if (data) source.querySelector('img').src=data;
-    else source.querySelector('img').removeAttribute('src');
-    update();
+  function clearProposal(){
+    proposal=null;
+    result.hidden=true;
+    trial?.dispose();
+    trial=null;
   }
-  async function readPhoto(blob) {
-    const data=await designPhoto(doc,blob);
-    if (!signal.aborted) setPhoto(data);
+  function analyze(url) {
+    return perform(async()=>{
+      if (!profile || profile.id!==chosenProfile(getCurrentContext(),panel.getSettings())?.id) throw new Error('全局 AI 连接已变化，请重新打开形象设计。');
+      message('正在分析形象…');
+      let image;
+      if (url) {
+        const response=await fetch(url,{signal,credentials:'same-origin',redirect:'error'});
+        if (!response.ok) throw new Error('图片读取失败，请重新选择。');
+        image=await designPhoto(doc,await response.blob());
+        check();
+      }
+      const request=goal.value.trim();
+      const next=await designAppearance(getCurrentContext(),{
+        profileId:profile.id,name,tags:box.value.trim(),image,
+        goal:image?'根据提供的头像重新提取固定外貌，照片中可见的特征优先于旧档案，保留角色身份。'+request:request,
+      },AbortSignal.any([signal,AbortSignal.timeout(120000)]));
+      check();
+      proposal=next;
+      for (const key of ['before','diagnosis','after']) find('[data-result='+key+']').textContent=next[key];
+      box.value=next.tags;
+      result.hidden=false;
+      goal.value='';
+      goal.placeholder='继续描述想改的地方，AI 会在刚才的方案上调整。';
+      if (!trial) {
+        trial=bindAppearanceTrial(panel,view,existing);
+        trial.start.onclick=()=>perform(async()=>{
+          message('正在试画，请稍候…');
+          await trial.draw(check);
+          message('点图片可放大查看。');
+        });
+      }
+      await trial.show(next);
+      if (!signal.aborted) {
+        message(tagsChanged()?'已生成标签，确认保存后生效。':'建议保留现有标签。');
+        result.scrollIntoView?.({block:'start'});
+      }
+    });
   }
-  find('.bam-design-upload').onclick=()=>upload.click();
-  upload.onchange=()=>{
-    const file=upload.files?.[0];
-    upload.value='';
-    if (file) void perform(()=>readPhoto(file));
-  };
-  find('.bam-design-gallery').onclick=()=>panel.gallery.pick('选择形象参考图',{selected:blob=>perform(()=>readPhoto(blob))});
-  find('.bam-design-avatar').onclick=()=>perform(async()=>{
-    const url=await panel.db.getBlobUrl(scope,name);
-    if (!url) throw new Error('当前分区没有为此角色指定头像。请上传图片或从图库选择。');
-    const response=await fetch(url,{signal,credentials:'same-origin',redirect:'error'});
-    if (!response.ok) throw new Error('头像读取失败，请重新选择。');
-    await readPhoto(await response.blob());
-  });
-  find('.bam-design-clear').onclick=()=>setPhoto(null);
-  find('.bam-avatar-thumb').onclick=()=>panel._openImagePreview(photo,name);
-  run.onclick=()=>perform(async()=>{
-    const tags=proposal?.tags ?? existing;
-    if (profile.id!==chosenProfile(getCurrentContext(),panel.getSettings())?.id) throw new Error('全局 AI 连接已变化，请重新打开形象设计。');
-    message('正在分析形象…');
-    const next=await designAppearance(getCurrentContext(),{
-      profileId:profile.id,name,tags,goal:goal.value.trim(),image:photo,
-    },AbortSignal.any([signal,AbortSignal.timeout(120000)]));
-    signal.throwIfAborted();
-    check();
-    proposal=next;
-    for (const key of ['before','diagnosis','after','tags']) find('[data-result='+key+']').textContent=next[key];
-    find('[data-result=original]').textContent=existing || '未设置';
-    result.hidden=false;
-    message('');
-    goal.value='';
-    goal.placeholder='继续描述想改的地方，AI 会在刚才的方案上调整。';
-    update();
-    await trial.show(next);
-    if (!signal.aborted) result.scrollIntoView?.({block:'start'});
-  });
+  run.onclick=()=>analyze();
+  find('.bam-design-avatar').onclick=()=>analyze(portrait.url);
+  find('.bam-use-preview').onclick=()=>analyze(portrait.draftUrl);
   refine.onclick=()=>{goal.focus();goal.scrollIntoView?.({block:'center'});};
-  trial.start.onclick=()=>perform(async()=>{
-    message('正在试画，请稍候…');
-    await trial.draw(check);
-    message('点图片可放大查看。');
-  });
-  accept.onclick=()=>perform(async()=>{
-    if (!proposal) return;
-    saving=true;
-    try {
-      await apply(proposal.tags,lock.checked);
-      view.close();
-    } finally {saving=false;}
-  });
-  update();
+  lock.onchange=update;
+  box.oninput=()=>{clearProposal();message('');update();};
+  function reset(){
+    clearProposal();
+    box.value=existing;
+    lock.checked=locked;
+    goal.value='';
+    message('');
+    update();
+  }
+  find('.bam-design-reset').onclick=reset;
+  function save(remove) {
+    return perform(async()=>{
+      const tags=remove?'':box.value.trim().replace(/[\r\n，]+/g,', ');
+      if (!remove && (!tags || tags.length>600 || /[|;；<>@]|\p{Script=Han}/u.test(tags))) throw new Error('请在上方用中文描述要求，让 AI 生成英文标签。');
+      if (remove && !doc.defaultView.confirm('删除「'+name+'」的外貌档案？下次出镜时可以重新建立。')) return;
+      existing=await apply(tags,lock.checked);
+      check();
+      local=!remove;
+      locked=!remove && lock.checked;
+      reset();
+      message(remove?'已删除档案。':'已保存 NAI 英文标签。');
+    },true);
+  }
+  accept.onclick=()=>save(false);
+  find('.bam-delete-tags').onclick=()=>save(true);
+  panel.design={refresh:update};
+  signal.addEventListener('abort',()=>{panel.design=null;},{once:true});
+  void perform(portrait.load);
 }

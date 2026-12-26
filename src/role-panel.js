@@ -1,9 +1,9 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.39.0";
-import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.39.0";
-import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.39.0";
-import { escapeText, icon } from "./panel-view.js?v=2.39.0";
-import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.39.0";
-import { openAppearanceTool } from "./appearance-tool.js?v=2.39.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.40.0";
+import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.40.0";
+import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.40.0";
+import { escapeText, icon } from "./panel-view.js?v=2.40.0";
+import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.40.0";
+import { openAppearanceTool } from "./appearance-tool.js?v=2.40.0";
 
 export async function assignFromGroup(db, scope, group, names, useGlobal, progress) {
   if (!group?.items.length) throw new Error('这个分组没有可用头像');
@@ -49,85 +49,45 @@ export function bindRoles(panel) {
     const active=appearanceScope(getCurrentContext());
     return active.startsWith('group:') ? active : scope;
   };
-  function open(name,expand=false) {
+  function open(name,initial='avatar') {
+    const role=canonicalName(getRules()[scope],name.trim());
+    if (!role || role.length>128 || /[|<>\r\n]/.test(role)) {
+      doc.defaultView.alert('请填写有效的角色姓名，最多 128 字。');
+      return;
+    }
+    const area=profileScope(),destination=scope;
+    const current=()=>appearanceFor(getRules()[area],role);
+    const inherited=()=>area!==GLOBAL_CHAR_ID && !current()
+      ? appearanceBook(getCurrentContext(),getRules(),fallback).lookup(role) : null;
+    let saved=current();
+    const check=()=>{
+      if (!root.isConnected || scope!==destination || panel._getActiveCharId()!==destination || profileScope()!==area ||
+          (area!==GLOBAL_CHAR_ID && appearanceScope(getCurrentContext())!==area)) {
+        throw new Error('角色卡已切换，请重新打开形象设计。');
+      }
+    };
+    close();
+    openAppearanceTool(panel,{name:role,scope,scopeLabel:area===GLOBAL_CHAR_ID?'全局':area.startsWith('group:')?'本群':'本卡',
+      initial,check,existing:saved?.tags || inherited()?.tags || '',locked:!!saved?.locked,local:!!saved,
+      async apply(tags,locked) {
+        check();
+        if (saved?.tags!==current()?.tags || saved?.locked!==current()?.locked) throw new Error('档案已变更，请重新打开角色设置。');
+        await persist(area,withAppearance(getRules()[area],role,tags,locked));
+        saved=current();
+        await panel._refreshList();
+        return saved?.tags || inherited()?.tags || '';
+      },
+    });
+  }
+  function aliases(name) {
     const rule = getRules()[scope];
     target = canonicalName(rule,name);
     const row = rule?.aliases?.find(r=>nameKey(r.name) === nameKey(target));
     editor.hidden = false;
-    editor.innerHTML = `<div class="bam-line"><strong class="bam-grow"></strong><button type="button" aria-label="取消指定">${icon('x')}</button></div>
-      <small>下方选图或上传时会自动填写这个名字。</small>
+    editor.innerHTML = `<div class="bam-line"><strong class="bam-grow"></strong><button type="button" aria-label="关闭别名设置">${icon('x')}</button></div>
       <form class="bam-line"><input type="text" placeholder="别名，用顿号分隔" aria-label="角色别名">
-        <button type="submit">保存别名</button></form><small role="status"></small>
-      <details class="bam-options bam-appearance">
-        <summary>外貌档案 <small></small></summary>
-        <button type="button" class="bam-design-open">${icon('sparkle')}AI 形象设计</button>
-        <small>用中文描述或选图，查看优化建议和试画。当前角色卡的档案优先于全局档案。</small>
-        <details class="bam-options bam-profile-tags">
-          <summary>高级 · 手动编辑英文标签</summary>
-          <textarea aria-label="固定外貌标签" rows="3" maxlength="600" spellcheck="false" placeholder="例如 black hair, brown eyes, long hair"></textarea>
-          <small>用英文逗号分隔。临时造型写在当张图片里。</small>
-        </details>
-        <label class="bam-toggle"><span class="bam-grow">锁定档案，阻止 AI 改写</span><input type="checkbox" role="switch"></label>
-        <div class="bam-line"><button type="button" class="bam-danger">删除档案</button>
-          <small class="bam-grow" role="status"></small><button type="button" class="bam-primary">保存档案</button></div>
-      </details>`;
-    const area=profileScope(),role=target;
-    const section=editor.querySelector('.bam-appearance');
-    const box=section.querySelector('textarea'),lock=section.querySelector('input');
-    const status=section.querySelector('[role=status]'),remove=section.querySelector('.bam-danger');
-    const title=section.querySelector('summary small');
-    const scopeLabel=area===GLOBAL_CHAR_ID?'全局':area.startsWith('group:')?'本群':'本卡';
-    function showProfile() {
-      const current=appearanceFor(getRules()[area],role);
-      box.value=current?.tags || '';
-      lock.checked=!!current?.locked;
-      title.textContent=scopeLabel+' · '+(current?(current.locked?'已锁定':'已保存'):'未设置');
-      remove.hidden=!current;
-    }
-    showProfile();
-    section.open=expand;
-    section.querySelector('.bam-design-open').onclick=()=>{
-      const current=()=>appearanceFor(getRules()[area],role);
-      const saved=current();
-      const existing=box.value.trim() || (!saved && area!==GLOBAL_CHAR_ID &&
-        appearanceBook(getCurrentContext(),getRules(),fallback).lookup(role)?.tags) || '';
-      const check=()=>{
-        if (!section.isConnected || profileScope()!==area || (area!==GLOBAL_CHAR_ID && appearanceScope(getCurrentContext())!==area)) {
-          throw new Error('角色卡已切换，请重新打开形象设计。');
-        }
-        if (saved?.tags!==current()?.tags || saved?.locked!==current()?.locked) throw new Error('档案已变更，请重新打开角色设置。');
-      };
-      openAppearanceTool(panel,{name:role,scope,scopeLabel,existing,locked:lock.checked,check,
-        async apply(tags,locked) {
-          check();
-          await persist(area,withAppearance(getRules()[area],role,tags,locked));
-          showProfile();
-          status.textContent='已采用新档案';
-          await panel._refreshList();
-        },
-      });
-    };
-    async function save(deleting) {
-      if (profileScope()!==area || (area!==GLOBAL_CHAR_ID && appearanceScope(getCurrentContext())!==area)) {
-        status.textContent='请重新打开当前角色';return;
-      }
-      const tags=deleting?'':box.value.trim().replace(/[\r\n，]+/g,', ');
-      if (!deleting && (!tags || tags.length>600 || /[|;；<>@]/.test(tags))) {
-        status.textContent='请填写英文标签，用逗号分隔';return;
-      }
-      if (deleting && !doc.defaultView.confirm('删除「'+role+'」的外貌档案？下次出镜时可以重新建立。')) return;
-      section.inert=true;
-      try {
-        await persist(area,withAppearance(getRules()[area],role,tags,lock.checked));
-        showProfile();
-        status.textContent=deleting?'已删除':'已保存';
-        await panel._refreshList();
-      } catch (error) {status.textContent=error.message;}
-      finally {section.inert=false;}
-    }
-    remove.onclick=()=>save(true);
-    section.querySelector('.bam-primary').onclick=()=>save(false);
-    editor.querySelector('strong').textContent = '为「' + target + '」设置头像';
+        <button type="submit">保存别名</button></form><small role="status"></small>`;
+    editor.querySelector('strong').textContent = '「' + target + '」的别名';
     const input = editor.querySelector('input');
     input.value = row?.aliases.join('、') || '';
     editor.querySelector('button').onclick = close;
@@ -161,6 +121,15 @@ export function bindRoles(panel) {
     for (const row of [...(rules[scope]?.aliases || []),...(rules[profileScope()]?.appearances || [])]) {
       if (!names.some(name=>nameKey(name) === nameKey(row.name))) names.push(row.name);
     }
+    const book=appearanceBook(getCurrentContext(),rules,fallback);
+    const hasProfile=name=>!!(isGlobal?appearanceFor(rules[scope],name):book.lookup(name));
+    const local=new Set(assigned.map(nameKey));
+    const extra=names.filter(name=>!local.has(nameKey(name))).map(displayName=>({
+      displayName,shared:mapped.has(nameKey(displayName)),profile:hasProfile(displayName),
+    }));
+    // Storage keys are lowercase. Retain the spelling from the conversation for display.
+    const spelling=new Map(names.map(name=>[name.toLowerCase(),name]));
+    const directory={extra,hasProfile,display:name=>spelling.get(name.toLowerCase()) ?? name};
     const opened = root.querySelector('details')?.open;
     const previous = root.querySelector('.bam-batch-pool')?.value;
     const pool = rules[scope]?.pool || 'simple';
@@ -170,8 +139,8 @@ export function bindRoles(panel) {
     root.innerHTML = `
       ${isGlobal ? '' : `<label class="bam-line bam-default-group">本卡默认头像池<select aria-label="本卡默认头像池">${options}</select></label>`}
       <details class="bam-options" ${opened ? 'open' : ''}>
-        <summary>聊天人物与批量分配 <small>${names.length} 人</small></summary>
-        <small>${names.length ? '点姓名单独设置，勾选后批量分配。保留已有指定头像。' : '聊天中出现带姓名的台词、消息或动态后，会在这里列出人物。'}</small>
+        <summary>批量分配头像 <small>${count} 人待分配</small></summary>
+        <small>${count ? '勾选角色并选择头像池分组，保留已有头像。' : '暂无需要分配头像的角色。'}</small>
         <div class="bam-persons"></div>
         ${count ? `<div class="bam-batch"><button type="button" class="bam-select-free">全选</button>
         <select class="bam-batch-pool" aria-label="批量分配来源">${options}</select>
@@ -204,22 +173,18 @@ export function bindRoles(panel) {
       apply.disabled = busy || !total || !available.length;
     }
     for (const name of names) {
-      const used = mapped.has(nameKey(name));
-      const person = doc.createElement('div');
+      if (mapped.has(nameKey(name))) continue;
+      const person = doc.createElement('label');
       person.className = 'bam-line';
-      person.innerHTML = `<button type="button" class="bam-grow">${escapeText(name)}</button>
-        ${used ? '<small>已指定</small>' : '<input type="checkbox" aria-label="选择' + escapeText(name) + '">'}`;
-      person.querySelector('button').onclick = () => open(name,true);
-      if (!used) {
-        const box = person.querySelector('input');
-        box.checked = selected.has(name);
-        box.value = name;
-        box.onchange = () => { if (box.checked) selected.add(name); else selected.delete(name); updateSelection(); };
-        checks.push(box);
-      }
+      person.innerHTML = `<span class="bam-grow">${escapeText(name)}</span><input type="checkbox" aria-label="选择${escapeText(name)}">`;
+      const box = person.querySelector('input');
+      box.checked = selected.has(name);
+      box.value = name;
+      box.onchange = () => { if (box.checked) selected.add(name); else selected.delete(name); updateSelection(); };
+      checks.push(box);
       root.querySelector('.bam-persons').append(person);
     }
-    if (!batch) return;
+    if (!batch) return directory;
     batch.value = available.find(g=>g.id === previous)?.id || available.find(g=>g.id === pool)?.id || available[0]?.id || '';
     updateSelection();
     all.onclick = () => {
@@ -248,11 +213,10 @@ export function bindRoles(panel) {
         if (scope === destination && root.isConnected) await panel._refreshList().catch(panel.onError);
       }
     };
+    return directory;
   }
   return {
-    refresh, open, close,
-    current: () => target,
-    canonical: name => canonicalName(getRules()[scope],name),
+    refresh, open, close, aliases,
     async rename(oldName,next) {
       const id = scope;
       const rule = getRules()[id];

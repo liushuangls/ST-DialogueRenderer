@@ -83,13 +83,23 @@
 #bam-panel .bam-add-sticker { width:100%; margin-bottom:8px; color:var(--accent) }
 #bam-panel #bam-role-editor { background:var(--tint); padding:10px 13px 13px; border-radius:12px; margin-bottom:12px; overflow-wrap:anywhere }
 #bam-panel #bam-role-editor :is(form,small[role=status]:not(:empty)) { margin-top:8px }
-#bam-panel .bam-appearance { margin-top:10px }
-#bam-panel .bam-appearance textarea { min-height:84px; margin-bottom:6px; font-size:16px }
-#bam-panel .bam-appearance .bam-line { flex-wrap:wrap }
-#bam-panel .bam-appearance .bam-line button { padding-inline:9px }
-#bam-panel .bam-appearance .bam-design-open { width:100%; gap:8px; margin-bottom:6px; color:var(--accent); min-height:44px }
-#bam-panel .bam-appearance .bam-profile-tags { margin-top:10px }
-#bam-panel .bam-appearance .bam-profile-tags summary { font-size:13px; font-weight:400 }
+#bam-panel .bam-design-heading { padding:12px var(--pad) 0; background:var(--surface) }
+#bam-panel .bam-design-heading .bam-line { max-width:480px; margin:auto }
+#bam-panel .bam-design-heading .bam-scope { max-width:480px; margin:12px auto }
+#bam-panel .bam-design-heading .bam-scope button { background:none; border:none; padding:6px; flex:1; min-width:0; color:var(--muted) }
+#bam-panel .bam-design-heading .bam-scope [aria-pressed=true] { background:var(--surface); color:var(--accent); box-shadow:0 1px 5px #0d2b2215 }
+#bam-panel .bam-design-heading .bam-design-name { font-size:17px }
+#bam-panel .bam-design-heading .bam-design-state { display:block; margin-top:3px }
+#bam-panel .bam-design-heading .bam-design-photo { height:54px; width:54px }
+#bam-panel .bam-design .bam-portrait-ai { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }
+#bam-panel .bam-portrait-draft .bam-line { margin-top:6px }
+#bam-panel .bam-design .bam-reference .bam-line { flex-wrap:wrap; margin-top:10px; gap:6px }
+#bam-panel .bam-design .bam-reference button { font-size:12px; padding-inline:8px }
+#bam-panel .bam-design .bam-reference summary { gap:8px }
+#bam-panel .bam-tag-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+#bam-panel .bam-tag-actions button { min-height:44px; padding-inline:6px }
+#bam-panel .bam-tag-content { font-family:ui-monospace,monospace }
+#bam-panel .bam-design-labels .bam-portrait-form .bam-toggle { display:flex; margin:5px 0 }
 #bam-panel .bam-design .bam-portrait-form { gap:12px; overflow-wrap:anywhere }
 #bam-panel .bam-design .bam-trial select { font-size:16px; font-weight:400; text-overflow:ellipsis }
 #bam-panel .bam-design .bam-design-name { font-size:17px }
@@ -101,10 +111,10 @@
 #bam-panel .bam-design-readout strong { color:var(--accent) }
 #bam-panel .bam-design p { margin:2px 0 12px; font-size:14px; line-height:1.6; white-space:pre-wrap }
 #bam-panel .bam-design p:last-child { margin-bottom:0 }
-#bam-panel .bam-design-tags p { font:13px/1.5 ui-monospace,monospace }
+
 #bam-panel .bam-design .bam-tool-status { width:100%; max-height:5em; overflow:auto; overflow-wrap:anywhere }
 #bam-panel .bam-design .bam-tool-status[data-state=error] { color:var(--danger) }
-#bam-panel .bam-design-result .bam-toggle { display:flex; margin:4px 0 }
+
 #bam-panel .bam-trial { padding:12px; background:var(--surface); border:1px solid var(--line); border-radius:14px }
 #bam-panel .bam-trial [role=status]:empty { display:none }
 #bam-panel .bam-trial-start { color:var(--accent); background:var(--tint) }
@@ -118,7 +128,7 @@
 #bam-panel .bam-default-group select { width:55%; text-overflow:ellipsis }
 #bam-panel .bam-persons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(154px,100%),1fr)); gap:7px; margin-top:10px }
 #bam-panel .bam-persons .bam-line { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding-right:8px; gap:5px }
-#bam-panel .bam-persons button { border:0; padding-inline:9px 0; text-align:left; justify-content:flex-start; overflow-wrap:anywhere; color:var(--accent); background:none }
+#bam-panel .bam-persons span { border:0; padding-inline:9px 0; text-align:left; justify-content:flex-start; overflow-wrap:anywhere; color:var(--accent); background:none }
 #bam-panel .bam-persons input { appearance:auto; width:22px; height:22px; flex:none; cursor:pointer; accent-color:var(--solid) }
 #bam-panel .bam-persons small { flex:none }
 #bam-panel .bam-batch { display:flex; gap:6px; margin:12px 0 6px; align-items:center }

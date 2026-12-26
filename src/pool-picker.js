@@ -1,7 +1,8 @@
-import { AVATAR_POOL_SCOPE } from "./context.js?v=2.39.0";
-import { groupedAvatarPool, poolPortraitUrl, portraitNameFromFile } from "./avatar-pool.js?v=2.39.0";
-import { groupEdits, poolGroups, UNGROUPED } from "./pool-groups.js?v=2.39.0";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.39.0";
+import { poolSelectionHTML } from "./panel-view.js?v=2.40.0";
+import { AVATAR_POOL_SCOPE } from "./context.js?v=2.40.0";
+import { groupedAvatarPool, poolPortraitUrl, portraitNameFromFile } from "./avatar-pool.js?v=2.40.0";
+import { groupEdits, poolGroups, UNGROUPED } from "./pool-groups.js?v=2.40.0";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.40.0";
 
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
@@ -107,49 +108,33 @@ function bindCatalog(root, db, { activate, decorateTile, groupButton }) {
   return {render, expanded};
 }
 
-export function bindPoolPicker(details, db, { selectFile, imageMeta }) {
-  const status = details.querySelector('[role=status]');
-  let selection = 0;
-  let targetName;
-  const catalog = bindCatalog(details, db, { activate: async item => {
-    const version = ++selection;
+export function pickPortrait(panel,name,selectFile) {
+  const view=panel.gallery.overlay('为「'+name+'」选头像');
+  const body=panel.document.createElement('div');
+  body.className='bam-pool bam-scroll';
+  body.id='bam-pool';
+  body.innerHTML=poolSelectionHTML();
+  view.root.append(body);
+  const status=body.querySelector('[role=status]');
+  let busy=false;
+  const catalog=bindCatalog(body,panel.db,{activate:async item=>{
+    if (busy) return;
+    busy=true;
     try {
-      const url = await poolPortraitUrl(db, item);
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('读取头像失败（HTTP ' + response.status + '）');
-      const bytes = await response.blob();
-      const type = item.mimeType || bytes.type || (item.file?.endsWith('.png') ? 'image/png' : 'image/webp');
-      const file = new File([bytes], item.file || item.label, { type });
-      const meta = await imageMeta(file);
-      if (!meta.width) throw new Error('头像文件无法解码，请重新选择');
-      if (version !== selection || !details.open || !details.isConnected) return;
-      details.open = false;
-      selectFile(file, targetName, item);
-    } catch (error) { if (version === selection) status.textContent = error.message || String(error); }
-  } });
-  function refresh() {
-    if (details.open) catalog.render().catch(error => { status.textContent = error.message || String(error); });
-  }
-  details.addEventListener('toggle', event => {
-    if (event.target !== details) return;
-    if (details.open) {
-      details.querySelector('.bam-back span').textContent = targetName ? '为' + targetName + '选头像' : '选择头像';
-      details.querySelector('input[type=search]').value = '';
-      details.closest('[role=tabpanel]').scrollTop = 0;
-      status.textContent = '';
-      refresh();
-    }
-    else { selection++; targetName = undefined; }
-  });
-  return {
-    refresh,
-    open(speakerName) {
-      selection++;
-      targetName = speakerName;
-      if (details.open) refresh(); else details.open = true;
-      details.closest('[role=tabpanel]').scrollTop = 0;
-    },
-  };
+      const url=await poolPortraitUrl(panel.db,item);
+      const response=await fetch(url,{signal:view.signal});
+      if (!response.ok) throw new Error('读取头像失败（HTTP '+response.status+'）');
+      const bytes=await response.blob();
+      const type=item.mimeType || bytes.type || (item.file?.endsWith('.png')?'image/png':'image/webp');
+      const file=new File([bytes],item.file || item.label,{type});
+      if (view.signal.aborted) return;
+      view.close();
+      await selectFile(file,item);
+    } catch (error) {
+      if (!view.signal.aborted) status.textContent=error.message;
+    } finally {busy=false;}
+  }});
+  catalog.render().catch(error=>{status.textContent=error.message;});
 }
 
 export function bindPoolManager(details, db, { preview, imageMeta, changed }) {
