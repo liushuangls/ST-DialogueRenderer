@@ -182,6 +182,8 @@ https://github.com/liushuangls/ST-DialogueRenderer
 
 例如原图中的 `1.2::artist:example, anime coloring, forest::` 会分别填为 `1.2::artist:example::` 和 `1.2::anime coloring::`。森林属于原图场景，不会带入新图。生成剧情图和头像时会合并两栏，已包含的默认画质词不会重复添加。旧模板继续可用。要补回旧版导入时未保存的标签，请重新导入原图或链接。
 
+数字结尾的标签与权重结束符之间需要空格，例如 `2::year 2025, year 2026 ::`。绘境在导入和发送时都处理这个间隔，已有模板无需重新导入。之前生成的异常图片需重新生成。
+
 单人可使用独立参考图或指定头像，参考图按 [NAI 精准参考定价](https://docs.novelai.net/en/image/precisereference/) 额外计费。多人使用依次对应的角色标签，以免不同人物的外貌混合。
 
 保存 NovelAI 接口并开启手动或自动生图后，在「图库 → 剧情图片设置 → 编辑提示词 · NAI」查看或修改独立模板。切回 OpenAI、Gemini 或关闭 AI 生图时使用通用模板。两套提示词分别保存和恢复默认，切换前未保存的草稿也可以在当前面板继续编辑。

@@ -42,6 +42,24 @@ function selectedTags(value,accept) {
   return groups[0].tags;
 }
 
+// In "2::year 2026::" the year can be read as a new numeric weight. Preserve
+// the boundary even when filtering or trimming removes a source tag or space.
+export function separateWeightEnds(text) {
+  if (!text?.includes('::')) return text;
+  const parts=text.split('::');
+  let inside=false;
+  for (let i=0;i<parts.length-1;i++) {
+    const part=parts[i];
+    if (inside && /\d$/.test(part)) {
+      const last=part.slice(Math.max(part.lastIndexOf(','),part.lastIndexOf('\n'))+1);
+      // Bare weights such as ", -1.2::" and ", 3::" must stay attached.
+      if (/\p{L}/u.test(last)) parts[i]+=' ';
+    }
+    inside=!inside;
+  }
+  return parts.join('::');
+}
+
 // Keep the weight on each retained subset, never the numeric prefix on its own.
 function weightedTags(prompt,accept) {
   const tags = [];
@@ -55,7 +73,7 @@ function weightedTags(prompt,accept) {
       if (group.length) tags.push((prefix[1] ?? '')+'::'+group.join(', ')+'::');
     }
   }
-  return tags.join(', ');
+  return separateWeightEnds(tags.join(', '));
 }
 
 export function artistTags(prompt) {

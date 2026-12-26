@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { RequestError } from './errors.mjs';
 import { imageResponse } from './image-request.mjs';
-import { defaultNegative, defaultSampling, samplingOf } from './nai-metadata.mjs';
+import { defaultNegative, defaultSampling, samplingOf, separateWeightEnds } from './nai-metadata.mjs';
 import { naiModels } from './nai-templates.mjs';
 
 const maxBytes=24*1024*1024;
@@ -49,7 +49,7 @@ function prompt(input,template) {
   const included=new Set([artists,style,scene].filter(Boolean).join(',').toLowerCase()
     .split(/::|[,\n]/).map(tag=>tag.replace(/[{}\[\]]/g,'').trim().replace(/[_\s]+/g,' ')));
   const defaults=['best quality','very aesthetic'].filter(tag=>!included.has(tag));
-  return [artists,style,...defaults,portrait,scene].filter(Boolean).join(', ');
+  return separateWeightEnds([artists,style,...defaults,portrait,scene].filter(Boolean).join(', '));
 }
 
 export const novelaiImages={
@@ -64,15 +64,15 @@ export const novelaiImages={
     return naiModels;
   },
   prompt(input,style) {
-    return [prompt(input,style),...tags(input).slice(1)].join('\n');
+    return [prompt(input,style),...tags(input).slice(1).map(separateWeightEnds)].join('\n');
   },
   async generate({base,key,model,request=fetch,style,prepareReference},input,signal) {
     if (!style || style.model!==model) throw new RequestError(409,'NAI 模板与模型不一致，请刷新设置');
     const positive=prompt(input,style);
-    const negative=input.negative ?? style.negative ?? defaultNegative;
+    const negative=separateWeightEnds(input.negative ?? style.negative ?? defaultNegative);
     const sampling=samplingOf(style.sampling,model);
     if (style.sampling!=null && !sampling) throw new RequestError(422,'画风模板的采样参数与当前模型不匹配，请重新编辑模板');
-    const characters=tags(input).slice(1);
+    const characters=tags(input).slice(1).map(separateWeightEnds);
     const char_captions=characters.map(char_caption=>({char_caption,centers:[{x:0.5,y:0.5}]}));
     const params={
       params_version:3,

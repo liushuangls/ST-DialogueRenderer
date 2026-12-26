@@ -1,7 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.37.0";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.37.1";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.37.1";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -11,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.37.0";
-import { registerImages } from "../server/index.mjs?v=2.37.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.37.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.37.0";
-import { publicError } from "../server/errors.mjs?v=2.37.0";
+import { toWebP } from "../server/webp.mjs?v=2.37.1";
+import { registerImages } from "../server/index.mjs?v=2.37.1";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.37.1";
+import { openaiImages } from "../server/openai-images.mjs?v=2.37.1";
+import { publicError } from "../server/errors.mjs?v=2.37.1";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -740,11 +741,32 @@ test('NAI import extracts only artist tags, preserving weighted and wrapped grou
   assert.deepEqual(await inspectStyle(exif,'image/webp'),{artists:'artist:w',model:'nai-diffusion-5-curated'});
 });
 
+test('NAI keeps numeric tag endings separate from closing markers for imports and existing templates',async()=>{
+  const raw='mixed media, 5::masterpiece, best quality::, 2::year 2025, year 2026::, very aesthetic';
+  const safe=raw.replace('2026::','2026 ::');
+  assert.equal(separateWeightEnds(raw),safe);
+  assert.equal(separateWeightEnds(safe),safe);
+  assert.equal(separateWeightEnds('1.5::tag::, -3::test::, 1::foo::, 2::year_2026 ::'),'1.5::tag::, -3::test::, 1::foo::, 2::year_2026 ::');
+  assert.equal(artistTags('0.8::artist:studio 24 ::, -1.5::artist:art03::'),'0.8::artist:studio 24 ::, -1.5::artist:art03 ::');
+  const sample={Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:JSON.stringify({prompt:safe})};
+  assert.equal(styleFromMetadata(sample).style,safe);
+  assert.equal((await inspectStyle(Buffer.from(sample.Source+' '+JSON.stringify(sample)),'image/webp')).style,safe);
+  let actual;
+  const input={participants:[],references:[],naiTags:['no humans, lake']};
+  const style={style:raw,artists:'',model:naiV5};
+  await novelaiImages.generate({style,model:naiV5,base:'https://example.org',key:'test',request:async(url,request)=>{
+    actual=JSON.parse(request.body);return new Response(webp);
+  }},input);
+  assert.equal(actual.input,safe+', no humans, lake');
+  assert.equal(actual.parameters.v4_prompt.caption.base_caption,actual.input);
+  assert.equal(novelaiImages.prompt(input,style),actual.input);
+});
+
 test('NAI extracts both artists and style with weights, excluding characters and scene',async()=>{
   const read=prompt=>inspectStyle(Buffer.from('NovelAI Diffusion V5 0ADF9AB7 '+JSON.stringify({
     Comment:JSON.stringify({v4_prompt:{caption:{base_caption:prompt}}}),
   })),'image/webp');
-  const style='mixed media, painting (medium), anime coloring, 2::year 2025, year 2026::';
+  const style='mixed media, painting (medium), anime coloring, 2::year 2025, year 2026 ::';
   const parsed=await read('1girl, city, mixed media, painting (medium), anime coloring, 2::year 2025, private subject, year 2026 ::, best quality');
   assert.deepEqual(parsed,{model:naiV5,artists:'',style:style+', best quality'});
   assert.deepEqual(await read('0.8::artist:one, forest::, '+style),{model:naiV5,artists:'0.8::artist:one::',style});
