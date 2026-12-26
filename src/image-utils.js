@@ -1,4 +1,4 @@
-import { STYLE_DEFAULTS } from "./config.js?v=2.37.3";
+import { STYLE_DEFAULTS } from "./config.js?v=2.37.4";
 
 async function compressImage(blob, options = {}) {
   const {

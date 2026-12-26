@@ -1,6 +1,6 @@
-import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.37.3";
-import { frameFor } from "./appearance.js?v=2.37.3";
-import { storyCardScope } from "./context.js?v=2.37.3";
+import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.37.4";
+import { frameFor } from "./appearance.js?v=2.37.4";
+import { storyCardScope } from "./context.js?v=2.37.4";
 
 const frames=[
   ['portrait','竖图','832 × 1216','2:3'],
@@ -27,7 +27,7 @@ export async function editImage(doc,service,item,signal) {
       <div class="bd-redraw-nai">
         <label>画风模板<select></select></label>
         <div class="bd-redraw-tags"></div>
-        <small>NAI 优先使用英文标签。只改中文图注不会改变已有标签。</small>
+        <small>场景用构图标签和英文短句，人物用标签写外貌、衣着和关键动作。已填场景提示词时，只改中文图注不会改变画面。</small>
         <label>负面提示词（UC）<textarea class="bd-redraw-negative" rows="3"></textarea></label>
         <label>Seed（留空随机）<span class="bd-redraw-seed">
           <input type="text" inputmode="numeric" maxlength="10" placeholder="随机">
@@ -79,9 +79,9 @@ export async function editImage(doc,service,item,signal) {
     };
     for (const [i,name] of ['场景',...item.participants].entries()) {
       const label=doc.createElement('label');
-      label.textContent=name+'标签';
+      label.textContent=i===0?'场景提示词':name+'标签';
       const field=doc.createElement('textarea');
-      field.rows=2;
+      field.rows=i===0?4:2;
       field.spellcheck=false;
       field.value=item.naiTags?.[i] || '';
       label.append(field);
@@ -131,7 +131,7 @@ export async function editImage(doc,service,item,signal) {
         const tags=tagInputs.map(field=>field.value.trim());
         while (tags.length && !tags.at(-1)) tags.pop();
         if (tags.some(t=>!t) || tags.join('').length>8000) {
-          status.textContent='请按顺序填写场景和人物标签，合计不超过 8000 字';return;
+          status.textContent='请按顺序填写场景提示词和人物标签，合计不超过 8000 字';return;
         }
         const number=seed.value.trim();
         if (number && (!/^\d+$/.test(number) || Number(number)>0xffffffff)) {
