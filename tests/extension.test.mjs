@@ -1,22 +1,22 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.1";
-import { imageHost } from "./image-host.js?v=2.37.1";
-import { contentId } from "../src/portrait-sources.js?v=2.37.1";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.2";
+import { imageHost } from "./image-host.js?v=2.37.2";
+import { contentId } from "../src/portrait-sources.js?v=2.37.2";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.37.1";
-import { importExplore } from "../src/nai-import.js?v=2.37.1";
-import { AvatarDB } from "../src/storage.js?v=2.37.1";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.1";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.37.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.1";
-import { createExtension } from "../src/extension.js?v=2.37.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.1";
+import { ImageService } from "../src/image-service.js?v=2.37.2";
+import { importExplore } from "../src/nai-import.js?v=2.37.2";
+import { AvatarDB } from "../src/storage.js?v=2.37.2";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.2";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.2";
+import { parseDialogueLine } from "../src/protocol.js?v=2.37.2";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.2";
+import { createExtension } from "../src/extension.js?v=2.37.2";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.2";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.1";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.2";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.2";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -735,7 +735,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.1");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.2");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1692,6 +1692,43 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.equal(find('.bam-nai-cost').hidden,true);
     find('.bam-nai-cancel').click();
     assert.equal(host.settings.api.format,'openai');
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
+});
+
+test('NAI template toolbar confirms the selected revision, protects the active template and shares the editor delete action',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    host.settings.api.format='novelai';
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:['nai-diffusion-5-full'],styleId:'1'});
+    await f.app.openManager({tab:'gallery'});
+    await tick();
+    const win=f.dom.window,find=s=>win.document.querySelector('.bam-nai '+s);
+    const choose=id=>find('.bam-nai-grid button:nth-child('+id+')').click();
+    const remove=find('.bam-nai-actions .bam-nai-remove');
+    let confirmed=false;
+    const questions=[];
+    win.confirm=text=>{questions.push(text);return confirmed;};
+    remove.click();
+    assert.match(find('.bam-nai-note').textContent,/正在使用.*保存设置/);
+    assert.equal(questions.length,0);
+    choose(2);
+    remove.click();
+    assert.match(questions[0],/东京街拍.*已生成的图片会保留/);
+    assert.equal(host.templateRequests.length,0);
+    assert.equal(find('.bam-nai-editor').hidden,true);
+    confirmed=true;
+    remove.click();remove.click();await tick();
+    assert.equal(host.templateRequests.length,1);
+    assert.deepEqual(host.templateRequests[0].body,{id:'2',revision:'a'});
+    assert.match(find('.bam-nai-grid [aria-pressed=true]').textContent,/酒吧暖光/);
+    assert.doesNotMatch(find('.bam-nai-grid').textContent,/东京街拍/);
+    choose(2);
+    find('.bam-nai-edit').click();
+    find('.bam-nai-delete').click();await tick();
+    assert.deepEqual(host.templateRequests[1].body,{id:'3',revision:'a'});
+    assert.equal(find('.bam-nai-editor').hidden,true);
+    assert.equal(host.settings.styleId,'1');
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });

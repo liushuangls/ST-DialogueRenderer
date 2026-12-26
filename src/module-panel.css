@@ -143,6 +143,9 @@
 #bam-panel .bam-nai-header { gap:6px;flex-wrap:wrap }
 #bam-panel .bam-nai-header strong { min-width:5em }
 #bam-panel .bam-nai-header button { padding-inline:10px }
+#bam-panel .bam-image-settings .bam-nai-actions { gap:6px }
+#bam-panel .bam-nai-actions button { padding-inline:10px }
+#bam-panel .bam-nai-actions strong { font-size:13px }
 #bam-panel #bam-nai-explore { display:grid;gap:10px;grid-template-columns:minmax(0,1fr) }
 #bam-panel .bam-nai-read { background:var(--solid);color:var(--on-solid) }
 #bam-panel .bam-nai-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px }

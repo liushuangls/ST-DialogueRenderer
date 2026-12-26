@@ -1,6 +1,6 @@
-import { BANNER_SCOPE } from "./context.js?v=2.37.1";
-import { imageMeta } from "./image-utils.js?v=2.37.1";
-import { button, icon, node } from "./story-cards.js?v=2.37.1";
+import { BANNER_SCOPE } from "./context.js?v=2.37.2";
+import { imageMeta } from "./image-utils.js?v=2.37.2";
+import { button, icon, node } from "./story-cards.js?v=2.37.2";
 
 // A custom cover is a normal shared image source in its own synchronization scope.
 export function bindPicture(surface, db, key, alive, changed, updates, participant = '') {

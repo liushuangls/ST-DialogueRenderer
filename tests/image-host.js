@@ -41,6 +41,7 @@ export function imageHost(context,generate) {
       return Response.json(item);
     }
     if (url.endsWith('/nai-delete')) {
+      templateRequests.push({url,body});
       styles.splice(styles.findIndex(row=>row.id===body.id),1);
       return Response.json({deleted:true});
     }

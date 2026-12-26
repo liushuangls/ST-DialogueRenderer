@@ -1,6 +1,6 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.37.1";
-import { imageErrorMessage } from "./image-service.js?v=2.37.1";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor } from "../server/nai-metadata.mjs?v=2.37.1";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.37.2";
+import { imageErrorMessage } from "./image-service.js?v=2.37.2";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor } from "../server/nai-metadata.mjs?v=2.37.2";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
@@ -86,6 +86,7 @@ export function bindTemplates(root,panel,changed) {
       <strong class="bam-grow"></strong>
       <button type="button" class="bam-nai-view">看大图</button>
       <button type="button" class="bam-nai-edit">编辑</button>
+      <button type="button" class="bam-nai-remove bam-danger">删除</button>
     </div>
     <small>模板决定模型版本。样图仅供预览，不会随请求发送。</small>
     <div class="bam-nai-editor bam-image-fields" hidden>
@@ -316,18 +317,28 @@ export function bindTemplates(root,panel,changed) {
       };
     });
   };
-  find('.bam-nai-delete').onclick=()=>{
-    if (!doc.defaultView.confirm('删除模板「'+editing.name+'」和预览图？已生成的图片会保留。')) return;
+  function removeTemplate(row) {
+    if (!row?.id || pending) return;
+    if (row.id===service.config.styleId) {
+      note.classList.add('is-warning');
+      note.textContent='「'+row.name+'」正在使用。请先选择其他模板并点「保存设置」，再删除此模板。';
+      reveal();
+      return;
+    }
+    if (!doc.defaultView.confirm('删除模板「'+row.name+'」和预览图？已生成的图片会保留。')) return;
     void run('正在删除…',async()=>{
-      await post('delete',{id:editing.id,revision:editing.revision});
+      await post('delete',{id:row.id,revision:row.revision});
       return ()=>{
-        rows=rows.filter(item=>item.id!==editing.id);
+        rows=rows.filter(item=>item.id!==row.id);
         selected=rows.find(item=>item.id===service.config.styleId)?.id ?? rows[0]?.id;
         closeEditor();
         draw();
+        note.textContent='已删除「'+row.name+'」。'+(rows.length?'':emptyHint);
       };
     });
-  };
+  }
+  find('.bam-nai-remove').onclick=()=>removeTemplate(active());
+  find('.bam-nai-delete').onclick=()=>removeTemplate(editing);
   function show(preset,choice){
     seq++;
     pending=false;

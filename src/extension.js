@@ -1,15 +1,15 @@
-import { ImageService } from "./image-service.js?v=2.37.1";
-import { appearanceBook } from "./appearance.js?v=2.37.1";
-import { AvatarDB } from "./storage.js?v=2.37.1";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.37.1";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.37.1";
-import { buildInjectionPrompt } from "./protocol.js?v=2.37.1";
-import { RenderAssets } from "./assets.js?v=2.37.1";
-import { DialogueController } from "./controller.js?v=2.37.1";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.37.1";
+import { ImageService } from "./image-service.js?v=2.37.2";
+import { appearanceBook } from "./appearance.js?v=2.37.2";
+import { AvatarDB } from "./storage.js?v=2.37.2";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.37.2";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.37.2";
+import { buildInjectionPrompt } from "./protocol.js?v=2.37.2";
+import { RenderAssets } from "./assets.js?v=2.37.2";
+import { DialogueController } from "./controller.js?v=2.37.2";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.37.2";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.37.1";
-import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled } from "./modules.js?v=2.37.1";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.37.2";
+import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled } from "./modules.js?v=2.37.2";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -137,7 +137,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.37.1").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.37.2").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:imagesChanged,
