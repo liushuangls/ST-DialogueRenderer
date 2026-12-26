@@ -1,5 +1,5 @@
-import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope } from "./context.js?v=2.40.0";
-import { parseDialogueLine } from "./protocol.js?v=2.40.0";
+import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope } from "./context.js?v=2.40.1";
+import { parseDialogueLine } from "./protocol.js?v=2.40.1";
 
 export const nameKey = value => value.trim().normalize('NFKC').toLowerCase();
 
@@ -66,8 +66,10 @@ export function* socialLines(message) {
   yield* storyLines(storyBody(message));
 }
 
-// Only use structured names from the current conversation, never guess names in prose.
+// In a single-card chat message.name is the card title, not a speaker. A group
+// message may still identify a real group member without any dialogue markers.
 export function conversationNames(context) {
+  const group=context.groupId!=null && context.groupId!=='';
   const names = new Map();
   const add = name => {
     if (!name || name === '-' || !name.trim() || (/[<>|{}]/.test(name) && !/^\{\{user\}\}$/i.test(name))) return;
@@ -89,7 +91,7 @@ export function conversationNames(context) {
       add(item.target);
       if (item.type === 'like') item.text.split(/[，、,]/).forEach(add);
     }
-    if (!named && body.trim()) add(message.name);
+    if (group && !named && body.trim()) add(message.name);
   }
   return [...names.values()];
 }

@@ -1,4 +1,4 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.40.0";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.40.1";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -90,7 +90,8 @@ export function poolSelectionHTML() {
   return `${search('搜索头像、作品或分组')}${gallery()}`;
 }
 
-export function emptyAvatars() {
+export function emptyAvatars(global) {
+  if (global) return '<div class="bam-empty"><strong>还没有全局角色</strong><small>输入姓名，添加跨角色卡共享的头像或标签。</small></div>';
   return '<div class="bam-empty"><strong>还没有角色</strong><small>输入姓名开始设计，聊天中出现的人物也会列在这里。</small></div>';
 }
 
@@ -195,12 +196,13 @@ export function avatarItemHTML(avatar,blobUrl,color,source,{assigned=true,profil
     assigned && avatar.mimeType?.split('/')[1]?.toUpperCase()].filter(Boolean);
   return `<div class="bam-avatar-item" data-name="${name}" data-assigned="${assigned}">
     <div class="bam-line">
-      <button type="button" class="bam-action-btn bam-person-design bam-grow" data-name="${name}" aria-label="为${name}设计形象">
-        <span class="bam-role-photo">${blobUrl?`<img alt="" src="${escapeText(blobUrl)}">`:icon('user')}</span>
+      ${blobUrl?`<button type="button" class="bam-avatar-thumb bam-role-photo" aria-label="查看${name}的头像" data-preview-src="${escapeText(blobUrl)}" data-preview-title="${name}"><img alt="" src="${escapeText(blobUrl)}"></button>`
+        :`<span class="bam-role-photo" aria-hidden="true">${icon('user')}</span>`}
+      <button type="button" class="bam-action-btn bam-btn-actions bam-grow" aria-label="管理${name}" aria-expanded="false" data-name="${name}">
         <span class="bam-grow"><strong>${name}</strong><small>${dot}${escapeText(info.join(' · '))}</small></span>
-        ${icon('sparkle')}<span class="bam-design-label">形象设计</span>
+        ${icon('expand')}
       </button>
-      <button type="button" class="bam-action-btn bam-btn-actions" aria-label="${name}的更多操作" aria-expanded="false" data-name="${name}">${icon('more')}</button>
+      <button type="button" class="bam-action-btn bam-person-design" data-name="${name}" aria-label="${name}的形象设计">${icon('sparkle')}形象设计</button>
     </div>
     <div class="bam-row-edit" hidden>
       <div class="bam-row-actions">${(assigned?[['aliases','别名'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除头像']]:[['aliases','别名']]).map(([key,title]) =>

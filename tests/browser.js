@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.0";
-import { createExtension } from "../src/extension.js?v=2.40.0";
-import { MODULES } from "../src/modules.js?v=2.40.0";
-import { AvatarDB } from "../src/storage.js?v=2.40.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.0";
+import { imageHost } from "./image-host.js?v=2.40.1";
+import { createExtension } from "../src/extension.js?v=2.40.1";
+import { MODULES } from "../src/modules.js?v=2.40.1";
+import { AvatarDB } from "../src/storage.js?v=2.40.1";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.1";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -336,6 +336,14 @@ try {
   await closeDesign();
   const rowPicker=document.querySelector('.bam-avatar-item[data-name="茶馆老板娘"] .bam-person-design');
   check(rowPicker.getAttribute('aria-label').includes('茶馆老板娘'),'named design button');
+  const roleRow=rowPicker.closest('.bam-avatar-item');
+  const toggle=roleRow.querySelector('.bam-btn-actions');
+  const actions=roleRow.querySelector('.bam-row-edit');
+  check(getComputedStyle(toggle).cursor==='pointer' && fits(roleRow.querySelector('.bam-line')),'role controls must fit and indicate clickability');
+  toggle.querySelector('strong').click();
+  check(!actions.hidden && !designView() && toggle.getAttribute('aria-expanded')==='true','click name to expand management actions');
+  toggle.click();
+  check(actions.hidden && !designView() && toggle.getAttribute('aria-expanded')==='false','click again to collapse actions');
   rowPicker.click();await until(()=>designView()&&!designView().querySelector('.bam-design-open').disabled);
   await openPool();
   check(!poolPicker.querySelector('.bam-pool-upload,.bam-group-editor,.bam-upload-tile'),'management controls leaked into picker');

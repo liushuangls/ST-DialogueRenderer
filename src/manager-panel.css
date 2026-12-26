@@ -35,7 +35,7 @@
 #bam-panel svg:where(:not(.bd-symbol)) { display:block; flex:none; width:19px; height:19px }
 #bam-panel summary { list-style:none; width:100%; border:0; background:none; justify-content:flex-start; padding:0 }
 #bam-panel summary::-webkit-details-marker { display:none }
-#bam-panel :is(button,summary):hover { color:var(--accent); background-color:var(--soft) }
+#bam-panel :is(button,summary):not(:where(.bam-avatar-item > .bam-line > button)):hover { color:var(--accent); background-color:var(--soft) }
 #bam-panel :is(button,summary):active { filter:brightness(.95) }
 #bam-panel :is(button,input,select,summary,textarea):focus-visible, #bam-panel label:has(>input[type=radio]:focus-visible) {
   outline:2px solid var(--accent); outline-offset:2px;
@@ -138,12 +138,24 @@
 #bam-panel #bam-add-person { flex:none }
 #bam-panel #bam-filter-avatars input { font-size:16px }
 #bam-panel #bam-filter-avatars .bam-search { min-width:0 }
-#bam-panel .bam-person-design { min-width:0; justify-content:flex-start; padding:0; background:none; border:none; text-align:left; gap:9px }
-#bam-panel .bam-person-design > svg, #bam-panel .bam-design-label { color:var(--accent); font-size:12px; font-weight:550; flex:none }
-#bam-panel .bam-person-design strong { font-size:15px }
+#bam-panel .bam-person-design { flex:none; padding:0 12px; gap:5px; background:var(--tint); color:var(--accent); border:none; white-space:nowrap; font-size:13px }
+#bam-panel .bam-person-design > svg { width:16px; height:16px }
+#bam-panel .bam-btn-actions { min-width:0; justify-content:flex-start; padding:6px 8px; border:none; background:none; text-align:left; gap:5px; min-height:48px; cursor:pointer }
+#bam-panel .bam-btn-actions strong { font-size:15px }
+#bam-panel .bam-btn-actions > svg { color:var(--muted); width:15px; height:15px }
+#bam-panel .bam-btn-actions[aria-expanded=true] > svg { transform:rotate(180deg) }
+#bam-panel .bam-person-design:active { background:var(--solid); color:var(--on-solid) }
+#bam-panel .bam-avatar-item .bam-avatar-thumb:active { box-shadow:0 0 0 2px var(--accent) }
+@media (hover:hover) and (pointer:fine) {
+  #bam-panel .bam-person-design:hover { background:var(--solid); color:var(--on-solid) }
+  #bam-panel .bam-avatar-item .bam-avatar-thumb:hover { box-shadow:0 0 0 2px var(--accent) }
+}
 #bam-panel .bam-role-photo { width:46px; height:46px; display:grid; place-items:center; flex:none; overflow:hidden; padding:0; border:none; background:var(--soft); border-radius:12px; color:var(--muted) }
-#bam-panel .bam-role-photo img { width:100%; height:100%; min-width:0; min-height:0; object-fit:cover }
-@media(max-width:395px) { #bam-panel .bam-design-label { display:none } }
+#bam-panel .bam-avatar-item .bam-role-photo img { width:100%; height:100%; min-width:0; min-height:0 }
+@media(max-width:380px) {
+  #bam-panel .bam-person-design { padding-inline:9px }
+  #bam-panel .bam-person-design > svg { display:none }
+}
 #bam-panel #bam-filter-avatars { margin-bottom:10px }
 #bam-panel #bam-avatar-list, #bam-panel #bam-fallback, #bam-panel .bam-groups {
   border-radius:14px; background:var(--surface); border:1px solid var(--line);
@@ -153,8 +165,6 @@
 #bam-panel .bam-avatar-item .bam-grow small { margin-top:3px; font-size:11px; overflow-wrap:anywhere }
 #bam-panel .bam-avatar-thumb { padding:0; border:0; overflow:hidden; background:var(--soft); cursor:zoom-in }
 #bam-panel .bam-avatar-thumb img { width:48px; height:48px; object-fit:cover; display:block }
-#bam-panel .bam-btn-actions { padding:0; width:var(--hit); color:var(--muted); border:0; background:none }
-#bam-panel .bam-btn-actions[aria-expanded=true] { background:var(--tint); color:var(--accent) }
 
 #bam-panel :is(.bam-row-actions,.bam-rename,.bam-group-input,.bam-group-actions) { display:flex; flex-wrap:wrap; gap:6px }
 #bam-panel :is(.bam-row-actions,.bam-rename) { margin-top:12px }

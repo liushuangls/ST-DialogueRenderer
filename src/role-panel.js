@@ -1,9 +1,9 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.40.0";
-import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.40.0";
-import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.40.0";
-import { escapeText, icon } from "./panel-view.js?v=2.40.0";
-import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.40.0";
-import { openAppearanceTool } from "./appearance-tool.js?v=2.40.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.40.1";
+import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.40.1";
+import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.40.1";
+import { escapeText, icon } from "./panel-view.js?v=2.40.1";
+import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.40.1";
+import { openAppearanceTool } from "./appearance-tool.js?v=2.40.1";
 
 export async function assignFromGroup(db, scope, group, names, useGlobal, progress) {
   if (!group?.items.length) throw new Error('这个分组没有可用头像');
@@ -45,23 +45,28 @@ export function bindRoles(panel) {
   let message = '';
   const selected = new Set();
   const close = () => { editor.hidden = true; target = null; editor.replaceChildren(); };
-  const profileScope=()=>{
-    const active=appearanceScope(getCurrentContext());
-    return active.startsWith('group:') ? active : scope;
-  };
-  function open(name,initial='avatar') {
+  function setScope(nextScope) {
+    if (scope===nextScope) return;
+    revision++;
+    scope=nextScope;
+    close();
+    selected.clear();
+    message='';
+    root.replaceChildren();
+  }
+  function open(name,initial='avatar',area=scope) {
     const role=canonicalName(getRules()[scope],name.trim());
     if (!role || role.length>128 || /[|<>\r\n]/.test(role)) {
       doc.defaultView.alert('请填写有效的角色姓名，最多 128 字。');
       return;
     }
-    const area=profileScope(),destination=scope;
+    const destination=scope;
     const current=()=>appearanceFor(getRules()[area],role);
     const inherited=()=>area!==GLOBAL_CHAR_ID && !current()
       ? appearanceBook(getCurrentContext(),getRules(),fallback).lookup(role) : null;
     let saved=current();
     const check=()=>{
-      if (!root.isConnected || scope!==destination || panel._getActiveCharId()!==destination || profileScope()!==area ||
+      if (!root.isConnected || scope!==destination || panel._getActiveCharId()!==destination ||
           (area!==GLOBAL_CHAR_ID && appearanceScope(getCurrentContext())!==area)) {
         throw new Error('角色卡已切换，请重新打开形象设计。');
       }
@@ -104,9 +109,7 @@ export function bindRoles(panel) {
     tab.scrollTop = 0;
   }
   async function refresh(nextScope, avatars) {
-    if (scope !== nextScope) {
-      scope = nextScope; close(); selected.clear(); message = ''; root.replaceChildren();
-    }
+    setScope(nextScope);
     const current = ++revision;
     const isGlobal = scope === GLOBAL_CHAR_ID;
     fallback = !isGlobal && doc.getElementById('bam-chk-global-avatar-fallback').checked;
@@ -117,11 +120,11 @@ export function bindRoles(panel) {
     const rules = getRules();
     assigned = avatars.map(avatar => avatar.displayName);
     const mapped = new Set([...assigned, ...shared.map(a=>a.displayName)].map(nameKey));
-    const names = namesForScope(conversationNames(getCurrentContext()),rules,scope,fallback);
-    for (const row of [...(rules[scope]?.aliases || []),...(rules[profileScope()]?.appearances || [])]) {
+    const names = isGlobal ? [] : namesForScope(conversationNames(getCurrentContext()),rules,scope,fallback);
+    for (const row of [...(rules[scope]?.aliases || []),...(rules[scope]?.appearances || [])]) {
       if (!names.some(name=>nameKey(name) === nameKey(row.name))) names.push(row.name);
     }
-    const book=appearanceBook(getCurrentContext(),rules,fallback);
+    const book=isGlobal ? null : appearanceBook(getCurrentContext(),rules,fallback);
     const hasProfile=name=>!!(isGlobal?appearanceFor(rules[scope],name):book.lookup(name));
     const local=new Set(assigned.map(nameKey));
     const extra=names.filter(name=>!local.has(nameKey(name))).map(displayName=>({
@@ -216,7 +219,9 @@ export function bindRoles(panel) {
     return directory;
   }
   return {
-    refresh, open, close, aliases,
+    setScope, refresh, open, close, aliases,
+    // Group avatars use shared storage, but a speaker opened from chat has a group-specific profile.
+    openSpeaker:name=>open(name,'avatar',appearanceScope(getCurrentContext()) || scope),
     async rename(oldName,next) {
       const id = scope;
       const rule = getRules()[id];

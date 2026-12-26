@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.0";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.0";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.1";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.1";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.40.0";
-import { registerImages } from "../server/index.mjs?v=2.40.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.40.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.40.0";
-import { publicError } from "../server/errors.mjs?v=2.40.0";
+import { toWebP } from "../server/webp.mjs?v=2.40.1";
+import { registerImages } from "../server/index.mjs?v=2.40.1";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.40.1";
+import { openaiImages } from "../server/openai-images.mjs?v=2.40.1";
+import { publicError } from "../server/errors.mjs?v=2.40.1";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};

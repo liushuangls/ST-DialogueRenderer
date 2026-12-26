@@ -1,17 +1,17 @@
-import { bindGallery } from "./gallery.js?v=2.40.0";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.0";
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.40.0";
-import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.40.0";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.40.0";
-import { STORE_AVATARS } from "./storage.js?v=2.40.0";
-import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.40.0";
-import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.40.0";
-import { bindPoolManager } from "./pool-picker.js?v=2.40.0";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.40.0";
+import { bindGallery } from "./gallery.js?v=2.40.1";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.1";
+import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.40.1";
+import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.40.1";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.40.1";
+import { STORE_AVATARS } from "./storage.js?v=2.40.1";
+import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.40.1";
+import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.40.1";
+import { bindPoolManager } from "./pool-picker.js?v=2.40.1";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.40.1";
 
-import { bindModules } from "./module-panel.js?v=2.40.0";
-import { bindRoles } from "./role-panel.js?v=2.40.0";
-import { combinedPrompt } from "./modules.js?v=2.40.0";
+import { bindModules } from "./module-panel.js?v=2.40.1";
+import { bindRoles } from "./role-panel.js?v=2.40.1";
+import { combinedPrompt } from "./modules.js?v=2.40.1";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 
@@ -411,7 +411,7 @@ class AvatarManagerPanel {
       this._renderStyleSyncStatus();
       await this._loadGlobalFallbackSetting();
       if (tab === 'avatar') await this._refreshList();
-      if (speaker && container.isConnected) this.roles.open(speaker);
+      if (speaker && container.isConnected) this.roles.openSpeaker(speaker);
       this.avatarSync?.refreshCurrentScope({ publishLocal: true }).then(async () => {
         if (container.isConnected && this.currentTab === 'avatar' && !container.querySelector('.bam-rename:not([hidden])')) await this._refreshList();
       }).catch(this.onError);
@@ -627,11 +627,8 @@ class AvatarManagerPanel {
       const btn = e.target.closest('.bam-action-btn');
       if (!btn) return;
       const name = btn.dataset.name;
-      if (btn.classList.contains('bam-btn-actions')) {
-        const edit = btn.closest('.bam-avatar-item').querySelector('.bam-row-edit');
-        edit.hidden = !edit.hidden;
-        btn.setAttribute('aria-expanded', String(!edit.hidden));
-      } else if (btn.classList.contains('bam-btn-delete')) this._handleDelete(name);
+      if (btn.classList.contains('bam-btn-actions')) this._setRowExpanded(btn, btn.getAttribute('aria-expanded') !== 'true');
+      else if (btn.classList.contains('bam-btn-delete')) this._handleDelete(name);
       else if (btn.classList.contains('bam-person-design')) this.roles.open(name);
       else if (btn.classList.contains('bam-btn-aliases')) this.roles.aliases(name);
       else if (btn.classList.contains('bam-btn-rename')) this._showRename(btn, name);
@@ -753,6 +750,16 @@ class AvatarManagerPanel {
     return [...this.document.querySelectorAll('#bam-avatar-list .bam-avatar-item')].find(el => el.dataset.name === name);
   }
 
+  _setRowExpanded(button, expanded) {
+    const edit = button.closest('.bam-avatar-item').querySelector('.bam-row-edit');
+    edit.hidden = !expanded;
+    button.setAttribute('aria-expanded', String(expanded));
+    if (!expanded && this._expandedMoodName === button.dataset.name) {
+      this._expandedMoodName = null;
+      edit.querySelector('.bam-mood-panel').hidden = true;
+    }
+  }
+
   _getActiveCharId() {
     const doc = this._getMainDocument();
     const radio = doc.querySelector('input[name="bam-target-scope"]:checked');
@@ -784,6 +791,9 @@ class AvatarManagerPanel {
     // A scope change must never leave an actionable row from the previous scope.
     if (list.dataset.scope !== charId) {
       list.replaceChildren();
+      this.roles.setScope(charId);
+      doc.getElementById('bam-stats').textContent='';
+      doc.getElementById('bam-no-avatar-match').hidden=true;
       list.dataset.scope = charId;
     }
     const [avatars, stats] = await Promise.all([this.db.list(charId), this.db.getStats(charId)]);
@@ -807,7 +817,14 @@ class AvatarManagerPanel {
     if (revision!==this._listRevision || !list.isConnected) return;
     rows.push(...additional);
     doc.getElementById('bam-stats').textContent=rows.length+' 人 · '+stats.count+' 张头像';
-    list.innerHTML=rows.length?rows.join(''):emptyAvatars();
+    // Sync can finish after the user expands a row. A scope change already cleared the list above.
+    const expanded = new Set([...list.querySelectorAll('.bam-btn-actions[aria-expanded=true]')].map(btn => btn.dataset.name));
+    list.innerHTML=rows.length?rows.join(''):emptyAvatars(global);
+    if (expanded.size) {
+      for (const btn of list.querySelectorAll('.bam-btn-actions')) {
+        if (expanded.has(btn.dataset.name)) this._setRowExpanded(btn, true);
+      }
+    }
     this._filterList();
     if (this._expandedMoodName) await this._renderMoodPanel(this._expandedMoodName);
   }
@@ -857,8 +874,7 @@ class AvatarManagerPanel {
     if (!panel.isConnected || this._expandedMoodName !== name) return;
     panel.innerHTML = `<small>情绪差分 · 已上传 ${moodMap.size}/${MOOD_GROUPS.length}</small>` + rows.join('');
     panel.hidden = false;
-    row.querySelector('.bam-row-edit').hidden = false;
-    row.querySelector('.bam-btn-actions').setAttribute('aria-expanded', 'true');
+    this._setRowExpanded(row.querySelector('.bam-btn-actions'), true);
   }
 
   async _handleMoodUpload(name, moodId) {

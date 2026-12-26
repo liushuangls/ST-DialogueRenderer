@@ -1,23 +1,23 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.0";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.0";
-import { imageHost } from "./image-host.js?v=2.40.0";
-import { contentId } from "../src/portrait-sources.js?v=2.40.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.1";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.1";
+import { imageHost } from "./image-host.js?v=2.40.1";
+import { contentId } from "../src/portrait-sources.js?v=2.40.1";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.0";
-import { importExplore } from "../src/nai-import.js?v=2.40.0";
-import { AvatarDB } from "../src/storage.js?v=2.40.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.0";
-import { createExtension } from "../src/extension.js?v=2.40.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.0";
+import { ImageService } from "../src/image-service.js?v=2.40.1";
+import { importExplore } from "../src/nai-import.js?v=2.40.1";
+import { AvatarDB } from "../src/storage.js?v=2.40.1";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.1";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.1";
+import { createExtension } from "../src/extension.js?v=2.40.1";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.1";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.40.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.40.1";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.1";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -564,6 +564,96 @@ test('settings navigation, unsaved prompt protection and inline word editing sta
   } finally { await f.close(); }
 });
 
+test('role lists and batch assignment separate current speakers from saved global roles', async () => {
+  const f = await fixture();
+  try {
+    const doc = f.dom.window.document;
+    const card = getCurrentCharId();
+    f.context.chat = [{name:f.context.name2,mes:'开场白'}, {name:f.context.name2,mes:'@say:小叶|微笑|你好'}];
+    await f.app.setSettings({portraitRules:{
+      [card]:{appearances:[{name:'本卡档案',tags:'black hair',locked:false}]},
+      _global_:{appearances:[{name:'共享档案',tags:'blue eyes',locked:false}],aliases:[{name:'共享角色',aliases:['小蓝']}]},
+    }});
+    await f.db.add(card,'本卡头像',null,{builtinFile:'anime01.webp'});
+    await f.db.add('_global_','共享头像',null,{builtinFile:'anime03.webp'});
+    const panel = await f.app.openManager();
+    const names = () => [...doc.querySelectorAll('#bam-avatar-list .bam-avatar-item')].map(row=>row.dataset.name).sort();
+    const batch = () => [...doc.querySelectorAll('#bam-role-list .bam-persons input')].map(input=>input.value).sort();
+    const expected = ['小叶','本卡头像','本卡档案'].sort();
+    assert.deepEqual(names(),expected);
+    assert.deepEqual(batch(),['小叶','本卡档案'].sort());
+    panel._row('小叶').querySelector('.bam-btn-actions').click();
+    await panel._refreshList();
+    assert.equal(panel._row('小叶').querySelector('.bam-row-edit').hidden,false);
+    panel._row('小叶').querySelector('.bam-btn-aliases').click();
+    doc.querySelector('input[name=bam-target-scope][value=global]').click();
+    assert.deepEqual(names(),[]);
+    assert.deepEqual(batch(),[]);
+    assert.equal(doc.getElementById('bam-role-editor').hidden,true);
+    await tick();
+    assert.deepEqual(names(),['共享头像','共享档案','共享角色'].sort());
+    assert.deepEqual(batch(),['共享档案','共享角色'].sort());
+    doc.querySelector('input[name=bam-target-scope][value=character]').click();
+    await tick();
+    assert.deepEqual(names(),expected);
+    assert.equal(panel._row('小叶').querySelector('.bam-row-edit').hidden,true);
+  } finally { await f.close(); }
+});
+
+test('opening a group speaker from chat keeps group tags separate from shared role settings', async () => {
+  const f = await fixture();
+  try {
+    const doc = f.dom.window.document;
+    f.context.groupId = '2';
+    await f.app.setSettings({portraitRules:{
+      'group:2':{appearances:[{name:'林雪',tags:'black hair'},{name:'群成员',tags:'red hair'}]},
+      _global_:{appearances:[{name:'林雪',tags:'blue eyes'}]},
+    }});
+    const panel = await f.app.openManager();
+    assert.equal(panel._row('群成员'),undefined);
+    assert.equal(panel._row('A'),undefined);
+    panel._row('林雪').querySelector('.bam-person-design').click();
+    await tick();
+    assert.equal(doc.querySelector('.bam-tag-content').value,'blue eyes');
+    panel.close();
+    await f.app.openManager({speaker:'林雪'});
+    await tick();
+    assert.equal(doc.querySelector('.bam-tag-content').value,'black hair');
+  } finally { await f.close(); }
+});
+
+test('role photo, name and design button have independent actions', async () => {
+  const f = await fixture();
+  try {
+    const doc = f.dom.window.document;
+    await f.db.add(getCurrentCharId(),'林雪',null,{builtinFile:'anime03.webp'});
+    const panel = await f.app.openManager();
+    const row = panel._row('林雪');
+    const toggle = row.querySelector('.bam-btn-actions');
+    const edit = row.querySelector('.bam-row-edit');
+    assert.equal(panel._row('A').querySelector('button.bam-role-photo'),null);
+    row.querySelector('.bam-role-photo img').click();
+    assert.equal(doc.querySelector('#bam-image-preview img').alt,'林雪');
+    assert.equal(edit.hidden,true);
+    doc.getElementById('bam-image-preview').click();
+    toggle.querySelector('strong').click();
+    assert.equal(toggle.getAttribute('aria-expanded'),'true');
+    assert.equal(edit.hidden,false);
+    assert.equal(doc.querySelector('.bam-design'),null);
+    edit.querySelector('.bam-btn-mood-toggle').click();
+    await tick();
+    toggle.querySelector('svg').dispatchEvent(new f.dom.window.MouseEvent('click',{bubbles:true}));
+    assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(edit.hidden,true);
+    assert.equal(edit.querySelector('.bam-mood-panel').hidden,true);
+    assert.equal(doc.querySelector('.bam-design'),null);
+    row.querySelector('.bam-person-design').click();
+    await tick();
+    assert.equal(doc.querySelector('.bam-design-name').textContent,'林雪');
+    assert.equal(edit.hidden,true);
+  } finally { await f.close(); }
+});
+
 test('avatar rows support inline rename, search and switching between distinct scopes', async () => {
   const f = await fixture();
   try {
@@ -740,7 +830,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.1");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.40.0";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.40.0";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.40.0";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.40.0";
-import { findProfile, profileKey } from "../src/social-profile.js?v=2.40.0";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.40.1";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.40.1";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.40.1";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.40.1";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.40.1";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -124,6 +124,18 @@ test('phone states and notification fields validate without treating apps as con
   assert.equal(parseDialogueLine('@phone:来电|小雪|',{incomplete:true}).kind,'incomplete');
   const mes='@notify:微信|21:00|摄影社|出发\n@phone:来电|林雪|21:02|-';
   assert.deepEqual(conversationNames({chat:[{mes}]}),['林雪']);
+});
+
+test('card titles on plain narration are not speakers, explicit names and group senders still count', () => {
+  const context = {name1:'小夏',name2:'长夜故事',chat:[
+    {name:'长夜故事',mes:'天色已经暗了下来。'},
+    {name:'长夜故事',mes:'@scene:傍晚|车站|晴'},
+    {is_user:true,mes:'你好'},
+    {name:'长夜故事',mes:'@say:小林|微笑|欢迎回来'},
+  ]};
+  assert.deepEqual(conversationNames(context),['小林','小夏']);
+  assert.deepEqual(conversationNames({...context,groupId:0,chat:[{name:'阿言',mes:'晚上好'}]}),['阿言']);
+  assert.deepEqual(conversationNames({...context,name2:'小林'}),['小林','小夏']);
 });
 
 test('discovery ignores unrelated markup and aliases reject overlapping assignments', () => {
