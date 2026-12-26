@@ -173,7 +173,11 @@ https://github.com/liushuangls/ST-DialogueRenderer
 3. 填写 NovelAI API Token，点选模板并确认下方的模型版本。选择手动或自动，点「保存设置」。模型由模板确定，支持 V5 Full、V5 Curated、V4.5 Full 和 V4.5 Curated。模板预览图不会作为风格参考图发送。
 4. 默认使用 Euler Ancestral、Karras、28 步、CFG 5、Rescale 0。原图使用相同采样器与噪声调度且参数在范围内时，沿用原图的步数（1–28）、CFG（1–10）和 Rescale（0–1）。剧情图为 1216 × 832，头像为 1024 × 1024，使用随机种子。头像背景由提示词引导，可能不透明。
 
-单人可使用独立参考图或指定头像，参考图按 [NAI 精准参考定价](https://docs.novelai.net/en/image/precisereference/) 额外计费。多人使用依次对应的角色标签，以免不同人物的外貌混合。开启 NAI 生图时，AI 在同一条 `@image` 描述后追加英文场景标签和以分号分隔的角色标签。只有中文描述在卡片上显示。没有英文标签时，直接使用原描述。
+单人可使用独立参考图或指定头像，参考图按 [NAI 精准参考定价](https://docs.novelai.net/en/image/precisereference/) 额外计费。多人使用依次对应的角色标签，以免不同人物的外貌混合。
+
+保存 NovelAI 接口并开启手动或自动生图后，在「图库 → 剧情图片设置 → 编辑提示词 · NAI」查看或修改独立模板。切回 OpenAI、Gemini 或关闭 AI 生图时使用通用模板。两套提示词分别保存和恢复默认，切换前未保存的草稿也可以在当前面板继续编辑。
+
+NAI 模板要求每条 `@image` 在中文图注后用空格接 `@nai:`。按 [NovelAI 多人提示词规则](https://docs.novelai.net/en/image/multiplecharacters/) 将人数、环境与构图放在场景组，姿势、外貌和动作按出镜名单每人写一组，各组用英文分号分隔。无人时只写场景组。聊天中只显示图注，完整提示词可在「图库 → 图片详情 → 生成提示词」查看。模板用于新回复，重新生成旧图会沿用原有标签，没有标签时使用原描述。
 
 ```text
 @image:林雪|林雪倚在书店窗前。 @nai:1girl, bookstore, window, soft light;woman, brown hair, white shirt, leaning

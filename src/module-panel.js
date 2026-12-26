@@ -1,10 +1,21 @@
-import { bindImagePanel } from "./image-panel.js?v=2.32.0";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.32.0";
-import { MODULES, combinedPrompt } from "./modules.js?v=2.32.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.32.0";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.32.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.32.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.32.0";
+import { bindImagePanel } from "./image-panel.js?v=2.33.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.33.0";
+import { MODULES, NAI_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.33.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.33.0";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.33.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.33.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.33.0";
+
+function templateHTML({id,name}) {
+  return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
+    ${['say','think'].includes(id) ? '<small class="bam-prompt-mode"></small>' : ''}
+    <textarea aria-label="${name}提示词" rows="6" spellcheck="false"></textarea>
+    <div class="bam-line"><button type="button" class="bam-reset-module">恢复默认</button>
+      <small role="status" class="bam-grow"></small>
+      <button type="button" class="bam-save-module bam-primary" disabled>保存</button>
+    </div>
+  </details>`;
+}
 
 function moduleHTML(module) {
   const {id, name, hint} = module;
@@ -45,14 +56,8 @@ function moduleHTML(module) {
         <button type="button" class="bam-add-sticker">${icon('plus')}上传表情包</button>
         <small>用文件名作为表情名，支持中文、字母、数字、短横线和下划线，最多 20 字，每张不超过 2 MB。</small>
         <div role="status"></div></details>` : ''}
-      <details class="bam-options bam-template"><summary>编辑提示词</summary>
-        ${['say','think'].includes(id) ? '<small class="bam-prompt-mode"></small>' : ''}
-        <textarea aria-label="${name}提示词" rows="6" spellcheck="false"></textarea>
-        <div class="bam-line"><button type="button" class="bam-reset-module">恢复默认</button>
-          <small role="status" class="bam-grow"></small>
-          <button type="button" class="bam-save-module bam-primary" disabled>保存</button>
-        </div>
-      </details>
+      ${templateHTML(module)}
+      ${id === 'image' ? templateHTML(NAI_IMAGE_PROMPT) : ''}
     </div>
   </div>`;
 }
@@ -169,6 +174,17 @@ export function bindModules(panel) {
   const previews = new Map();
   const mask = root.querySelector('#bd-thought-mask');
   const status = root.querySelector('.bam-module-error');
+  function updateImagePrompt() {
+    const active = imagePrompt(panel.imageService.config);
+    for (const template of gallery.querySelectorAll('.bam-template')) {
+      const id = template.dataset.template;
+      const label = id === NAI_IMAGE_PROMPT.id ? 'NAI' : '通用';
+      // A settings refresh on another device must not discard a draft or switch its save target.
+      template.hidden = id !== active.id && !template.classList.contains('bam-dirty');
+      template.querySelector('summary').textContent = id === active.id
+        ? '编辑提示词 · ' + label : label + '提示词 · 未保存，当前未使用';
+    }
+  }
   function update() {
     const settings = panel.getSettings();
     panel._updatePromptMode();
@@ -199,12 +215,8 @@ export function bindModules(panel) {
     const toggle = card.querySelector(':scope > .bam-line > [role=switch]');
     const button = card.querySelector('.bam-module-open');
     const content = card.querySelector('.bam-module-content');
-    const template = card.querySelector('.bam-template');
-    const note = template.querySelector('[role=status]');
-    const editor = template.querySelector('textarea');
-    const save = card.querySelector('.bam-save-module');
-    const value = () => panel.getSettings().modulePrompts[module.id] ?? module.prompt;
-    editor.value = value();
+    bindTemplate(card,module);
+    if (module.id === 'image') bindTemplate(card,NAI_IMAGE_PROMPT);
     let example = module.sample;
     if (module.examples) {
       const bar = panel.document.createElement('div');
@@ -265,23 +277,32 @@ export function bindModules(panel) {
       } catch (error) { status.textContent = error.message; }
       finally { update(); toggle.disabled = false; }
     });
+  }
+  function bindTemplate(card,{id,prompt}) {
+    const template = card.querySelector('[data-template="' + id + '"]');
+    const note = template.querySelector('[role=status]');
+    const editor = template.querySelector('textarea');
+    const save = template.querySelector('.bam-save-module');
+    const value = () => panel.getSettings().modulePrompts[id] ?? prompt;
+    editor.value = value();
     const edited = () => {
       const changed = editor.value !== value();
       save.disabled = !changed;
       template.classList.toggle('bam-dirty', changed);
+      if (card.dataset.module === 'image' && !changed) updateImagePrompt();
       markDirty();
       note.textContent = changed ? '未保存' : '';
     };
     editor.addEventListener('input', edited);
-    card.querySelector('.bam-reset-module').addEventListener('click', () => {
-      editor.value = module.prompt;
+    template.querySelector('.bam-reset-module').addEventListener('click', () => {
+      editor.value = prompt;
       edited();
     });
     save.addEventListener('click', async () => {
       if (!editor.value.trim()) { note.textContent = '提示词不能为空'; return; }
       const modulePrompts = { ...panel.getSettings().modulePrompts };
-      if (editor.value === module.prompt) delete modulePrompts[module.id];
-      else modulePrompts[module.id] = editor.value;
+      if (editor.value === prompt) delete modulePrompts[id];
+      else modulePrompts[id] = editor.value;
       save.disabled = true;
       try {
         await panel.updateSettings({modulePrompts});
@@ -291,7 +312,8 @@ export function bindModules(panel) {
     });
   }
   bindStickers(root.querySelector('#bam-stickers'),panel);
+  updateImagePrompt();
   update();
-  return { dirty, update, markDirty,
+  return { dirty, update, updateImagePrompt, markDirty,
     dispose() { for (const view of previews.values()) view.dispose(); } };
 }

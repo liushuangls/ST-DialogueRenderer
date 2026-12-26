@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.32.0";
-import { imageHost } from "./image-host.js?v=2.32.0";
-import { contentId } from "../src/portrait-sources.js?v=2.32.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.33.0";
+import { imageHost } from "./image-host.js?v=2.33.0";
+import { contentId } from "../src/portrait-sources.js?v=2.33.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.32.0";
-import { AvatarDB } from "../src/storage.js?v=2.32.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.32.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.32.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.32.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.32.0";
-import { createExtension } from "../src/extension.js?v=2.32.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.32.0";
+import { ImageService } from "../src/image-service.js?v=2.33.0";
+import { AvatarDB } from "../src/storage.js?v=2.33.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.33.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.33.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.33.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.33.0";
+import { createExtension } from "../src/extension.js?v=2.33.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.33.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.32.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.32.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.33.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.33.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -734,7 +734,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.32.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.33.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1341,6 +1341,115 @@ test('image format switches preview CPA paths without copying keys or losing uns
   } finally { host.restore(); await f.close(); }
 });
 
+test('NAI example tags reach the image service in actor order and only Chinese captions reach the reader',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  try {
+    host.settings.api.format='novelai';
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:['nai-diffusion-5-full'],styleId:'1'});
+    await f.app.openManager({tab:'gallery'});
+    await tick();
+    const doc=f.dom.window.document;
+    const prompt=f.prompts.get(PROMPT_IDS.image).text;
+    assert.match(prompt,/主动地配图/);
+    assert.match(prompt,/独特魅力/);
+    assert.match(prompt,/source#hug.*target#hug/);
+    assert.doesNotMatch(prompt,/画面描述应独立、具体/);
+    assert.match(f.prompts.get(PROMPT_IDS.chat).text,/@image:会话.* @nai:/);
+    const examples=prompt.split('\n').filter(line=>line.startsWith('@image:'));
+    const entries=examples.map(line=>parseDialogueLine(line));
+    for (const entry of entries) {
+      assert.equal(entry.kind,'dialogue');
+      assert.equal(entry.naiTags.length,entry.participants.length+1);
+      assert.doesNotMatch(entry.text,/@nai:/);
+    }
+    const empty=entries.find(e=>!e.participants.length);
+    assert.match(empty.naiTags[0],/^no humans,/);
+    const pair=entries.find(e=>e.participants.length===2);
+    assert.match(pair.naiTags[0],/1girl, 1boy.*full body/);
+    assert.match(pair.naiTags[1],/^girl, standing, on the left/);
+    assert.match(pair.naiTags[2],/^boy, standing, on the right/);
+    const body=doc.querySelector('.mes_text');
+    const line=examples[entries.indexOf(pair)];
+    f.context.chat[0].mes=line;
+    const paragraph=doc.createElement('p');
+    paragraph.textContent=line;
+    body.replaceChildren(paragraph);
+    await tick();
+    assert.equal(body.querySelector('.bd-photo-text').textContent,pair.text);
+    assert.doesNotMatch(body.textContent,/@nai:|standing/);
+    body.querySelector('.bd-image-action').click();
+    await tick();
+    assert.deepEqual(host.requests[0].body.naiTags,pair.naiTags);
+    assert.deepEqual(host.requests[0].body.participants,pair.participants);
+    assert.equal(host.requests[0].body.description,pair.text);
+    await f.app.setSettings({imagesEnabled:false});
+    assert.equal(f.prompts.get(PROMPT_IDS.image).text,'');
+    assert.doesNotMatch(f.prompts.get(PROMPT_IDS.chat).text,/@image:|@nai:/);
+  } finally {host.restore();await f.close();}
+});
+
+test('NAI and general image templates keep separate drafts, saves and resets across format and mode changes',async()=>{
+  const general='我的通用配图规则';
+  const f=await fixture({settings:{modulePrompts:{image:general}}});
+  const host=imageHost(f.context);
+  try {
+    const doc=f.dom.window.document;
+    const panel=await f.app.openManager({tab:'gallery'});
+    const prompt=()=>f.prompts.get(PROMPT_IDS.image).text;
+    const editor=id=>doc.querySelector('[data-module=image] [data-template="'+id+'"]');
+    const plain=editor('image'),nai=editor('imageNai');
+    const change=(box,text)=>{
+      const field=box.querySelector('textarea');
+      field.value=text;
+      field.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
+    };
+    const refresh=async(format,mode)=>{
+      host.settings.api.format=format;
+      host.settings.mode=mode;
+      f.dom.window.dispatchEvent(new f.dom.window.Event('online'));
+      await tick();
+    };
+    assert.equal(prompt(),general);
+    assert.equal(nai.hidden,true);
+    change(plain,'通用草稿');
+    await refresh('novelai','auto');
+    const original=prompt();
+    assert.match(original,/@nai:/);
+    assert.doesNotMatch(original,/我的通用配图规则/);
+    assert.equal(nai.hidden,false);
+    assert.equal(nai.querySelector('textarea').value,original);
+    assert.match(plain.querySelector('summary').textContent,/未保存/);
+    assert.equal(plain.hidden,false);
+    const custom='仅为转折配图，使用 @nai:英文标签';
+    change(nai,custom);
+    nai.querySelector('.bam-save-module').click();await tick();
+    assert.equal(prompt(),custom);
+    assert.deepEqual(f.context.extensionSettings.dialogue_renderer.modulePrompts,{image:general,imageNai:custom});
+    assert.equal(panel.modules.dirty(),true);
+    assert.equal(plain.querySelector('textarea').value,'通用草稿');
+    plain.querySelector('.bam-save-module').click();await tick();
+    assert.equal(plain.hidden,true);
+    assert.equal(prompt(),custom);
+    for (const [format,mode] of [['novelai','off'],['gemini','auto'],['openai','manual']]) {
+      await refresh(format,mode);
+      assert.equal(nai.hidden,true);
+      assert.equal(plain.hidden,false);
+      assert.equal(prompt(),'通用草稿');
+      assert.doesNotMatch(f.prompts.get(PROMPT_IDS.chat).text,/@nai:/);
+    }
+    await refresh('novelai','manual');
+    assert.equal(prompt(),custom);
+    nai.querySelector('.bam-reset-module').click();
+    assert.equal(prompt(),custom);
+    nai.querySelector('.bam-save-module').click();await tick();
+    assert.equal(prompt(),original);
+    assert.deepEqual(f.context.extensionSettings.dialogue_renderer.modulePrompts,{image:'通用草稿'});
+    assert.equal(panel.modules.dirty(),false);
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
+});
+
 test('NAI style selection and import control the model and scope tag instructions to enabled NAI requests',async()=>{
   const f=await fixture();
   const host=imageHost(f.context);
@@ -1357,6 +1466,9 @@ test('NAI style selection and import control the model and scope tag instruction
     };
     assert.doesNotMatch(prompt(),/@nai:/);
     await setFormat('novelai');
+    const editor=()=>doc.querySelector('[data-module=image] .bam-template:not([hidden]) textarea').value;
+    assert.equal(editor(),prompt());
+    assert.doesNotMatch(prompt(),/@nai:/);
     assert.equal(find('#bam-image-base').value,'https://image.novelai.net');
     assert.equal(find('#bam-image-models').parentElement.hidden,true);
     assert.equal(find('#bam-image-model').parentElement.hidden,true);
@@ -1409,10 +1521,12 @@ test('NAI style selection and import control the model and scope tag instruction
     assert.equal(host.settings.model,'nai-diffusion-4-5-full');
     assert.equal(find('#bam-image-key').value,'');
     assert.match(prompt(),/@nai:/);
+    assert.equal(editor(),prompt());
     assert.doesNotMatch(prompt(),/artist:example|private-api-key/);
     await setFormat('openai');
     find('.bam-primary').click();await tick();
     assert.doesNotMatch(prompt(),/@nai:/);
+    assert.equal(editor(),prompt());
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });

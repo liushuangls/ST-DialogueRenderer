@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, inspectStyle } from "../server/nai-metadata.mjs?v=2.32.0";
+import { artistTags, inspectStyle } from "../server/nai-metadata.mjs?v=2.33.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.32.0";
-import { registerImages } from "../server/index.mjs?v=2.32.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.32.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.32.0";
-import { publicError } from "../server/errors.mjs?v=2.32.0";
+import { toWebP } from "../server/webp.mjs?v=2.33.0";
+import { registerImages } from "../server/index.mjs?v=2.33.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.33.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.33.0";
+import { publicError } from "../server/errors.mjs?v=2.33.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};

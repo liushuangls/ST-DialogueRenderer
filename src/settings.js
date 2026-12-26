@@ -1,5 +1,5 @@
-import { MODULES, moduleEnabled } from "./modules.js?v=2.32.0";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.32.0";
+import { MODULES, NAI_IMAGE_PROMPT, moduleEnabled } from "./modules.js?v=2.33.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.33.0";
 
 export const SETTINGS_KEY = 'dialogue_renderer';
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -30,7 +30,7 @@ export function readSettings(value) {
   if (!Number.isInteger(count) || count < 1 || count > 100) throw new Error('最近 AI 回复数量必须是 1–100 的整数');
   settings.recentAiCount = count;
   settings.modulePrompts = {};
-  for (const { id } of MODULES) {
+  for (const { id } of [...MODULES, NAI_IMAGE_PROMPT]) {
     const prompt = value?.modulePrompts?.[id];
     if (prompt !== undefined) {
       if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('模块提示词不能为空');

@@ -46,7 +46,9 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 `server/nai-metadata.mjs` 从 PNG 文本、透明通道中的压缩元数据和 EXIF 中提取画师标签、模型及适用的采样参数。`src/nai-import.js` 在浏览器内使用同一解析器，优先读文本，仅在必要时读取原始像素。预览在本机缩至最长边 640 像素并移除透明通道，避免携带隐藏提示词。选图时不上传原图。保留原服务端检查接口供旧版客户端调用。确认保存时由 `server/nai-templates.mjs` 将模板和 WebP 缩略图原子写入账号的 `novelai-templates/`，按 ID 读取，更新及删除检查修订号。模板列表不传图片字节。
 
-`server/connection.mjs` 在当前账号中读取已选模板，按模板绑定的模型出图。只在启用 NAI 时追加标签提示。渲染层将描述末尾的 `@nai:` 分离，不改变聊天原文。场景及按顺序排列的角色标签交给 `server/novelai-images.mjs` 组装，单人参考图通过 Luker 的 `padImageForNovelDirectorRef` 预处理。生成接口返回的 ZIP 只在内存中提取一张图片，沿用图库转码和保存流程。图库保存模型、模板名和生成时的标签，重绘使用当前模板。
+`modules.js` 的 `imagePrompt(config)` 根据已保存的接口和生图模式为提示词编辑器及注入逻辑选择同一模板。启用 NAI 手动或自动生图时使用 `modulePrompts.imageNai` 或 NAI 默认模板，其余情况使用 `modulePrompts.image` 或通用默认模板。两者复用剧情图片的开关与提示词槽，默认在线聊天的发图格式也随之切换。渲染层将描述末尾的 `@nai:` 分离，不改变聊天原文。
+
+`server/connection.mjs` 在当前账号中读取已选画师串模板，按模板绑定的模型出图。场景及按顺序排列的角色标签交给 `server/novelai-images.mjs` 组装，单人参考图通过 Luker 的 `padImageForNovelDirectorRef` 预处理。生成接口返回的 ZIP 只在内存中提取一张图片，沿用图库转码和保存流程。图库保存模型、模板名和生成时的标签，重绘使用当前画师串模板。
 
 ### 生图错误
 
