@@ -1,4 +1,5 @@
 .bd-content .bd-story-image {
+  position:relative;
   --picture-ink:var(--feed-ink,var(--chat-ink,var(--bd-speech-color)));
   --picture-accent:#34665e;
   box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr); text-indent:0;
@@ -27,6 +28,21 @@
 }
 .bd-content .bd-story-image .bd-image-edit { background:transparent }
 .bd-content .bd-story-image button:disabled { opacity:.6; cursor:progress }
+:is(.bd-content,#bam-panel) :is(.bd-image-favorite,.bam-gallery-favorites) .bd-symbol {
+  display:block; width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9;
+  stroke-linejoin:round; stroke-linecap:round;
+}
+:is(.bd-content,#bam-panel) :is(.bd-image-favorite,.bam-gallery-favorites)[aria-pressed=true] .bd-symbol { fill:currentColor }
+:is(.bd-content,#bam-panel) :is(.bd-story-image,.bam-gallery-cell,.bam-portrait-draft) button.bd-image-favorite {
+  position:absolute; top:7px; right:7px; z-index:1; display:grid; place-items:center;
+  padding:0; margin:0; width:36px; height:36px; min-height:0; border:0; border-radius:50%;
+  background:#10231f99; color:white; box-shadow:0 1px 5px #0002; cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+:is(.bd-content,#bam-panel) :is(.bd-story-image,.bam-gallery-cell,.bam-portrait-draft) button.bd-image-favorite[aria-pressed=true] {
+  color:#ffda69; background:#271d12bf;
+}
+.bd-content .bd-story-image .bd-image-favorite:focus-visible { outline:2px solid white; outline-offset:1px }
 .bd-content .bd-story-image img.bd-image-result {
   display:block; width:100%; height:auto; max-height:min(60vh,520px); object-fit:contain;
   padding:0; margin:0; border:0; border-radius:0; box-shadow:none; cursor:zoom-in;

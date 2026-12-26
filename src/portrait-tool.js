@@ -1,11 +1,12 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.40.5";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.5";
-import { icon } from "./panel-view.js?v=2.40.5";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.40.5";
-import { chosenProfile, portraitPrompt } from "./appearance-ai.js?v=2.40.5";
-import { pickPortrait } from "./pool-picker.js?v=2.40.5";
-import { imageProfiles, modelLabel } from "./image-routes.js?v=2.40.5";
-import { naiModelLabel } from "./nai-templates.js?v=2.40.5";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.40.6";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.6";
+import { icon } from "./panel-view.js?v=2.40.6";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.40.6";
+import { chosenProfile, portraitPrompt } from "./appearance-ai.js?v=2.40.6";
+import { pickPortrait } from "./pool-picker.js?v=2.40.6";
+import { imageProfiles, modelLabel } from "./image-routes.js?v=2.40.6";
+import { naiModelLabel } from "./nai-templates.js?v=2.40.6";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.6";
 
 // Model choices belong to this designer only. Keep the saved default available while templates load.
 function bindPortraitModels(pane,service,signal,refresh) {
@@ -125,6 +126,13 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
   const ref=find('.bam-reference'),saveRef=find('.bam-ref-save');
   const models=bindPortraitModels(pane,service,signal,refresh);
   let avatar,avatarUrl,source,draft,shared=false;
+  const star=favoriteButton(doc);
+  draftBox.append(star);
+  star.onclick=()=>perform(async()=>{
+    const item=draft.generated;
+    await service.toggleFavorite(item);
+    showFavorite(star,item.favorite);
+  });
   const currentSource=()=>draft ? (draft.blob.type==='image/gif'||draft.pool?.group==='simple'?null:draft.url) : source?.url;
   const available=()=>panel.getSettings().masterEnabled && panel.getSettings().imagesEnabled && service.avatarEnabled;
   function refresh() {
@@ -138,6 +146,8 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     generate.textContent=draft || (toggle.checked && currentSource())?'调整头像':'生成预览';
     save.hidden=!draft;
     draftBox.hidden=!draft;
+    star.hidden=!draft?.generated?.version || !draft.generated.id;
+    if (!star.hidden) showFavorite(star,draft.generated.favorite);
     const url=currentSource();
     current.hidden=!enabled || !service.config.references || !url;
     if (url) current.querySelector('img').src=url;
@@ -178,7 +188,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     toggle.checked=!!source?.url;
   }
   signal.addEventListener('abort',discard,{once:true});
-  async function preview(blob,title,{pool,generated=false}={}) {
+  async function preview(blob,title,{pool,generated}={}) {
     if (!blob?.size || blob.size>2097152) throw new Error(generated?'已存入图库。请从图库选择压缩副本。':'图片大小需在 2 MB 以内。');
     if (!/^image\/(png|jpeg|webp|gif)$/.test(blob.type)) throw new Error('请选择 JPG、PNG、WebP 或 GIF 图片。');
     const meta=await panel._getImageMeta(blob);
@@ -227,9 +237,9 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     if (service.config.api?.revision!==revision) throw new Error('生图设置已变化，请重新确认。');
     message('正在生成头像…');
     const card=scope===GLOBAL_CHAR_ID ? 'global' : storyCardScope();
-    const {blob,id}=await service.generateAvatar(name,prompt,refUrl,AbortSignal.any([signal,AbortSignal.timeout(270000)]),card,route);
+    const {blob,id,version}=await service.generateAvatar(name,prompt,refUrl,AbortSignal.any([signal,AbortSignal.timeout(270000)]),card,route);
     check();
-    await preview(blob,'生成预览',{generated:true});
+    await preview(blob,'生成预览',{generated:{id,version}});
     message(id?'已保存到图库，点「用作头像」后生效。':'未确认图库保存结果，请刷新图库。');
   });
   async function guardAvatar() {

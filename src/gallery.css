@@ -4,12 +4,24 @@
 #bam-panel .bam-gallery-browser .bam-list-head { margin-bottom:9px }
 #bam-panel .bam-gallery-browser .bam-gallery-reload { color:var(--accent); min-height:36px; padding:0 6px; background:none; border:0 }
 #bam-panel .bam-gallery-reload svg { width:15px }
+#bam-panel .bam-gallery-switches { display:flex; gap:7px; margin-bottom:8px }
+#bam-panel .bam-gallery-switches .bam-gallery-types { margin:0; flex:1; min-width:0 }
+#bam-panel .bam-gallery-switches .bam-gallery-types button { white-space:nowrap }
+#bam-panel .bam-gallery-switches .bam-gallery-favorites { gap:4px; padding:0 10px; white-space:nowrap }
+#bam-panel .bam-gallery-favorites .bd-symbol { width:16px; height:16px }
+#bam-panel .bam-tool-head .bd-image-favorite { width:var(--hit); padding:0; border:0; color:var(--muted) }
+#bam-panel :is(.bam-tool-head,.bam-gallery-switches) button[aria-pressed=true]:is(.bd-image-favorite,.bam-gallery-favorites) {
+  color:var(--accent); background:var(--tint); border-color:var(--accent);
+}
 #bam-panel .bam-gallery-filters { display:grid; grid-template-columns:minmax(0,1.22fr) minmax(0,1fr); gap:9px; margin-bottom:14px }
 #bam-panel .bam-gallery-filters select { text-overflow:ellipsis; padding-inline:9px }
 #bam-panel .bam-gallery-message:not(:empty) { padding:28px 12px; text-align:center; font-size:13px; color:var(--muted) }
 #bam-panel .bam-gallery-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); column-gap:10px; align-items:start }
 #bam-panel .bam-gallery-grid.bam-masonry { grid-auto-rows:1px }
-#bam-panel .bam-gallery-grid.bam-masonry .bam-gallery-tile { grid-row-end:span 148; height:max-content; margin:0 }
+#bam-panel :is(.bam-gallery-cell,.bam-portrait-draft) { position:relative; min-width:0 }
+#bam-panel .bam-gallery-grid.bam-masonry .bam-gallery-cell { grid-row-end:span 148; height:max-content }
+#bam-panel .bam-gallery-grid.bam-masonry .bam-gallery-tile { margin:0 }
+#bam-panel .bam-gallery-grid .bam-gallery-cell .bam-gallery-tile[aria-pressed] + .bd-image-favorite { display:none }
 #bam-panel .bam-gallery-grid .bam-gallery-tile {
   display:block; width:100%; padding:0; margin:0 0 10px; text-align:left;
   overflow:hidden; border-radius:13px; background:var(--surface); color:var(--ink);
@@ -66,6 +78,8 @@
 }
 @media(max-width:375px) {
   #bam-panel .bam-tab-btn { font-size:11px }
+  #bam-panel .bam-gallery-switches .bam-gallery-favorites { padding:0 7px }
+  #bam-panel .bam-gallery-switches .bam-gallery-types button { font-size:12px; padding:0 }
 
 }
 

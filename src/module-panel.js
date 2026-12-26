@@ -1,11 +1,11 @@
-import { bindImagePanel } from "./image-panel.js?v=2.40.5";
-import { connectionProfiles } from "./appearance-ai.js?v=2.40.5";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.5";
-import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.40.5";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.5";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.5";
-import { decorateMessage } from "./dom-renderer.js?v=2.40.5";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.5";
+import { bindImagePanel } from "./image-panel.js?v=2.40.6";
+import { connectionProfiles } from "./appearance-ai.js?v=2.40.6";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.6";
+import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.40.6";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.6";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.6";
+import { decorateMessage } from "./dom-renderer.js?v=2.40.6";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.6";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>

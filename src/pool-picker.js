@@ -1,8 +1,8 @@
-import { poolSelectionHTML } from "./panel-view.js?v=2.40.5";
-import { AVATAR_POOL_SCOPE } from "./context.js?v=2.40.5";
-import { groupedAvatarPool, poolPortraitUrl, portraitNameFromFile } from "./avatar-pool.js?v=2.40.5";
-import { groupEdits, poolGroups, UNGROUPED } from "./pool-groups.js?v=2.40.5";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.40.5";
+import { poolSelectionHTML } from "./panel-view.js?v=2.40.6";
+import { AVATAR_POOL_SCOPE } from "./context.js?v=2.40.6";
+import { groupedAvatarPool, poolPortraitUrl, portraitNameFromFile } from "./avatar-pool.js?v=2.40.6";
+import { groupEdits, poolGroups, UNGROUPED } from "./pool-groups.js?v=2.40.6";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.40.6";
 
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');

@@ -102,7 +102,7 @@ export function registerImages(router,readSecret,options={}) {
       }
     });
   }
-  registerGallery(route,running,failures);
+  registerGallery(route,running,failures,atomicWrite);
   registerTemplates(route,{mime,atomicWrite,connections});
   route('post','/settings',async(scope,req,res)=>{
     res.json(req.body?.save ? await connections.save(scope,req.body.save) : (await connections.load(scope)).public);
@@ -198,8 +198,10 @@ export function registerImages(router,readSecret,options={}) {
     input.size = '1024x1024';
     input.transparent = true;
     if (!connection.style) input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
-    const bytes = await renderAndSave(picturePath(scope.dir,id),provider,connection,input,{type:'avatar',card,description});
+    const path=picturePath(scope.dir,id);
+    const bytes = await renderAndSave(path,provider,connection,input,{type:'avatar',card,description});
     res.set('X-Huijing-Image-Id',id);
+    res.set('X-Huijing-Image-Version',(await result(path)).version);
     res.set('X-Content-Type-Options','nosniff');
     res.type('image/webp').send(bytes);
   });
@@ -217,6 +219,7 @@ export function registerImages(router,readSecret,options={}) {
     const body = req.body;
     const path = picturePath(scope.dir,body?.id);
     const pending=()=>{
+      if (running.get(path)==='favorite') throw new RequestError(409,'正在保存收藏，请稍后再生成');
       if (body.edited) throw new RequestError(409,'图片正在生成，请完成后重新编辑');
       return res.status(202).json({state:'pending'});
     };

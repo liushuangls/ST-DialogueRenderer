@@ -88,7 +88,9 @@ Gemini 以 `promptFeedback.blockReason` 识别输入拦截，以候选项的安�
 
 `server/gallery.mjs` 在各账号独立的 pictures 目录保存成图与匹配其文件版本的元数据，记录类型、角色卡或群组标识、出镜姓名、原始描述、实际提示词和模型。生成时间取文件写入时间。图库从同一次文件状态查询中读取实际字节数，详情页在原图加载后读取像素尺寸，无需为旧图补写元数据。生成成功后才发布新版本，删除前校验版本并拒绝正在处理的请求。未标记类型的旧图按剧情配图（story）展示。账号的图片接口不接受客户端指定的文件路径。
 
-`POST /api/plugins/huijing-images/gallery` 在账号内按 `type`、`card` 和 `actor` 做交集筛选。空卡号表示全部，`-` 表示未归类，`global` 表示全局。按文件版本和图片 ID 倒序分页，`limit` 默认为 24，范围 1–24。响应含 `items`、命中总数 `total` 和 `nextCursor`。首页另含全库角色卡 `cards` 和所选卡下所有人物 `actors`。后续请求沿用筛选条件并传入 `cursor`，返回的 `nextCursor` 为空时结束。
+`POST /api/plugins/huijing-images/gallery` 在账号内按 `type`、`card`、`actor` 和 `favorite` 做交集筛选。`favorite: true` 只看收藏，省略或传入 false 时不限制。空卡号表示全部，`-` 表示未归类，`global` 表示全局。按文件版本和图片 ID 倒序分页，`limit` 默认为 24，范围 1–24。响应含 `items`、命中总数 `total` 和 `nextCursor`。首页另含全库角色卡 `cards` 和所选卡下所有人物 `actors`。后续请求沿用筛选条件并传入 `cursor`，返回的 `nextCursor` 为空时结束。
+
+`api.imageFavorites` 表示服务端支持收藏。`POST /api/plugins/huijing-images/favorite` 接收图片 ID、版本和目标布尔值，复用生图和删除的路径锁，校验版本后原子写入对应的 JSON 元数据并更新索引。收藏不改变 WebP 内容、版本或排序。旧图片缺少该字段时视为未收藏。重绘时收藏随原图归档，头像生成响应通过 `X-Huijing-Image-Version` 和 `X-Huijing-Image-Id` 提供预览图的收藏目标。
 
 主图库的多选按图片 ID 记录选中时的版本。用户确认后每批最多向 `POST /api/plugins/huijing-images/delete-many` 提交 100 对 ID 与版本号。服务端先校验整批，再逐张复用单图删除的占用锁和版本校验。逐批汇总已删除、已更改、正在处理及失败数量。选图窗口不显示删除控件。
 

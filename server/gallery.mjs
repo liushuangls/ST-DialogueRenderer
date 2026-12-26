@@ -25,6 +25,13 @@ export function cardScope(card) {
 }
 
 const sidecar = (path,version)=>path+'.'+version+'.json';
+async function metadata(path,version) {
+  try { return JSON.parse(await readFile(sidecar(path,version),'utf8')); }
+  catch (error) {
+    if (error.code==='ENOENT') return {}; // Legacy images predate metadata.
+    throw error;
+  }
+}
 async function remove(path) {
   try { await unlink(path); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -54,7 +61,9 @@ export async function savePicture(path,bytes,details,{importing=false,keepOrigin
     await writeFile(record,JSON.stringify(details),{mode:0o600,flag:'wx'});
     let undo;
     try {
-      if (keepOriginal && old.version) undo=await archivePicture(path,old.version);
+      if (old.version && (keepOriginal || (await metadata(path,old.version)).favorite===true)) {
+        undo=await archivePicture(path,old.version);
+      }
       if (importing) await link(tmp,path);
       else await rename(tmp,path);
     } catch (error) {
@@ -75,11 +84,9 @@ export async function galleryItem(dir,id) {
 
 async function readItem(path,id,{version,fileSize}) {
   if (!version) return null;
-  let data = {};
-  try { data = JSON.parse(await readFile(sidecar(path,version),'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const data=await metadata(path,version);
   // Pictures created before types were recorded were all story illustrations.
-  return {id,version,fileSize,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
+  return {id,version,fileSize,favorite:data.favorite===true,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
     participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || '',styleName:data.styleName,naiTags:data.naiTags,
     frame:data.frame,styleId:data.styleId,negative:data.negative,seed:data.seed,edited:data.edited,rating:data.rating};
 }
@@ -88,15 +95,15 @@ const pageSize = 24;
 
 function galleryQuery(body) {
   if (body != null && (typeof body !== 'object' || Array.isArray(body))) throw new RequestError(400,'图库查询格式无效');
-  const {type='all',card='',actor='',cursor=null,limit=pageSize} = body || {};
-  if (!['all','story','avatar'].includes(type) || typeof card !== 'string'
+  const {type='all',card='',actor='',favorite=false,cursor=null,limit=pageSize} = body || {};
+  if (!['all','story','avatar'].includes(type) || typeof card !== 'string' || typeof favorite!=='boolean'
       || typeof actor !== 'string' || actor.length > 128 || /[\r\n]/.test(actor)
       || !Number.isInteger(limit) || limit < 1 || limit > pageSize
       || (cursor !== null && (typeof cursor !== 'string' || !/^\d{20}:[a-f0-9]{64}$/.test(cursor)))) {
     throw new RequestError(400,'图库筛选条件或分页参数无效');
   }
   if (card !== '-' && card !== 'global') cardScope(card);
-  return {type,card,actor,cursor,limit};
+  return {type,card,actor,favorite,cursor,limit};
 }
 
 // Keep only fields needed to sort and filter. Full prompts are read for the requested page.
@@ -111,16 +118,16 @@ async function scanIndex(dir,previous) {
       const state = await result(path);
       if (!state.version) return null;
       if (old.get(id)?.version === state.version) return old.get(id);
-      const {version,type,card,participants} = await readItem(path,id,state);
+      const {version,type,card,participants,favorite} = await readItem(path,id,state);
       // The ID breaks ties even on volumes where many files share an mtime.
-      return {id,version,type,card:card || '-',participants,key:version.padStart(20,'0')+':'+id};
+      return {id,version,type,card:card || '-',participants,favorite,key:version.padStart(20,'0')+':'+id};
     }));
     rows.push(...batch.filter(Boolean));
   }
   return rows.sort((a,b)=>a.key===b.key ? 0 : a.key>b.key ? -1 : 1);
 }
 
-function selectPage(rows,{type,card,actor,cursor,limit}) {
+function selectPage(rows,{type,card,actor,favorite,cursor,limit}) {
   const cards = new Set();
   const actors = new Set();
   const page = [];
@@ -129,6 +136,7 @@ function selectPage(rows,{type,card,actor,cursor,limit}) {
     if (!cursor) cards.add(row.card);
     if (card && card !== row.card) continue;
     if (!cursor) for (const name of row.participants) actors.add(name);
+    if (favorite && !row.favorite) continue;
     if ((type !== 'all' && row.type !== type) || (actor && !row.participants.includes(actor))) continue;
     total++;
     if (page.length <= limit && (!cursor || row.key < cursor)) page.push(row);
@@ -138,7 +146,7 @@ function selectPage(rows,{type,card,actor,cursor,limit}) {
   return {page:page.slice(0,limit),total,nextCursor,...options};
 }
 
-export function registerGallery(route,running,failures) {
+export function registerGallery(route,running,failures,atomicWrite) {
   const indexes = new Map();
   async function indexFor(dir) {
     // Atomic publishes and deletes change the directory timestamp. Share concurrent scans.
@@ -167,11 +175,36 @@ export function registerGallery(route,running,failures) {
     const query = galleryQuery(req.body);
     const {page,...info} = selectPage(await indexFor(scope.dir),query);
     const items = await Promise.all(page.map(row=>galleryItem(scope.dir,row.id)));
-    if (items.some((item,i)=>item?.version !== page[i].version)) {
+    if (items.some((item,i)=>item?.version !== page[i].version || item.favorite!==page[i].favorite)) {
       indexes.delete(scope.dir);
       throw new RequestError(409,'图库已变化，请刷新后重试');
     }
     res.json({items,...info});
+  });
+
+  route('post','/favorite',async({dir},req,res)=>{
+    const {id,version,favorite}=req.body || {};
+    const path=picturePath(dir,id);
+    if (typeof favorite!=='boolean' || typeof version!=='string' || !/^\d{1,20}$/.test(version)) {
+      throw new RequestError(400,'收藏参数无效，请刷新图片');
+    }
+    if (running.has(path)) throw new RequestError(409,'图片正在处理，请稍后重试');
+    running.set(path,'favorite');
+    try {
+      if ((await result(path)).version!==version) throw new RequestError(409,'图片已变化，请刷新后再收藏');
+      const data=await metadata(path,version);
+      if ((data.favorite===true)!==favorite) {
+        await atomicWrite(sidecar(path,version),JSON.stringify({...data,favorite}));
+        // The WebP timestamp stays fixed. Update the row reused by the next directory scan.
+        const rows=indexes.get(dir)?.rows;
+        if (!rows) indexes.delete(dir);
+        else {
+          const row=rows.find(item=>item.id===id && item.version===version);
+          if (row) row.favorite=favorite;
+        }
+      }
+      res.json({favorite});
+    } finally { running.delete(path); }
   });
 
   // Reserve the same path as generation and verify the exact revision the user selected.

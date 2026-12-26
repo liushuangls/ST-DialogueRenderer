@@ -128,7 +128,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
         host:!!host && !stored?.binding,hasKey:!!stored?.binding,model:stored?.model,styleId:stored?.styleId};
     });
     const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,
-      revision,followNaiStyle:true,avatarModel:true};
+      revision,followNaiStyle:true,avatarModel:true,imageFavorites:true};
     const routes=storyRoutes(saved?.routes);
     // Expose the effective template for redraw, previews and deletion checks. Only the choice is stored.
     const currentStyleId=format==='novelai' ? prefs.styleId : saved?.profiles?.novelai?.styleId;

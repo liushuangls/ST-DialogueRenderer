@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.5";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.5";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.6";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.6";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.40.5";
-import { registerImages } from "../server/index.mjs?v=2.40.5";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.40.5";
-import { openaiImages } from "../server/openai-images.mjs?v=2.40.5";
-import { publicError } from "../server/errors.mjs?v=2.40.5";
+import { toWebP } from "../server/webp.mjs?v=2.40.6";
+import { registerImages } from "../server/index.mjs?v=2.40.6";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.40.6";
+import { openaiImages } from "../server/openai-images.mjs?v=2.40.6";
+import { publicError } from "../server/errors.mjs?v=2.40.6";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -630,6 +630,49 @@ test('every successful avatar preview is saved separately before adoption, even 
   assert.deepEqual((await send('gallery')).body.items,[second]);
 });
 
+test('favorites are private versioned metadata, survive restart and stay with the original on redraw',async t=>{
+  const {send,api,mount,result,upstream}=await fixture(t);
+  const cfg=(await send('settings',{save:prefs})).body;
+  assert.equal(cfg.api.imageFavorites,true);
+  const first=(await send('import',{...payload,data:b64,card:'card:test.png'})).body;
+  const star={id,version:first.version,favorite:true};
+  const favorites=async()=> (await send('gallery',{favorite:true})).body.items;
+  assert.deepEqual(await favorites(),[]);
+  assert.equal((await api(null,'favorite',star)).code,401);
+  assert.equal((await api('two','favorite',star)).code,409);
+  for (const patch of [{id:'../'},{version:null},{favorite:'true'},{favorite:1}]) {
+    assert.equal((await send('favorite',{...star,...patch})).code,400);
+  }
+  assert.equal((await send('gallery',{favorite:'false'})).code,400);
+  assert.deepEqual((await send('favorite',star)).body,{favorite:true});
+  assert.deepEqual((await send('favorite',star)).body,{favorite:true});
+  const [marked]=await favorites();
+  assert.equal(marked.version,first.version);
+  assert.equal(marked.description,payload.description);
+  assert.equal((await send('status',{id,details:true})).body.item.favorite,true);
+  assert.deepEqual((await mount()('one','gallery',{favorite:true})).body.items,[marked]);
+  assert.equal(upstream.length,0);
+  assert.equal((await send('generate',{...payload,description:'日落',replace:first.version,keepOriginal:true})).code,202);
+  assert.equal((await send('favorite',{...star,favorite:false})).code,409);
+  const latest=await result();
+  assert.equal(latest.state,'ready');
+  assert.equal((await send('favorite',star)).code,409);
+  assert.equal((await send('status',{id,details:true})).body.item.favorite,false);
+  const archived=await favorites();
+  assert.equal(archived.length,1);
+  assert.notEqual(archived[0].id,id);
+  assert.deepEqual(archived[0],{...marked,id:archived[0].id});
+  assert.equal((await send('favorite',{...archived[0],favorite:false})).code,200);
+  assert.deepEqual(await favorites(),[]);
+  assert.equal((await send('gallery')).body.total,2);
+  const portrait=await send('avatar',{...payload,participants:['甲']});
+  const avatar={id:portrait.headers['X-Huijing-Image-Id'],version:portrait.headers['X-Huijing-Image-Version']};
+  assert.equal((await send('favorite',{...avatar,favorite:true})).code,200);
+  assert.equal((await favorites())[0].id,avatar.id);
+  assert.equal((await send('delete',avatar)).code,200);
+  assert.deepEqual(await favorites(),[]);
+});
+
 test('gallery pages use a stable cursor and filter the whole account before slicing',async t=>{
   const {send,api,dir}=await fixture(t);
   const folder=join(dir,'one','huijing-images','pictures');
@@ -668,6 +711,16 @@ test('gallery pages use a stable cursor and filter the whole account before slic
   assert.equal((await send('gallery',{card:'global'})).body.total,1);
   assert.equal((await send('gallery',{actor:'稀'})).body.total,0);
   assert.equal((await send('gallery',{type:'story',card:'global'})).body.total,0);
+  for (const n of [0,2,3,5,50]) {
+    assert.equal((await send('favorite',{id:key(n),version:first.items[0].version,favorite:true})).code,200);
+  }
+  const starred={...filters,favorite:true};
+  const match=(await send('gallery',starred)).body;
+  assert.equal(match.total,2);
+  assert.equal(match.items[0].id,key(5));
+  assert.equal((await send('gallery',{...starred,cursor:match.nextCursor})).body.items[0].id,key(3));
+  assert.equal((await send('gallery',{favorite:true,card:'-'})).body.items[0].id,key(0));
+  assert.equal((await send('gallery',{favorite:true})).body.total,5);
   // A newer insert and deletion of the cursor row must not shift the next page.
   await seed(52,1700000001);
   const {id,version}=first.items.at(-1);

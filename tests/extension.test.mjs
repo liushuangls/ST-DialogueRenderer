@@ -1,23 +1,23 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.5";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.5";
-import { imageHost } from "./image-host.js?v=2.40.5";
-import { contentId } from "../src/portrait-sources.js?v=2.40.5";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.6";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.6";
+import { imageHost } from "./image-host.js?v=2.40.6";
+import { contentId } from "../src/portrait-sources.js?v=2.40.6";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.5";
-import { importExplore } from "../src/nai-import.js?v=2.40.5";
-import { AvatarDB } from "../src/storage.js?v=2.40.5";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.5";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.5";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.5";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.5";
-import { createExtension } from "../src/extension.js?v=2.40.5";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.5";
+import { ImageService } from "../src/image-service.js?v=2.40.6";
+import { importExplore } from "../src/nai-import.js?v=2.40.6";
+import { AvatarDB } from "../src/storage.js?v=2.40.6";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.6";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.6";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.6";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.6";
+import { createExtension } from "../src/extension.js?v=2.40.6";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.6";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.5";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.5";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.6";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.6";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -860,7 +860,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.5");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.6");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1283,6 +1283,96 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     assert.ok(host.pictures.has(original));
     assert.equal(await f.db.get(scope,'乙'),null);
     assert.equal(await (await f.db.get(scope,'甲')).imageBlob.text(),'webp2');
+  } finally {host.restore();await f.close();}
+});
+
+test('favorites sync across chat, gallery tiles and detail without generating or deleting',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const doc=f.dom.window.document,body=doc.querySelector('.mes_text');
+    const service=f.app.controller.imageService;
+    await service.refresh({mode:'manual'});
+    f.context.chat[0].mes='@image:-|落日';
+    body.innerHTML='<p>@image:-|落日</p>';
+    await tick();
+    const chat=()=>body.querySelector('.bd-image-favorite');
+    assert.equal(chat(),null);
+    body.querySelector('.bd-image-action').click();await tick();
+    assert.equal(chat().getAttribute('aria-pressed'),'false');
+    chat().click();chat().click();await tick();
+    const item=host.pictures.get(host.requests[0].body.id);
+    assert.equal(item.favorite,true);
+    assert.equal(chat().getAttribute('aria-label'),'取消收藏');
+    const img=body.querySelector('.bd-image-result');
+    await f.app.openManager({tab:'gallery'});
+    const album=doc.getElementById('bam-tab-gallery');
+    const tileStar=()=>album.querySelector('.bam-gallery-cell .bd-image-favorite');
+    const filter=album.querySelector('.bam-gallery-favorites');
+    assert.equal(tileStar().getAttribute('aria-pressed'),'true');
+    tileStar().click();await tick();
+    assert.equal(chat().getAttribute('aria-pressed'),'false');
+    assert.equal(body.querySelector('.bd-image-result'),img);
+    assert.equal(doc.querySelector('.bam-gallery-overlay'),null);
+    filter.click();await tick();
+    assert.equal(host.galleryRequests.at(-1).favorite,true);
+    assert.equal(tileStar(),null);
+    assert.match(album.querySelector('.bam-gallery-message').textContent,/没有收藏/);
+    filter.click();await tick();
+    tileStar().click();await tick();
+    filter.click();await tick();
+    album.querySelector('.bam-gallery-tile').click();await tick();
+    const detail=doc.querySelector('.bam-gallery-overlay .bd-image-favorite');
+    assert.equal(detail.getAttribute('aria-pressed'),'true');
+    detail.click();await tick();
+    assert.equal(doc.querySelector('.bam-gallery-overlay'),null);
+    assert.equal(tileStar(),null);
+    assert.equal(album.querySelector('.bam-gallery-count').textContent,'0 张');
+    assert.equal(chat().getAttribute('aria-pressed'),'false');
+    filter.click();await tick();
+    item.version='12345';
+    tileStar().click();await tick();
+    assert.equal(tileStar().getAttribute('aria-pressed'),'false');
+    assert.match(album.querySelector('.bam-gallery-message').textContent,/图片已变化/);
+    assert.equal(host.requests.length,1);
+    assert.equal(host.pictures.size,1);
+  } finally {host.restore();await f.close();}
+});
+
+test('favorites filter also works in the picker and a gallery redraw reveals its unstarred result',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const doc=f.dom.window.document;
+    host.settings.mode='manual';
+    for (let i=1;i<=53;i++) {
+      const id=String(i).padStart(64,'0');
+      host.pictures.set(id,{id,version:String(100+i),time:i,card:'card:card.png',type:i%2?'story':'avatar',
+        participants:['林雪'],description:'图片'+i,favorite:i<=26});
+    }
+    const panel=await f.app.openManager({tab:'gallery'});
+    const album=doc.getElementById('bam-tab-gallery');
+    const only=album.querySelector('.bam-gallery-favorites');
+    only.click();await tick();
+    assert.equal(album.querySelector('.bam-gallery-count').textContent,'26 张');
+    album.querySelector('.bam-gallery-more').click();await tick();
+    assert.equal(host.galleryRequests.at(-1).favorite,true);
+    assert.equal(album.querySelectorAll('.bam-gallery-tile').length,26);
+    album.querySelector('.bam-gallery-types [value=story]').click();await tick();
+    const viewer=()=>doc.querySelector('.bam-gallery-overlay:last-child');
+    album.querySelector('.bam-gallery-tile').click();await tick();
+    doc.defaultView.confirm=()=>true;
+    viewer().querySelector('[data-action=redraw]').click();await tick();
+    assert.equal(only.getAttribute('aria-pressed'),'false');
+    assert.equal(host.galleryRequests.at(-1).type,'story');
+    assert.equal(viewer().querySelector('.bd-image-favorite').getAttribute('aria-pressed'),'false');
+    viewer().querySelector('.bam-back').click();
+    await panel._switchTab('avatar');
+    panel.roles.open('林雪');await tick();
+    doc.querySelector('.bam-tool-gallery').click();await tick();
+    viewer().querySelector('.bam-gallery-favorites').click();await tick();
+    viewer().querySelector('.bam-gallery-types [value=avatar]').click();await tick();
+    assert.equal(host.galleryRequests.at(-1).favorite,true);
+    assert.equal(viewer().querySelectorAll('.bam-gallery-tile').length,13);
+    assert.equal(viewer().querySelector('.bd-image-favorite'),null);
   } finally {host.restore();await f.close();}
 });
 

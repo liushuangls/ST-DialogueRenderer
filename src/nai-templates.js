@@ -1,6 +1,6 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.40.5";
-import { imageErrorMessage } from "./image-service.js?v=2.40.5";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.5";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.40.6";
+import { imageErrorMessage } from "./image-service.js?v=2.40.6";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.6";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 export {label as naiModelLabel};

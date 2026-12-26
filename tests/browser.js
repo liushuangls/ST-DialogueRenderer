@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.5";
-import { createExtension } from "../src/extension.js?v=2.40.5";
-import { MODULES } from "../src/modules.js?v=2.40.5";
-import { AvatarDB } from "../src/storage.js?v=2.40.5";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.5";
+import { imageHost } from "./image-host.js?v=2.40.6";
+import { createExtension } from "../src/extension.js?v=2.40.6";
+import { MODULES } from "../src/modules.js?v=2.40.6";
+import { AvatarDB } from "../src/storage.js?v=2.40.6";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.6";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -779,10 +779,23 @@ try {
     await app.setSettings({imagesEnabled:true});
     await until(()=>photo.querySelector('.bd-image-result')?.naturalWidth);
     check(requests.length===3 && !document.querySelector('.bd-image-zoom'),'cached image restore');
+    const star=photo.querySelector('.bd-image-favorite');
+    check(star.offsetWidth>=34 && fits(star),'chat star tap target');
+    star.click();
+    await until(()=>star.getAttribute('aria-pressed')==='true');
+    check(!document.querySelector('.bd-image-zoom') && requests.length===3,'star triggered zoom or generation');
     passes.push('PASS 模拟生图、查看大图、重新生成、新消息自动生图和缓存恢复');
     await app.openManager({tab:'gallery'});
     const album=document.getElementById('bam-tab-gallery');
     check(fits(album) && album.querySelectorAll('.bam-gallery-tile').length===2,'gallery list');
+    const starred=album.querySelector('.bam-gallery-favorites');
+    check(starred.offsetWidth>0 && fits(album.querySelector('.bam-gallery-switches')),'favorites filter overflow');
+    starred.click();
+    await until(()=>album.querySelectorAll('.bam-gallery-tile').length===1);
+    check(album.querySelector('.bam-gallery-cell .bd-image-favorite').getAttribute('aria-pressed')==='true','wrong favorite');
+    starred.click();
+    await until(()=>album.querySelectorAll('.bam-gallery-tile').length===2);
+    passes.push('PASS 聊天配图星标与图库收藏筛选');
     album.querySelector('.bam-gallery-tile').click();
     const viewer=()=>document.querySelector('.bam-gallery-overlay:last-child');
     await until(()=>viewer()?.querySelector('.bam-gallery-stage img')?.naturalWidth);
@@ -817,6 +830,11 @@ try {
     check(requests.at(-1).url.endsWith('/avatar') && fits(designView()) && fits(designView().querySelector('.bam-tool-footer')),'avatar preview');
     const actorRow=()=>document.querySelector('.bam-avatar-item[data-name="测试画师"]');
     check(!actorRow() && images.pictures.size===3,'preview must only save to gallery');
+    const previewStar=designView().querySelector('.bam-portrait-draft .bd-image-favorite');
+    check(previewStar.offsetWidth>=34 && fits(previewStar),'generated avatar star hidden');
+    previewStar.click();
+    await until(()=>previewStar.getAttribute('aria-pressed')==='true' && !designView().querySelector('.bam-tool-save').disabled);
+    check(!actorRow() && [...images.pictures.values()].some(i=>i.type==='avatar' && i.favorite),'starring preview must not adopt avatar');
     designView().querySelector('.bam-tool-save').click();
     await until(()=>actorRow()&&!designView().querySelector('.bam-design-open').disabled);
     check(actorRow().querySelector('small').textContent.includes('WEBP'),'avatar is not WebP');
@@ -890,6 +908,7 @@ try {
     await until(()=>count()===51);
     check(more.hidden && fits(refreshed),'end of gallery');
     refreshed.querySelector('.bam-gallery-select').click();
+    check(refreshed.querySelector('.bam-gallery-cell .bd-image-favorite').offsetWidth===0,'star overlaps multi-select');
     originalTile.click();
     refreshed.querySelectorAll('.bam-gallery-tile')[4].click();
     const toolbar=refreshed.querySelector('.bam-gallery-batch');

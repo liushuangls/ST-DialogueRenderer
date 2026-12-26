@@ -1,9 +1,9 @@
-import { storyCardScope } from "./context.js?v=2.40.5";
-import { contentId } from "./portrait-sources.js?v=2.40.5";
-import { speakerName } from "./role-rules.js?v=2.40.5";
-import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.40.5";
-import { SETTINGS_KEY } from "./settings.js?v=2.40.5";
-import { usesNai } from "./modules.js?v=2.40.5";
+import { storyCardScope } from "./context.js?v=2.40.6";
+import { contentId } from "./portrait-sources.js?v=2.40.6";
+import { speakerName } from "./role-rules.js?v=2.40.6";
+import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.40.6";
+import { SETTINGS_KEY } from "./settings.js?v=2.40.6";
+import { usesNai } from "./modules.js?v=2.40.6";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -61,7 +61,7 @@ export class ImageService {
     if ((route === 'avatar' || route==='appearance-preview') && response.ok) {
       const blob = await response.blob();
       if (blob.type !== 'image/webp' || !blob.size) throw new Error('未收到 WebP 图片，请更新绘境服务端');
-      return {blob,id:response.headers.get('X-Huijing-Image-Id')};
+      return {blob,id:response.headers.get('X-Huijing-Image-Id'),version:response.headers.get('X-Huijing-Image-Version')};
     }
     const data = await response.json().catch(error=>{
       if (signal?.aborted) throw signal.reason || error;
@@ -102,6 +102,14 @@ export class ImageService {
 
   get avatarEnabled() {
     return !this.error && this.config.mode !== 'off' && this.config.api?.hasKey !== false;
+  }
+
+  async toggleFavorite(item) {
+    const {id,version}=item;
+    const favorite=!item.favorite;
+    const saved=await this.post('favorite',{id,version,favorite},AbortSignal.timeout(15000));
+    if (saved.favorite!==favorite) throw new Error('未确认收藏状态，请刷新图库');
+    item.favorite=favorite;
   }
 
   async generateAvatar(name,prompt,url,signal,card,avatarRoute) {
@@ -213,13 +221,14 @@ export class ImageService {
         }
         state = await this.submit({id,replace,automatic,...input,...edits},isCurrent,signal);
         // A concurrent device can finish first. Its saved rating takes precedence over our draft.
-        if (this.config.routes && state.state==='ready' && !state.item) state=await read(id,signal);
+        if ((this.config.routes || this.config.api?.imageFavorites) && state.state==='ready' && !state.item) state=await read(id,signal);
       }
       state = await this.waitForImage(id,state,signal);
       if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);
       if (state.state === 'empty' && !generate) return null;
       if (state.state !== 'ready' || !/^\d+$/.test(state.version)) throw new Error('未能读取服务器上的图片，请重试');
-      return {url:pictureUrl({id,version:state.version}),version:state.version,error:state.error,rating:state.item?.rating ?? edits?.rating ?? entry.rating,
+      return {id,url:pictureUrl({id,version:state.version}),version:state.version,favorite:state.item?.favorite===true,
+        error:state.error,rating:state.item?.rating ?? edits?.rating ?? entry.rating,
         caption:state.item?.edited ? state.item.description : edits?.description};
     };
     return {

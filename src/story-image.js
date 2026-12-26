@@ -1,6 +1,7 @@
-import { button, icon, node } from "./story-cards.js?v=2.40.5";
-import { imageErrorMessage } from "./image-service.js?v=2.40.5";
-import { editImage } from "./image-editor.js?v=2.40.5";
+import { button, icon, node } from "./story-cards.js?v=2.40.6";
+import { imageErrorMessage } from "./image-service.js?v=2.40.6";
+import { editImage } from "./image-editor.js?v=2.40.6";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.6";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');
@@ -18,7 +19,8 @@ export function storyImage(doc,entry,content,options,isAlive) {
   const lifetime = new AbortController();
   const footer = node(doc,'div','bd-image-footer',status);
   const classification=node(doc,'small','bd-image-rating');
-  let rating,version;
+  let rating,version,current;
+  const star=favoriteButton(doc);
   function showRating(value) {
     rating=value;
     classification.textContent=rating?.toUpperCase() || '待分类';
@@ -53,12 +55,16 @@ export function storyImage(doc,entry,content,options,isAlive) {
       if (version) {
         close();
         version = undefined;
+        current=undefined;
+        star.remove();
         restore();
         card.querySelector('.bd-image-preview')?.remove();
         showRating(entry.rating);
       }
       return;
     }
+    current=result;
+    showFavorite(star,result.favorite);
     if (version === result.version) return;
     close();
     version = result.version;
@@ -82,8 +88,24 @@ export function storyImage(doc,entry,content,options,isAlive) {
     });
     card.querySelector('.bd-image-preview')?.remove();
     card.prepend(preview);
+    if (service.config.api?.imageFavorites) card.append(star);
     showRating(result.rating);
   }
+  star.onclick=async event=>{
+    event.stopPropagation();
+    if (!current || busy || !isAlive()) return;
+    reading?.abort();
+    star.disabled=edit.disabled=action.disabled=busy=true;
+    try {
+      await service.toggleFavorite(current);
+      if (isAlive()) {
+        showFavorite(star,current.favorite);
+        status.textContent=current.error?'上次重绘失败，'+current.error:'';
+      }
+    } catch (error) {
+      if (isAlive()) status.textContent='收藏更新失败，'+imageErrorMessage(error);
+    } finally { star.disabled=edit.disabled=action.disabled=busy=false; }
+  };
   function fail(error) {
     status.textContent = imageErrorMessage(error);
     if (!version) {
@@ -98,7 +120,7 @@ export function storyImage(doc,entry,content,options,isAlive) {
       editing=true;
     }
     reading?.abort();
-    edit.disabled=action.disabled = busy = true;
+    star.disabled=edit.disabled=action.disabled = busy = true;
     status.textContent = editing?'读取设置…':'生成中…';
     card.setAttribute('aria-busy','true');
     try {
@@ -120,7 +142,7 @@ export function storyImage(doc,entry,content,options,isAlive) {
     } finally {
       busy = false;
       if (isAlive()) {
-        edit.disabled=action.disabled = false;
+        star.disabled=edit.disabled=action.disabled = false;
         card.removeAttribute('aria-busy');
       }
     }

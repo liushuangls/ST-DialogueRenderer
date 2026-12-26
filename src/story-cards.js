@@ -1,5 +1,5 @@
-import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.40.5";
-import { STICKER_SCOPE } from "./context.js?v=2.40.5";
+import { puppyImage, findPuppy } from "./puppy-stickers.js?v=2.40.6";
+import { STICKER_SCOPE } from "./context.js?v=2.40.6";
 
 const drawings = {
   bank:'M2 8l10-5 10 5H2ZM3 20h18M5 17h14M6 11v6m6-6v6m6-6v6',
@@ -34,6 +34,7 @@ const drawings = {
   pin:'M12 22Q4 14 4 10a8 8 0 0 1 16 0q0 4-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
   cloud:'M7 19a5 5 0 1 1 .1-10 6.5 6.5 0 0 1 12.5 2A4 4 0 0 1 19 19Z',
   heart:'M12 21C-7 8 6-2 12 7c6-9 19 1 0 14Z',
+  star:'m12 2 3.06 6.2 6.84 1-4.95 4.82 1.17 6.81L12 17.61l-6.12 3.22 1.17-6.81L2.1 9.2l6.84-1Z',
   comment:'M20 11a8 8 0 0 1-8 8H8l-5 3 1.5-6A8.5 8.5 0 1 1 20 11Z',
   repost:'M2 9l4-4 4 4M6 5v10q0 3 3 3h4m9-3-4 4-4-4m4 4V9q0-3-3-3h-4',
   views:'M4 19v-7m5 7V4m5 15V9m5 10V6',

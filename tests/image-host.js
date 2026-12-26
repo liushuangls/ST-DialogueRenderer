@@ -20,7 +20,7 @@ export function imageHost(context,generate) {
     {id:'gemini',label:'Google Gemini（Nano Banana）',base:'http://cli-proxy-api:8317/v1beta',models:['gemini-nano-banana-3'],host:true},
     {id:'novelai',label:'NovelAI（NAI）',base:'https://image.novelai.net',models:['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'],host:false},
   ];
-  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false};
+  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false,imageFavorites:true};
   const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true};
   context.getRequestHeaders=()=>({'Content-Type':'application/json','X-CSRF-Token':'test-csrf'});
   const previous=globalThis.fetch;
@@ -79,14 +79,20 @@ export function imageHost(context,generate) {
       portraits.set(imageId,blob);
       pictures.set(imageId,{id:imageId,type:'avatar',version,fileSize:blob.size,card:body.card,time:Date.now(),model:settings.model,
         description:body.description,participants:body.participants,prompt:body.description});
-      return new Response(blob,{headers:{'X-Huijing-Image-Id':imageId}});
+      return new Response(blob,{headers:{'X-Huijing-Image-Id':imageId,'X-Huijing-Image-Version':version}});
+    }
+    if (url.endsWith('/favorite')) {
+      const item=pictures.get(id);
+      if (!item || item.version!==body.version) return Response.json({error:'图片已变化'},{status:409});
+      item.favorite=body.favorite;
+      return Response.json({favorite:item.favorite});
     }
     if (url.endsWith('/gallery')) {
       galleryRequests.push(body);
       const {type,card,actor,limit,cursor}=body;
       const all=[...pictures.values()].sort((a,b)=>b.time-a.time || b.id.localeCompare(a.id));
       const scoped=all.filter(i=>!card || (i.card || '-')===card);
-      const filtered=scoped.filter(i=>(type==='all' || (i.type || 'story')===type) && (!actor || i.participants.includes(actor)));
+      const filtered=scoped.filter(i=>(!body.favorite || i.favorite) && (type==='all' || (i.type || 'story')===type) && (!actor || i.participants.includes(actor)));
       const start=cursor ? filtered.findIndex(i=>i.id===cursor)+1 : 0;
       const items=filtered.slice(start,start+limit);
       const options=cursor ? {} : {cards:[...new Set(all.map(i=>i.card || '-'))],actors:[...new Set(scoped.flatMap(i=>i.participants))]};

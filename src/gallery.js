@@ -1,10 +1,12 @@
-import { portraitCopy } from "./image-utils.js?v=2.40.5";
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.5";
-import { editImage } from "./image-editor.js?v=2.40.5";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.5";
-import { canonicalName } from "./role-rules.js?v=2.40.5";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.5";
-import { icon } from "./panel-view.js?v=2.40.5";
+import { portraitCopy } from "./image-utils.js?v=2.40.6";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.6";
+import { editImage } from "./image-editor.js?v=2.40.6";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.6";
+import { canonicalName } from "./role-rules.js?v=2.40.6";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.6";
+import { icon } from "./panel-view.js?v=2.40.6";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.6";
+import { icon as storyIcon } from "./story-cards.js?v=2.40.6";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -50,7 +52,7 @@ export function bindGallery(panel) {
     }
   });
   function releaseTiles(root) {
-    if (layout) for (const tile of root.querySelectorAll('.bam-gallery-tile')) layout.unobserve(tile);
+    if (layout) for (const cell of root.querySelectorAll('.bam-gallery-cell')) layout.unobserve(cell);
   }
   const api = (route,body={})=>service.post(route,body,AbortSignal.timeout(15000));
   function overlay(title,canLeave=()=>true) {
@@ -88,10 +90,13 @@ export function bindGallery(panel) {
       ${picker?'':'<button type="button" class="bam-gallery-select" disabled>多选</button>'}
       <button type="button" class="bam-gallery-reload" aria-label="刷新图库">${icon('sync')}刷新</button>
       </div>
-      <div class="bam-gallery-types" role="group" aria-label="按类型筛选">
-        <button type="button" value="all" aria-pressed="true">全部</button>
-        <button type="button" value="story" aria-pressed="false">剧情配图</button>
-        <button type="button" value="avatar" aria-pressed="false">生成头像</button>
+      <div class="bam-gallery-switches">
+        <div class="bam-gallery-types" role="group" aria-label="按类型筛选">
+          <button type="button" value="all" aria-pressed="true">全部</button>
+          <button type="button" value="story" aria-pressed="false">剧情配图</button>
+          <button type="button" value="avatar" aria-pressed="false">生成头像</button>
+        </div>
+        <button type="button" class="bam-gallery-favorites" aria-label="只看收藏" aria-pressed="false" hidden>收藏</button>
       </div>
       <div class="bam-gallery-filters"><select aria-label="按角色卡筛选"></select><select aria-label="按出镜人物筛选"></select></div>
       ${picker?'':`<div class="bam-gallery-batch" hidden>
@@ -110,6 +115,9 @@ export function bindGallery(panel) {
     const reload = root.querySelector('.bam-gallery-reload');
     const caption = root.querySelector('.bam-gallery-count');
     const types = root.querySelectorAll('.bam-gallery-types button');
+    const favorites=root.querySelector('.bam-gallery-favorites');
+    favorites.prepend(storyIcon(doc,'star'));
+    const favoritesOnly=()=>favorites.getAttribute('aria-pressed')==='true';
     let type = 'all';
     let revision = 0;
     const choose=root.querySelector('.bam-gallery-select');
@@ -118,7 +126,9 @@ export function bindGallery(panel) {
     const removeSelected=toolbar?.querySelector('.bam-batch-delete');
     const selected=new Map();
     let selecting=false,deleting=false;
-    const album = {items:[],total:0,nextCursor:null,load};
+    const album = {items:[],total:0,nextCursor:null,load,toggleFavorite,
+      revealNewImage(){ favorites.setAttribute('aria-pressed','false'); },
+    };
     function mark(tile,item) {
       if (selecting) tile.setAttribute('aria-pressed',String(selected.has(item.id)));
       else tile.removeAttribute('aria-pressed');
@@ -134,7 +144,7 @@ export function bindGallery(panel) {
       selected.clear();
       toolbar.hidden=!enabled;
       choose.hidden=enabled;
-      for (const [i,tile] of Array.from(grid.children).entries()) mark(tile,album.items[i]);
+      grid.querySelectorAll('.bam-gallery-tile').forEach((tile,i)=>mark(tile,album.items[i]));
       selectionStatus();
     }
     if (choose) {
@@ -143,7 +153,7 @@ export function bindGallery(panel) {
       all.onclick=()=>{
         if (selected.size===album.items.length) selected.clear();
         else for (const item of album.items) selected.set(item.id,item);
-        for (const [i,tile] of Array.from(grid.children).entries()) mark(tile,album.items[i]);
+        grid.querySelectorAll('.bam-gallery-tile').forEach((tile,i)=>mark(tile,album.items[i]));
         selectionStatus();
       };
       removeSelected.onclick=async()=>{
@@ -187,8 +197,36 @@ export function bindGallery(panel) {
         }
       };
     }
+    function updateCount() {
+      caption.textContent=album.total+' 张';
+      if (choose) choose.disabled=!album.items.length;
+      status.textContent=album.items.length ? '' : favoritesOnly() ? '当前筛选下没有收藏的图片。'
+        : cards.options.length>1 ? '没有符合条件的图片' : '生成的剧情配图和头像会自动保存在这里。';
+    }
+    async function toggleFavorite(item) {
+      const current=revision;
+      await service.toggleFavorite(item);
+      if (item.type!=='avatar') panel.onImagesChanged(false);
+      if (!root.isConnected || current!==revision) return;
+      const index=album.items.indexOf(item);
+      const cell=grid.children[index];
+      if (!cell) return;
+      if (favoritesOnly() && !item.favorite) {
+        // The cursor remains valid even when its row is removed.
+        layout?.unobserve(cell);
+        cell.remove();
+        album.items.splice(index,1);
+        album.total--;
+        updateCount();
+        if (!album.items.length && album.nextCursor) await load(true);
+      } else {
+        showFavorite(cell.querySelector('.bd-image-favorite'),item.favorite);
+      }
+    }
     function appendTiles(rows) {
       for (const item of rows) {
+        const cell=doc.createElement('div');
+        cell.className='bam-gallery-cell';
         const tile = doc.createElement('button');
         tile.type = 'button';
         tile.className = 'bam-gallery-tile';
@@ -212,8 +250,23 @@ export function bindGallery(panel) {
           mark(tile,item);
           selectionStatus();
         };
-        grid.append(tile);
-        layout?.observe(tile);
+        cell.append(tile);
+        if (!picker && service.config.api?.imageFavorites) {
+          const star=favoriteButton(doc,item.favorite);
+          star.onclick=async()=>{
+            if (selecting || deleting || grid.inert || root.inert) return;
+            root.inert=star.disabled=true;
+            status.textContent='';
+            try { await toggleFavorite(item); }
+            catch (error) {
+              status.textContent='收藏更新失败，'+imageErrorMessage(error);
+              status.scrollIntoView?.({block:'nearest'});
+            } finally { root.inert=star.disabled=false; }
+          };
+          cell.append(star);
+        }
+        grid.append(cell);
+        layout?.observe(cell);
       }
     }
     async function load(append=false) {
@@ -222,6 +275,9 @@ export function bindGallery(panel) {
       if (choose) choose.disabled=toolbar.inert=true;
       const current = ++revision;
       const query = {type,card:cards.value,actor:actors.value,limit:24,cursor:append ? album.nextCursor : null};
+      favorites.hidden=!service.config.api?.imageFavorites;
+      if (favorites.hidden) favorites.setAttribute('aria-pressed','false');
+      if (favoritesOnly()) query.favorite=true;
       reload.disabled = more.disabled = grid.inert = true;
       status.textContent = append ? '' : '正在加载图库…';
       if (append) more.textContent = '加载中…';
@@ -250,8 +306,7 @@ export function bindGallery(panel) {
         album.nextCursor = data.nextCursor;
         appendTiles(data.items);
         if (selecting) selectionStatus();
-        caption.textContent = data.total+' 张';
-        status.textContent = album.items.length ? '' : data.cards.length ? '没有符合条件的图片' : '生成的剧情配图和头像会自动保存在这里。';
+        updateCount();
         more.hidden = !album.nextCursor;
         return true;
       } catch (error) {
@@ -275,6 +330,10 @@ export function bindGallery(panel) {
       void load();
     };
     cards.onchange = actors.onchange = reload.onclick = ()=>load();
+    favorites.onclick=()=>{
+      favorites.setAttribute('aria-pressed',String(!favoritesOnly()));
+      void load();
+    };
     more.onclick = ()=>load(true);
     // A foreground refresh must not discard selections or change their versions.
     return ()=>selecting ? true : load();
@@ -320,6 +379,8 @@ export function bindGallery(panel) {
     const accept = target.querySelector('button');
     const actions = find('.bam-gallery-actions');
     const redraw = find('[data-action=redraw]');
+    const star=favoriteButton(doc);
+    if (!picker && service.config.api?.imageFavorites) find('.bam-tool-head').append(star);
     let items = album.items;
     let index = items.findIndex(i=>i.id===id);
     let busy = false;
@@ -329,6 +390,7 @@ export function bindGallery(panel) {
       index = i;
       const item = items[index];
       if (!item) { view.close(); return; }
+      showFavorite(star,item.favorite);
       find('.bam-gallery-position').textContent = (index+1)+' / '+album.total;
       const info = [typeName(item),formatSize(item.fileSize)].filter(Boolean).join(' · ');
       size.textContent = info;
@@ -359,12 +421,21 @@ export function bindGallery(panel) {
     async function perform(fn,formatError=error=>error.message) {
       if (busy) return;
       busy = true;
-      actions.inert = target.inert = true;
+      star.disabled=actions.inert = target.inert = true;
       note.textContent = '';
       try { await fn(items[index]); }
-      catch (error) { note.textContent = formatError(error); }
-      finally { busy = actions.inert = target.inert = false; }
+      catch (error) {
+        note.textContent = formatError(error);
+        note.scrollIntoView?.({block:'nearest'});
+      }
+      finally { busy = star.disabled=actions.inert = target.inert = false; }
     }
+    star.onclick=()=>perform(async item=>{
+      await album.toggleFavorite(item);
+      if (!root.isConnected) return;
+      if (items[index]===item) showFavorite(star,item.favorite);
+      else show(Math.min(index,items.length-1));
+    },error=>'收藏更新失败，'+imageErrorMessage(error));
     function step(delta) {
       if (busy) return;
       if (items[index+delta]) return show(index+delta);
@@ -488,6 +559,8 @@ export function bindGallery(panel) {
           }
           if (!avatar) panel.onImagesChanged(false);
           if (action==='delete') view.close();
+          // A redraw starts unstarred. Reveal the result while keeping the other filters.
+          else if (root.isConnected) album.revealNewImage();
           const refreshed = await album.load();
           if (!root.isConnected) return;
           if (!refreshed) throw new Error('图片已生成，请返回刷新图库');
