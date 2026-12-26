@@ -147,27 +147,43 @@ https://github.com/liushuangls/ST-DialogueRenderer
 
 ### 生图 API 配置
 
-进入「渲染设置 → 图库 → 剧情图片设置 → 生图 API 配置」。即使关闭 AI 生图，也可以先配置和测试连接。切换接口格式需要把扩展和服务端插件都升级到 2.29.0 或更高版本。旧配置默认沿用 OpenAI 兼容格式。
+进入「渲染设置 → 图库 → 剧情图片设置 → 生图 API 配置」。即使关闭 AI 生图，也可以先配置和测试连接。使用 NovelAI 和画师串模板需要把扩展和服务端插件都升级到 2.31.0 或更高版本。旧配置默认沿用 OpenAI 兼容格式。
 
 | 接口格式 | Base URL 示例 | 模型 |
 | --- | --- | --- |
 | OpenAI 兼容 | `https://api.openai.com/v1` | GPT Image |
 | OpenAI 兼容，使用支持 Gemini 图片的 CPA | `https://proxy.example.com/v1` | GPT Image、`gemini-nano-banana-3` |
 | Google Gemini（Nano Banana） | `https://generativelanguage.googleapis.com/v1beta` 或 CPA 的 `https://proxy.example.com/v1beta` | `gemini-nano-banana-3`、`gemini-3.1-flash-image` 等 |
+| NovelAI（NAI） | `https://image.novelai.net` | 选择画师串模板，自动使用对应的 V5 或 V4.5 模型 |
 
 使用 CPA 时，保留 OpenAI 兼容格式即可在模型下拉框切换 GPT Image 和 Nano Banana。若没有看到 Banana，先点「测试连接」读取模型。切换到 Google Gemini 格式可直接使用原生 `generateContent` 接口。模型可用性以服务商和账号实际权限为准。
 
 1. 选择接口格式，检查接口地址。只填域名时按格式补上 `/v1` 或 `/v1beta`。新地址使用 HTTPS。管理员预先指定的内网地址可以继续使用。
-2. 使用 Google 官方地址时填 Google API Key，使用 CPA 时填 CPA 的密钥。首次连接或更换地址、格式时需填写对应密钥。地址和格式不变时留空可沿用已保存的密钥。若管理员预设了同一代理的两个接口，两者可以共用酒馆密钥。绘境专用密钥由酒馆在当前账号下保管，保存后输入框清空，旧 Key 不会回显。替换生图密钥不影响原有聊天密钥。
-3. 点「测试连接」让服务器请求 `/models`，只检查连接和模型列表，不生成图片。测试成功会将识别到的图片模型填入草稿。接口未提供模型列表时，可以手动编辑「可用模型」，每行填写一个模型 ID。
-4. 选择生成模式和模型，点「保存设置」。其他设备回到前台或点「刷新」会读取同一账号的配置。若出现配置冲突提示，刷新后再编辑。已由管理员预设连接的账号可以点「恢复酒馆连接」，确认后清除绘境专用密钥，恢复原有地址、密钥和模型列表。
+2. 使用 Google 官方地址时填 Google API Key，使用 CPA 时填 CPA 的密钥。首次连接或更换地址时填写对应密钥。不同接口格式分别保存配置，切回同一格式和地址时留空即可复用。若管理员预设了同一代理的两个接口，两者可以共用酒馆密钥。绘境专用密钥由酒馆在当前账号下保管，保存后输入框清空，旧 Key 不会回显。替换生图密钥不影响原有聊天密钥。
+3. 点「测试连接」只检查连接，不生成图片。NAI 读取订阅状态，其他格式请求 `/models`。测试成功会将识别到的图片模型填入草稿。接口未提供模型列表时，可以手动编辑「可用模型」，每行填写一个模型 ID。
+4. 选择生成模式和模型，点「保存设置」。其他设备回到前台或点「刷新」会读取同一账号的配置。若出现配置冲突提示，刷新后再编辑。已由管理员预设连接的账号可以点「恢复酒馆连接」，确认后清除所有接口的绘境专用密钥，恢复原有地址、密钥和模型列表。
+
+### 从图片导入 NAI 画师串
+
+选择「NovelAI（NAI）」后，点「画师串模板 → 从图片导入」。导入和查看模板无需 API Token，也不会调用生图接口。
+
+1. 选择 PNG、JPEG 或 WebP，最大 12 MB。优先使用 NAI 原图。绘境尝试读取 PNG 文本、透明通道隐藏参数或图片中可识别的 EXIF 信息。若截图或转发图片中没有可用参数，请手动填写画师串与版本。
+2. 核对名称、权重和模型，点「保存模板」。这一操作会同步模板到当前酒馆账号。模板只保存预览缩略图、名称、画师串、模型和适用的采样设置，不保存完整原图、角色描述或种子。已有模板可看大图、编辑或删除。删除正在使用的模板前需先切换并保存设置。
+3. 填写 NovelAI API Token，点选模板并确认下方的模型版本。选择手动或自动，点「保存设置」。模型由模板确定，支持 V5 Full、V5 Curated、V4.5 Full 和 V4.5 Curated。模板预览图不会作为风格参考图发送。
+4. 默认使用 Euler Ancestral、Karras、28 步、CFG 5、Rescale 0。原图使用相同采样器与噪声调度且参数在范围内时，沿用原图的步数（1–28）、CFG（1–10）和 Rescale（0–1）。剧情图为 1216 × 832，头像为 1024 × 1024，使用随机种子。头像背景由提示词引导，可能不透明。
+
+单人可使用独立参考图或指定头像，参考图按 [NAI 精准参考定价](https://docs.novelai.net/en/image/precisereference/) 额外计费。多人使用依次对应的角色标签，以免不同人物的外貌混合。开启 NAI 生图时，AI 在同一条 `@image` 描述后追加英文场景标签和以分号分隔的角色标签。只有中文描述在卡片上显示。没有英文标签时，直接使用原描述。
+
+```text
+@image:林雪|林雪倚在书店窗前。 @nai:1girl, bookstore, window, soft light;woman, brown hair, white shirt, leaning
+```
 
 ### 安装绘境生图服务（Luker）
 
-只阅读图片描述无需安装服务。要生成图片，服务器管理员还需安装后端插件。浏览器扩展和服务端插件使用同一仓库，分别安装。支持 OpenAI 兼容和 Google Gemini 原生接口，测试宿主为 Luker 2.9.0。
+只阅读图片描述无需安装服务。要生成图片，服务器管理员还需安装后端插件。浏览器扩展和服务端插件使用同一仓库，分别安装。支持 OpenAI 兼容、Google Gemini 原生和 NovelAI 接口，测试宿主为 Luker 2.9.0。
 
-1. 在 Luker 的 `config.yaml` 启用 `enableServerPlugins`，只安装信任的插件。把本仓库的 `server/` 复制到 `plugins/huijing-images/`，使入口为 `plugins/huijing-images/index.mjs`。也可从管理页把本仓库安装为服务端插件，入口由 `package.json` 指定。Luker 2.9.0 自带所需的 pngjs、jpeg-js 和 @jsquash/webp。
-2. 重启 Luker，在「图库 → 剧情图片设置 → 生图 API 配置」填写接口信息。图片保存在账号目录 `huijing-images/pictures/`。备份时保留此目录、`settings.json` 和酒馆密钥库。
+1. 在 Luker 的 `config.yaml` 启用 `enableServerPlugins`，只安装信任的插件。把本仓库的 `server/` 复制到 `plugins/huijing-images/`，使入口为 `plugins/huijing-images/index.mjs`。也可从管理页把本仓库安装为服务端插件，入口由 `package.json` 指定。Luker 2.9.0 自带所需的 pngjs、jpeg-js、@jsquash/webp 和 fflate。
+2. 重启 Luker，在「图库 → 剧情图片设置 → 生图 API 配置」填写接口信息。图片保存在账号目录 `huijing-images/pictures/`。备份时保留此目录、`novelai-templates/`、`settings.json` 和酒馆密钥库。
 3. 可选。要复用原有酒馆密钥或指定内网服务，可以在账号目录创建 `huijing-images/connection.json` 作为原始连接。将 `secretKey` 和 `secretId` 设为该密钥在酒馆的类型和记录 ID。限制文件权限，配置内无需密钥原文。
 
 ```json

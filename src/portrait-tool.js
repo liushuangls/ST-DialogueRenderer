@@ -1,7 +1,7 @@
-import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.30.0";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.30.0";
-import { icon } from "./panel-view.js?v=2.30.0";
-import { imageErrorMessage } from "./image-service.js?v=2.30.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId, storyCardScope } from "./context.js?v=2.31.0";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.31.0";
+import { icon } from "./panel-view.js?v=2.31.0";
+import { imageErrorMessage } from "./image-service.js?v=2.31.0";
 
 export function openPortraitTool(panel,trigger,mode,name) {
   if (panel.portraitTool) return;
@@ -62,7 +62,9 @@ export function openPortraitTool(panel,trigger,mode,name) {
   input.value = name || panel.roles.current() || '';
   input.readOnly = !!name;
   if (generating) {
-    const size = service.config.api?.format==='gemini' ? '正方形头像，透明效果取决于模型支持' : '1024 × 1024 透明背景';
+    const nai=service.config.api?.format==='novelai';
+    if (nai) prompt.placeholder='建议用英文标签，例如 long black hair, brown eyes, white sweater, smile';
+    const size = nai ? '正方形头像，透明背景取决于模型' : service.config.api?.format==='gemini' ? '正方形头像，透明效果取决于模型支持' : '1024 × 1024 透明背景';
     find('.bam-tool-model').textContent = service.config.model+' · '+size+'，生成可能消耗额度。每张都存入图库，点「用作头像」才会更换头像。';
   }
   const gallery = find('.bam-tool-gallery');

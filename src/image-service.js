@@ -1,6 +1,6 @@
-import { storyCardScope } from "./context.js?v=2.30.0";
-import { contentId } from "./portrait-sources.js?v=2.30.0";
-import { speakerName } from "./role-rules.js?v=2.30.0";
+import { storyCardScope } from "./context.js?v=2.31.0";
+import { contentId } from "./portrait-sources.js?v=2.31.0";
+import { speakerName } from "./role-rules.js?v=2.31.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -15,7 +15,7 @@ export function imageErrorMessage(error) {
   return error.message;
 }
 
-async function encode(blob) {
+export async function encode(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const parts = [];
   for (let i=0;i<bytes.length;i+=32768) parts.push(String.fromCharCode(...bytes.subarray(i,i+32768)));
@@ -90,7 +90,7 @@ export class ImageService {
     }
     if (revision !== this.revision) return false;
     this.error = '';
-    const changed = this.config.mode !== next.mode;
+    const changed = this.config.mode !== next.mode || this.config.api?.format !== next.api?.format;
     this.config = next;
     if (next.mode === 'off') this.cancel();
     return changed;
@@ -114,7 +114,8 @@ export class ImageService {
 
   async submit(input,isCurrent,signal,useReferences=true) {
     if (!isCurrent()) throw new Error('已切换会话，请重试');
-    const references = useReferences && this.config.references
+    const multiNAI = this.config.api?.format==='novelai' && input.participants.length!==1;
+    const references = !multiNAI && useReferences && this.config.references
       ? (await Promise.all(input.participants.map(async name=>{
           const source = await this.assets.resolveReference(name);
           return reference(source?.url,name,signal);
@@ -133,7 +134,7 @@ export class ImageService {
   }
 
   async redraw(item,signal) {
-    const {id,version,card,description,participants} = item;
+    const {id,version,card,description,participants,naiTags} = item;
     if (item.type === 'avatar') {
       const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card);
       if (!created.id) throw new Error('未确认新头像已入库，请刷新图库并检查绘境服务端版本');
@@ -141,7 +142,7 @@ export class ImageService {
     }
     const active = storyCardScope(this.getContext());
     const sameCard = !!card && card === active;
-    const job = await this.submit({id,replace:version,card,description,participants,automatic:false},
+    const job = await this.submit({id,replace:version,card,description,participants,naiTags,automatic:false},
       ()=>storyCardScope(this.getContext()) === active,signal,sameCard);
     const state = await this.waitForImage(id,job,signal);
     if (state.error || state.state !== 'ready') throw new Error(state.error || '图片未生成，请刷新图库');
@@ -153,6 +154,7 @@ export class ImageService {
     const participants = [...new Set(entry.participants.map(n=>speakerName(n,userName)))];
     // All devices hash the same message identity. The server selects the authenticated account.
     const identity = [scope,entry.room,entry.name,participants,entry.text];
+    if (entry.naiTags) identity.push(entry.naiTags);
     const key = JSON.stringify(identity);
     const hash = contentId(new Blob([key]));
     const read = async (id,signal) => {
@@ -171,7 +173,7 @@ export class ImageService {
       const id = await hash;
       let state = await read(id,signal);
       if (generate && state.state !== 'pending' && (state.state === 'empty' || state.version === replace)) {
-        state = await this.submit({id,replace,automatic,card,description:entry.text,participants},isCurrent,signal);
+        state = await this.submit({id,replace,automatic,card,description:entry.text,participants,naiTags:entry.naiTags},isCurrent,signal);
       }
       state = await this.waitForImage(id,state,signal);
       if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);

@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
+import { novelaiImages } from './novelai-images.mjs';
+import { readTemplate } from './nai-templates.mjs';
 import { geminiImages } from './gemini-images.mjs';
 import { openaiImages } from './openai-images.mjs';
 import { RequestError } from './errors.mjs';
 
-const providers = new Map([['openai',openaiImages],['gemini',geminiImages]]);
+const providers = new Map([['openai',openaiImages],['gemini',geminiImages],['novelai',novelaiImages]]);
 const secretKey = 'api_key_huijing_images';
 function providerOf(format) {
   const provider = providers.get(format);
@@ -31,15 +33,19 @@ function baseOf(provider,value) {
     throw new RequestError(400,'API 地址不能包含密钥、查询参数或片段');
   }
   let path = url.pathname.replace(/\/+$/,'').replace(/\/models$/,'');
+  if (provider===novelaiImages) {
+    path=path.replace(/\/(ai\/generate-image|user\/subscription)$/,'');
+    return url.origin+path;
+  }
   path = provider===geminiImages ? path.replace(/\/models\/[\w.-]+:generateContent$/,'') : path.replace(/\/images\/(?:generations|edits)$/,'');
   return url.origin+(path || new URL(provider.base).pathname);
 }
 
-function preferences(input,models) {
+function preferences(input,models,style) {
   if (!['off','manual','auto'].includes(input?.mode) || typeof input.references !== 'boolean' || !models.includes(input.model)) {
     throw new RequestError(400,'生图设置或模型无效，请重新加载');
   }
-  return {mode:input.mode,references:input.references,model:input.model};
+  return {mode:input.mode,references:input.references,model:input.model,...(style && {styleId:style.id,styleName:style.name})};
 }
 
 // Only the administrator may opt a second protocol on the same proxy into the host key.
@@ -58,8 +64,14 @@ function presetsOf(original) {
   return presets;
 }
 
-export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRequest}) {
+export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRequest,prepareReference}) {
   const editing = new Set();
+  async function edit(scope,callback) {
+    if (editing.has(scope.dir)) throw new RequestError(409,'配置正在保存，请稍后刷新');
+    editing.add(scope.dir);
+    try { return await callback(); } finally { editing.delete(scope.dir); }
+  }
+
   async function load(scope) {
     const original = await readJSON(join(scope.dir,'connection.json'));
     const saved = await readJSON(join(scope.dir,'settings.json'));
@@ -73,14 +85,19 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const key = own ? readSecret(scope.directories,secretKey,own)
       : original?.secretId && original.secretKey && base === preset?.base
         ? readSecret(scope.directories,original.secretKey,original.secretId) : '';
-    const prefs = preferences(saved ?? {mode:'off',references:true,model:models[0]},models);
+    const style = provider===novelaiImages && saved?.styleId ? await readTemplate(scope,saved.styleId) : null;
+    const current=saved ?? {mode:'off',references:true,model:models[0]};
+    const prefs=preferences(style ? {...current,model:style.model} : current,models,style);
     const revision = createHash('sha256').update(JSON.stringify([original,saved])).digest('hex');
     const formats = Array.from(providers,([id,item])=>{
       const host = presets.get(id);
-      return {id,label:item.label,base:host?.base ?? item.base,models:host?.models ?? item.defaults,host:!!host};
+      const stored=saved?.profiles?.[id];
+      const chosen=stored || host;
+      return {id,label:item.label,base:chosen?.base ?? item.base,models:chosen?.models ?? item.defaults,
+        host:!!host && !stored?.binding,hasKey:!!stored?.binding,model:stored?.model,styleId:stored?.styleId};
     });
     const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,revision};
-    return {provider,original,presets,saved,key,public:{...prefs,provider:provider.label,models,api}};
+    return {provider,original,presets,saved,key,style,scope,public:{...prefs,provider:provider.label,models,api}};
   }
 
   function requestFor(state,format,base) {
@@ -98,56 +115,75 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const request = requestFor(state,format,base);
     const fresh = typeof input.key === 'string' ? input.key.trim() : '';
     if (fresh && !/^[!-~]{1,4096}$/.test(fresh)) throw new RequestError(400,'密钥格式无效，请检查是否含空格或换行');
-    const host = api.source==='host' && state.presets.get(format)?.base===base;
-    if (!fresh && !host && (base!==api.base || format!==api.format)) throw new RequestError(400,'更换地址或接口格式后请重新填写 API Key');
-    if (!fresh && !state.key) throw new RequestError(400,'请填写生图 API Key');
-    return {format,provider,base,request,fresh,key:fresh || state.key};
+    const stored=format===api.format ? state.saved?.api : state.saved?.profiles?.[format];
+    const binding=stored?.base===base ? stored.binding : undefined;
+    let key=fresh;
+    if (!key && binding) key=readSecret(state.scope.directories,secretKey,binding);
+    const original=state.original;
+    if (!key && !binding && state.presets.get(format)?.base===base && original?.secretKey && original.secretId) {
+      key=readSecret(state.scope.directories,original.secretKey,original.secretId);
+    }
+    if (!key && (base!==api.base || format!==api.format)) throw new RequestError(400,'更换地址或接口格式后请重新填写 API Key');
+    if (!key) throw new RequestError(400,'请填写生图 API Key');
+    return {format,provider,base,request,fresh,key,binding};
   }
 
   function checkRevision(state,revision) {
     if (state.public.api.revision !== revision) throw new RequestError(409,'其他设备已修改配置，请刷新后重试');
   }
 
-  async function save(scope,input) {
-    if (editing.has(scope.dir)) throw new RequestError(409,'配置正在保存，请稍后刷新');
-    editing.add(scope.dir);
-    try {
+  function save(scope,input) {
+    return edit(scope,async()=>{
       const state = await load(scope);
-      if (input.api || input.restore || input.revision) checkRevision(state,input.revision);
+      if (input.api || input.restore || input.revision || input.styleId) checkRevision(state,input.revision);
       let api = state.saved?.api;
+      const profiles={...state.saved?.profiles};
+      const previous=state.public.api.format;
       let fresh = '';
       let models = state.public.models;
+      const discard = new Set();
       if (input.restore) {
         if (!state.original) throw new RequestError(400,'没有可恢复的酒馆连接');
-        models = state.presets.get(state.original.provider ?? 'openai').models;
-        api = undefined;
-        input = {...input,model:models.includes(input.model) ? input.model : models[0]};
+        models=state.presets.get(state.original.provider ?? 'openai').models;
+        for (const item of [api,...Object.values(profiles)]) if (item?.binding) discard.add(item.binding);
+        for (const id of Object.keys(profiles)) delete profiles[id];
+        api=undefined;
+        input={...input,model:models.includes(input.model) ? input.model : models[0]};
       } else if (input.api) {
-        const next = draft(state,input.api);
-        fresh = next.fresh;
-        const normalize = next.provider.modelId;
-        const ids = input.api.models;
-        models = modelsOf(next.provider,normalize && Array.isArray(ids) ? ids.map(normalize) : ids);
-        if (normalize) input = {...input,model:normalize(input.model)};
-        api = {format:next.format,base:next.base,models,binding:api?.binding};
+        const next=draft(state,input.api);
+        fresh=next.fresh;
+        if (previous!==next.format && api) {
+          profiles[previous]={...api,model:state.public.model,styleId:state.public.styleId};
+        }
+        const old=next.format===previous ? api : profiles[next.format];
+        if (old?.binding && fresh) discard.add(old.binding);
+        delete profiles[next.format];
+        const normalize=next.provider.modelId;
+        const ids=input.api.models;
+        models=next.provider===novelaiImages ? next.provider.defaults
+          : modelsOf(next.provider,normalize && Array.isArray(ids) ? ids.map(normalize) : ids);
+        if (normalize) input={...input,model:normalize(input.model)};
+        api={format:next.format,base:next.base,models,binding:next.binding};
       } else if (!state.key && input.mode !== 'off') {
         throw new RequestError(400,'请先配置生图 API Key');
       }
-      const prefs = preferences(input,models);
+      const format=api?.format ?? state.original?.provider ?? 'openai';
+      const styleId=input.styleId ?? state.public.styleId;
+      const style=format==='novelai' && (styleId || input.mode!=='off') ? await readTemplate(scope,styleId) : null;
+      if (style) input={...input,model:style.model};
+      const prefs=preferences(input,models,style);
       await mkdir(scope.dir,{mode:0o700,recursive:true});
-      const previous = state.saved?.api?.binding;
-      const secrets = (fresh || previous) && vault(scope.directories);
-      if (fresh) api.binding = secrets.writeSecret(secretKey,fresh,'绘境生图');
+      const secrets=(fresh || discard.size) && vault(scope.directories);
+      if (fresh) api.binding=secrets.writeSecret(secretKey,fresh,'绘境生图 · '+providerOf(format).label);
       try {
-        await atomicWrite(join(scope.dir,'settings.json'),JSON.stringify({...prefs,api}));
+        await atomicWrite(join(scope.dir,'settings.json'),JSON.stringify({...prefs,api,profiles:Object.keys(profiles).length?profiles:undefined}));
       } catch (error) {
         if (fresh) secrets.deleteSecret(secretKey,api.binding);
         throw error;
       }
-      // Never replace or remove an API key belonging to the host's chat connection.
-      if (previous && previous !== api?.binding) secrets.deleteSecret(secretKey,previous);
+      for (const binding of discard) if (binding!==api?.binding) secrets.deleteSecret(secretKey,binding);
       return (await load(scope)).public;
-    } finally { editing.delete(scope.dir); }
+    });
   }
 
   async function test(scope,input) {
@@ -161,8 +197,8 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       return {models:models.slice(0,64)};
     } catch (error) {
       const reason = error.name === 'TimeoutError' ? '测试超时' : ({
-        401:'请检查 API Key',403:'访问被拒绝',404:'找不到模型列表，请检查地址',429:'请求过于频繁',
-      })[error.cause] || '请检查地址、网络或模型列表格式';
+        401:'请检查 API Key',403:'访问被拒绝',404:connection.format==='novelai'?'找不到 NAI 订阅接口，请检查地址':'找不到模型列表，请检查地址',429:'请求过于频繁',
+      })[error.cause] || (connection.format==='novelai'?'请检查地址、网络或 NAI 订阅信息':'请检查地址、网络或模型列表格式');
       throw new RequestError(502,'连接测试失败，'+reason);
     }
   }
@@ -171,8 +207,9 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const state = await load(scope);
     if (!state.key) throw new RequestError(409,'请在生图 API 配置中填写密钥');
     const {model,api:{format,base}} = state.public;
-    return {provider:state.provider,public:state.public,connection:{base,key:state.key,model,request:requestFor(state,format,base)}};
+    if (format==='novelai' && !state.style) throw new RequestError(409,'请先选择并保存 NAI 画师串模板');
+    return {provider:state.provider,public:state.public,connection:{base,key:state.key,model,style:state.style,prepareReference,request:requestFor(state,format,base)}};
   }
 
-  return {load,save,test,generation};
+  return {load,save,test,generation,edit};
 }

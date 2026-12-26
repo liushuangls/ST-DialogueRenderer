@@ -1,0 +1,77 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, readdir, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { RequestError } from './errors.mjs';
+import { samplingOf } from './nai-metadata.mjs';
+import { inspectTemplate } from './webp.mjs';
+
+export const naiModels=['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'];
+const directory=scope=>join(scope.dir,'novelai-templates');
+function pathOf(scope,id) {
+  if (typeof id!=='string' || !/^[a-f0-9-]{36}$/.test(id)) throw new RequestError(400,'请选择画师串模板');
+  return join(directory(scope),id+'.json');
+}
+
+export async function readTemplate(scope,id) {
+  try { return JSON.parse(await readFile(pathOf(scope,id),'utf8')); }
+  catch (error) {
+    if (error.code==='ENOENT') throw new RequestError(404,'画师串模板不存在，请刷新');
+    throw error;
+  }
+}
+const summary=({id,name,artists,model,sampling,revision,created})=>({id,name,artists,model,sampling,revision,created});
+
+export function registerTemplates(route,{mime,atomicWrite,connections}) {
+  route('post','/nai-templates',async(scope,req,res)=>{
+    const files=await readdir(directory(scope)).catch(error=>{
+      if (error.code==='ENOENT') return [];
+      throw error;
+    });
+    const items=[];
+    for (const file of files) {
+      if (/^[a-f0-9-]{36}\.json$/.test(file)) items.push(summary(await readTemplate(scope,file.slice(0,-5))));
+    }
+    res.json({items:items.sort((a,b)=>a.created-b.created)});
+  });
+  route('get','/nai-preview/:id',async(scope,req,res)=>{
+    const {preview}=await readTemplate(scope,req.params.id);
+    res.set('X-Content-Type-Options','nosniff');
+    res.type('image/webp').send(Buffer.from(preview,'base64'));
+  });
+  route('post','/nai-inspect',async(scope,req,res)=>{
+    const data=req.body?.data;
+    if (typeof data!=='string' || data.length>16*1024*1024) throw new RequestError(413,'模板图片最大 12 MB');
+    const bytes=Buffer.from(data,'base64');
+    const type=mime(bytes);
+    try { res.json(await inspectTemplate(bytes,type)); }
+    catch { throw new RequestError(422,'模板图片解码失败，请使用有效的 PNG、JPEG 或 WebP 图片'); }
+  });
+  route('post','/nai-save',async(scope,req,res)=>connections.edit(scope,async()=>{
+    const {id,name,model,artists,revision,preview}=req.body || {};
+    const previous=id ? await readTemplate(scope,id) : null;
+    if (previous && previous.revision!==revision) throw new RequestError(409,'模板已变更，请刷新');
+    if (typeof name!=='string' || !name.trim() || name.length>64) throw new RequestError(400,'请填写模板名称，最多 64 字');
+    if (!naiModels.includes(model)) throw new RequestError(400,'请确认模板使用的 NAI 版本');
+    if (typeof artists!=='string' || !artists.trim() || artists.length>4000) throw new RequestError(400,'请填写画师串，最多 4000 字');
+    const requested=req.body.sampling ?? previous?.sampling;
+    const sampling=samplingOf(requested);
+    if (requested!=null && !sampling) throw new RequestError(400,'模板采样参数无效，请重新导入');
+    const cover=preview ?? previous?.preview;
+    if (typeof cover!=='string' || cover.length>1400000 || mime(Buffer.from(cover,'base64'))!=='image/webp') {
+      throw new RequestError(400,'请上传模板预览图');
+    }
+    const template={id:previous?.id ?? randomUUID(),model,name:name.trim(),artists:artists.trim(),
+      preview:cover,sampling,revision:randomUUID(),created:previous?.created ?? Date.now()};
+    await mkdir(directory(scope),{recursive:true,mode:0o700});
+    await atomicWrite(pathOf(scope,template.id),JSON.stringify(template));
+    res.json(summary(template));
+  }));
+  route('post','/nai-delete',async(scope,req,res)=>connections.edit(scope,async()=>{
+    const {id,revision}=req.body || {};
+    const item=await readTemplate(scope,id);
+    if (item.revision!==revision) throw new RequestError(409,'模板已变更，请刷新');
+    if ((await connections.load(scope)).public.styleId===id) throw new RequestError(409,'请先选择其他模板并保存设置');
+    await unlink(pathOf(scope,id));
+    res.json({deleted:true});
+  }));
+}

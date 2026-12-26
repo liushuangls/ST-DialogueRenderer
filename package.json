@@ -1,6 +1,6 @@
 {
   "name": "st-dialogue-renderer",
-  "version": "2.30.0",
+  "version": "2.31.0",
   "private": true,
   "type": "module",
   "main": "server/index.mjs",
@@ -14,6 +14,7 @@
     "@jsquash/webp": "1.5.0",
     "es-module-lexer": "3.0.4",
     "fake-indexeddb": "6.2.5",
+    "fflate": "0.8.2",
     "jpeg-js": "0.4.4",
     "jsdom": "26.1.0",
     "pngjs": "7.0.0",

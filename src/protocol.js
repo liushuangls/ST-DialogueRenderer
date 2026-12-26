@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.30.0";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.31.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.30.0";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.31.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -112,11 +112,23 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     }
   }
   if (type === 'image') {
-    if (entry.text === '-') return invalid('图片描述不能为空');
+    // Leave the visible caption and its formatted DOM range independent of NAI tags.
+    const tags=/\s+@nai[:：]\s*/i.exec(entry.text);
+    if (tags) {
+      const extra=entry.text.slice(tags.index+tags[0].length);
+      entry.text=entry.text.slice(0,tags.index).trimEnd();
+      entry.end=entry.start+entry.text.length;
+      entry.naiTags=extra.split(/[;；]/).map(s=>s.trim()).filter(Boolean);
+      if (!entry.naiTags.length) delete entry.naiTags;
+    }
+    if (!entry.text || entry.text === '-') return invalid('图片描述不能为空');
     if (entry.room === '-' || entry.name === '-') return invalid('聊天图片需要会话和发送者');
     const names = legacyPhoto || entry.participants === '-' ? [] : entry.participants.split(/[、,，]/).map(s=>s.trim());
     if (names.some(n=>!n || n === '-')) return invalid('出镜角色请用顿号分隔，无人出镜填 -');
     entry.participants = [...new Set(names)];
+    if (entry.naiTags?.length>1+entry.participants.length) {
+      return invalid('NAI 人物标签组数不能超过出镜人数');
+    }
   }
   if (type === 'location' && entry.place === '-' && entry.text === '-') return invalid('位置需要地点或地址');
   if (['friend','contact'].includes(type) && entry.name === '-') return invalid('联系人不能为空');

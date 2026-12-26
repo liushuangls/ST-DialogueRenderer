@@ -1,0 +1,189 @@
+import { encode, imageErrorMessage } from "./image-service.js?v=2.31.0";
+
+const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
+const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
+
+export function bindTemplates(root,panel,changed) {
+  const doc=panel.document;
+  const service=panel.imageService;
+  const post=(path,data={})=>service.post('nai-'+path,data,AbortSignal.timeout(45000));
+  root.innerHTML=`
+    <div class="bam-line"><strong class="bam-grow">画师串模板</strong>
+      <button class="bam-nai-import" type="button">从图片导入</button>
+      <input type="file" accept="image/png,image/webp,image/jpeg" hidden>
+    </div>
+    <div class="bam-nai-grid" role="group" aria-label="选择画师串"></div>
+    <div class="bam-nai-actions bam-line" hidden>
+      <strong class="bam-grow"></strong>
+      <button type="button" class="bam-nai-view">看大图</button>
+      <button type="button" class="bam-nai-edit">编辑</button>
+    </div>
+    <small>模板决定模型版本。样图仅供预览，不会随请求发送。</small>
+    <div class="bam-nai-editor bam-image-fields" hidden>
+      <div class="bam-nai-ident">
+        <img alt="模板预览">
+        <div>
+          <label>模板名称<input class="bam-nai-name" type="text" maxlength="64" autocomplete="off"></label>
+          <label>模型版本<select class="bam-nai-version"></select></label>
+        </div>
+      </div>
+      <small class="bam-nai-sampling"></small>
+      <label>画师串<textarea class="bam-nai-tags" maxlength="4000" rows="4" spellcheck="false" placeholder="例如 artist:..."></textarea></label>
+      <div class="bam-line">
+        <button type="button" class="bam-nai-delete">删除</button>
+        <button type="button" class="bam-nai-cancel">取消</button>
+        <button type="button" class="bam-nai-store">保存模板</button>
+      </div>
+    </div>
+    <small role="status" class="bam-nai-note"></small>`;
+  const find=s=>root.querySelector(s);
+  const grid=find('.bam-nai-grid'),editor=find('.bam-nai-editor'),note=find('.bam-nai-note');
+  const uploader=find('input[type=file]'),name=find('.bam-nai-name'),version=find('.bam-nai-version'),tags=find('.bam-nai-tags');
+  let rows=[],selected,editing,pending=false,seq=0;
+  const actions=find('.bam-nai-actions');
+  const active=()=>rows.find(item=>item.id===selected);
+  function draw() {
+    grid.replaceChildren();
+    for (const row of rows) {
+      const btn=doc.createElement('button');
+      btn.type='button';
+      btn.setAttribute('aria-pressed',String(row.id===selected));
+      const img=doc.createElement('img');
+      img.alt='';
+      img.loading='lazy';
+      img.src=cover(row);
+      const title=doc.createElement('span');
+      title.textContent=row.name;
+      const detail=doc.createElement('small');
+      detail.textContent=label(row.model);
+      btn.append(img,title,detail);
+      btn.onclick=()=>{selected=row.id;note.textContent='';draw();};
+      grid.append(btn);
+    }
+    actions.hidden=!active();
+    actions.querySelector('strong').textContent=active() ? label(active().model) : '';
+    if (!rows.length && !pending) note.textContent='上传一张 NAI 原图，建立你的第一个模板。';
+    changed();
+  }
+  function closeEditor(){
+    editing=null;
+    editor.hidden=true;
+    grid.hidden=false;
+    find('.bam-nai-import').hidden=false;
+    actions.hidden=!active();
+    editor.querySelector('img').removeAttribute('src');
+  }
+  function edit(row){
+    editing=row;
+    grid.hidden=true;
+    actions.hidden=true;
+    editor.hidden=false;
+    find('.bam-nai-import').hidden=true;
+    editor.querySelector('img').src=row.id?cover(row):'data:image/webp;base64,'+row.preview;
+    name.value=row.name;
+    version.value=row.model;
+    tags.value=row.artists;
+    const sampling=row.sampling ?? {steps:28,scale:5,cfg_rescale:0};
+    find('.bam-nai-sampling').textContent=(row.sampling?'沿用原图':'默认')+' · '+sampling.steps+' 步 · CFG '+sampling.scale+' · Rescale '+sampling.cfg_rescale;
+    find('.bam-nai-delete').hidden=!row.id;
+    note.textContent=!row.model || !row.artists?'未识别出完整参数，请手动补全版本和画师串。'
+      : row.id?'修改会同步到使用这个模板的设备。':'已提取画师串和版本。保存前可以调整，原图和完整提示词不会写入模板。';
+    changed();
+  }
+  async function run(message,task) {
+    if (pending) return;
+    const current=++seq;
+    pending=true;
+    note.textContent=message;
+    changed();
+    try {
+      const apply=await task();
+      if (current===seq) {note.textContent='';apply();}
+    } catch (error) { if(current===seq) note.textContent=imageErrorMessage(error); }
+    finally {
+      if (current===seq) {
+        pending=false;
+        if (!note.textContent && !rows.length && !editing) note.textContent='上传一张 NAI 原图，建立你的第一个模板。';
+        changed();
+      }
+    }
+  }
+  find('.bam-nai-import').onclick=()=>uploader.click();
+  uploader.onchange=()=>{
+    const file=uploader.files?.[0];
+    uploader.value='';
+    if (!file) return;
+    if (file.size>12*1024*1024) {note.textContent='模板图片最大 12 MB';return;}
+    void run('正在读取图片参数…',async()=>{
+      const row=await post('inspect',{data:await encode(file)});
+      return ()=>edit({...row,name:file.name.replace(/\.[^.]+$/,'').slice(0,64)});
+    });
+  };
+  find('.bam-nai-edit').onclick=()=>edit(active());
+  find('.bam-nai-view').onclick=()=>{
+    const dialog=doc.createElement('dialog');
+    dialog.className='bd-image-zoom';
+    const img=doc.createElement('img');
+    img.alt=active().name;
+    img.src=cover(active());
+    dialog.append(img);
+    dialog.addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('close',()=>dialog.remove());
+    doc.body.append(dialog);
+    dialog.showModal();
+  };
+  find('.bam-nai-cancel').onclick=()=>{closeEditor();note.textContent='';draw();};
+  find('.bam-nai-store').onclick=()=>{
+    if (!name.value.trim() || !version.value || !tags.value.trim()) {note.textContent='请填写模板名称、模型版本和画师串。';return;}
+    void run('正在保存模板…',async()=>{
+      const item=await post('save',{...editing,name:name.value.trim(),artists:tags.value.trim(),model:version.value});
+      return ()=>{
+        const i=rows.findIndex(old=>old.id===item.id);
+        if (i===-1) rows.push(item); else rows[i]=item;
+        selected=item.id;
+        closeEditor();
+        draw();
+        note.textContent=service.config.styleId===selected ? '模板已更新。' : '模板已保存。点「保存设置」应用此画师串。';
+      };
+    });
+  };
+  find('.bam-nai-delete').onclick=()=>{
+    if (!doc.defaultView.confirm('删除模板「'+editing.name+'」和预览图？已生成的图片会保留。')) return;
+    void run('正在删除…',async()=>{
+      await post('delete',{id:editing.id,revision:editing.revision});
+      return ()=>{
+        rows=rows.filter(item=>item.id!==editing.id);
+        selected=rows.find(item=>item.id===service.config.styleId)?.id ?? rows[0]?.id;
+        closeEditor();
+        draw();
+      };
+    });
+  };
+  function show(preset,choice){
+    seq++;
+    pending=false;
+    closeEditor();
+    root.hidden=preset?.id!=='novelai';
+    rows=[];
+    selected=undefined;
+    grid.replaceChildren();
+    actions.hidden=true;
+    if (root.hidden) return;
+    version.replaceChildren();
+    for (const model of ['',...preset.models]) {
+      const option=doc.createElement('option');
+      option.value=model;
+      option.textContent=model?label(model):'请选择版本';
+      version.append(option);
+    }
+    void run('正在读取模板…',async()=>{
+      const response=await post('templates');
+      return ()=>{
+        rows=response.items;
+        selected=rows.find(item=>item.id===choice)?.id ?? rows[0]?.id;
+        draw();
+      };
+    });
+  }
+  return {show,active,get pending(){return pending;},get editing(){return !!editing;}};
+}

@@ -9,6 +9,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (/^\/api\/plugins\/huijing-images\/file\/[a-f0-9]{64}$/.test(url.pathname)) url.pathname = '/assets/portraits/s04.png';
+    if (/^\/api\/plugins\/huijing-images\/nai-preview\/[0-9]+$/.test(url.pathname)) url.pathname = '/assets/portraits/anime03.webp';
     const name = decodeURIComponent(url.pathname === '/' ? '/tests/browser.html' : url.pathname);
     if (name.split('/').some(part => part.startsWith('.'))) throw new Error('Invalid path');
     const file = path.join(root, name);

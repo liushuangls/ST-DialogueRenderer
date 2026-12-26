@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.30.0";
+import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.31.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.30.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.30.0";
-import { DialogueController } from "../src/controller.js?v=2.30.0";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.30.0";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.31.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.31.0";
+import { DialogueController } from "../src/controller.js?v=2.31.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.31.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -989,7 +989,7 @@ test('contact dialog aggregates only this conversation and links to the avatar e
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.30.0");
+  const {MODULES}=await import("../src/modules.js?v=2.31.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');
@@ -1174,5 +1174,24 @@ test('image descriptions attach to feeds and news across paragraphs, preserve re
   const noChat=decorateMessage(msg,f.assets,{onlineEnabled:false});
   assert.equal(msg.querySelectorAll('.bd-story-image').length,5);
   noChat.dispose();
+  f.dom.window.close();
+});
+
+test('NAI inline tags stay attached to the right image without appearing in story, social or chat captions',()=>{
+  const f=fixture();
+  const content=addMessage(f.document,0,['@image:-|清晨海岸 @nai:scenery, sea',
+    '@moment:小雨|刚刚|出门了','@image:甲|街拍 @nai:1girl, street;woman, black hair',
+    '@like:小雨','@image:群聊|乙|甲、乙|**午后** @nai:2girls;red hair;blue hair'].join('\n'));
+  const calls=[];
+  const service={config:{mode:'manual'},picture(scope,entry){
+    calls.push(entry);return {load:async()=>null};
+  }};
+  const view=decorateMessage(content,f.assets,{imageService:service});
+  assert.equal(view.diagnostics.length,0);
+  assert.deepEqual(calls.map(item=>item.naiTags),[['scenery, sea'],['1girl, street','woman, black hair'],['2girls','red hair','blue hair']]);
+  assert.deepEqual([...content.querySelectorAll('.bd-photo-text')].map(el=>el.textContent),['清晨海岸','街拍','午后']);
+  assert.doesNotMatch(content.textContent,/nai:|scenery|black hair/);
+  view.dispose();
+  assert.match(content.textContent,/@nai:/);
   f.dom.window.close();
 });

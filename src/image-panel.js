@@ -1,3 +1,5 @@
+import { bindTemplates } from "./nai-templates.js?v=2.31.0";
+
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
   root.innerHTML = `
@@ -22,9 +24,10 @@ export function bindImagePanel(root,panel,onDirty) {
         </div>
         <small class="bam-image-test-status" role="status"></small>
         <label>可用模型<textarea id="bam-image-models" rows="3" spellcheck="false" autocapitalize="none" placeholder="每行一个模型 ID"></textarea></label>
-        <small>测试只读取模型列表，不会出图。也可手动编辑，每行一个模型。点下方「保存设置」后生效。</small>
+        <small class="bam-test-hint"></small>
       </div>
     </details>
+    <div class="bam-nai" hidden></div>
     <div class="bam-image-connection">
       <label>模型<select id="bam-image-model"></select></label>
       <label class="bam-toggle"><span class="bam-grow">使用人物参考图<small>优先用角色的生图参考图，其次用指定头像。都没有时按描述绘制。</small></span>
@@ -61,6 +64,8 @@ export function bindImagePanel(root,panel,onDirty) {
   const address = ()=>base.value.trim().replace(/\/+$/,'');
   const baseChanged = ()=>address() !== config.api?.base || format.value !== (config.api?.format ?? 'openai');
   const selected = ()=>config.api?.formats?.find(item=>item.id===format.value);
+  const templates=bindTemplates(root.querySelector('.bam-nai'),panel,update);
+  const isNAI=()=>format.value==='novelai';
   const apiChanged = ()=>!!config.api && (baseChanged() || !!key.value.trim() || list().join('\n') !== config.models.join('\n'));
   function choices(names,selected) {
     model.replaceChildren();
@@ -75,22 +80,37 @@ export function bindImagePanel(root,panel,onDirty) {
     root.querySelector('.bam-image-hint').textContent = hints[mode()];
     root.querySelector('.bam-image-connection').hidden = mode() === 'off';
     const preset = selected();
-    const host = config.api?.source==='host' && preset?.host && address()===preset.base;
-    const needsKey = !config.api?.hasKey || (baseChanged() && !host);
-    key.placeholder = needsKey ? '请填写接口密钥' : host ? '留空沿用酒馆密钥' : '已保存，留空不修改';
+    const nai=isNAI();
+    if (nai && templates.active()) model.value=templates.active().model;
+    models.parentElement.hidden=nai;
+    model.parentElement.hidden=nai;
+    root.querySelector('.bam-test-hint').textContent=nai ? '测试只验证订阅，不出图。人物参考图按张额外消耗 Anlas。' :
+      '测试只读取模型列表，不会出图。也可手动编辑，每行一个模型。点下方「保存设置」后生效。';
+    root.querySelector('.bam-toggle small').textContent=nai
+      ? '单人优先用生图参考图，其次用指定头像。多人用各自的文字标签，避免混脸。每张人物参考图额外消耗 5 Anlas。'
+      : '优先用角色的生图参考图，其次用指定头像。都没有时按描述绘制。';
+    const known=preset && address()===preset.base;
+    const host = known && preset.host && (config.api.source==='host' || format.value!==config.api.format);
+    const needsKey = !(known && (host || preset.hasKey)) && (!config.api?.hasKey || baseChanged());
+    key.placeholder = needsKey ? nai ? 'NovelAI API Token' : '请填写接口密钥' : host ? '留空沿用酒馆密钥' : '已保存，留空不修改';
     root.querySelector('.bam-key-note').textContent = config.api?.hasKey && needsKey
-      ? '接口已更改，请重新填写对应的密钥。' : '密钥仅保存在酒馆服务器。替换密钥只影响绘境。';
+      ? '接口已更改，请重新填写对应的密钥。' : '密钥仅保存在酒馆服务器。各接口的密钥独立保存。';
     const google = format.value==='gemini';
-    base.placeholder = google ? 'https://generativelanguage.googleapis.com/v1beta' : 'https://api.openai.com/v1';
-    root.querySelector('.bam-format-note').textContent = !preset ? '更新绘境服务端后可切换到 Google Gemini。'
+    base.placeholder = nai?'https://image.novelai.net':google ? 'https://generativelanguage.googleapis.com/v1beta' : 'https://api.openai.com/v1';
+    root.querySelector('.bam-format-note').textContent = !preset ? '请更新绘境服务端后再切换接口。'
+      : nai ? '从 NovelAI 账号设置获取 API Token。选中画师串后自动切换对应模型。'
       : google ? '使用 Gemini 原生接口，支持 Google 官方和 CPA 的 /v1beta 地址。'
       : '支持 /v1 图片接口。CPA 可直接在模型中选择 GPT Image 或 Nano Banana。';
-    const changed = apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references;
+    const changed = apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references
+      || (nai && (templates.editing || templates.active()?.id!==config.styleId));
     root.classList.toggle('bam-dirty',changed);
-    for (const input of root.querySelectorAll('input,textarea,select,button')) input.disabled = busy || !!service.error;
+    for (const input of root.querySelectorAll('input,textarea,select,button')) input.disabled = busy || templates.pending || !!service.error;
     format.disabled ||= !config.api?.formats;
-    reload.disabled = busy;
-    save.disabled ||= !changed;
+    format.disabled ||= templates.editing;
+    reload.disabled = busy || templates.pending;
+    save.disabled ||= !changed || (nai && (templates.editing || !templates.active()));
+    reset.disabled ||= templates.editing;
+    root.querySelector('.bam-image-source').textContent = key.value.trim() ? '新密钥' : needsKey ? '待配置' : host ? '酒馆密钥' : '绘境专用密钥';
     status.textContent = service.error || (changed ? '未保存' : config.api?.hasKey === false ? '请先配置生图 API' : config.provider+' · 服务端已连接');
     onDirty();
   }
@@ -113,23 +133,23 @@ export function bindImagePanel(root,panel,onDirty) {
     base.value = config.api?.base || '';
     key.value = '';
     reset.hidden = !config.api?.canRestore;
-    root.querySelector('.bam-image-source').textContent = !config.api?.hasKey ? '待配置'
-      : config.api.source === 'host' ? '酒馆密钥' : '绘境专用密钥';
     if (config.api && !config.api.hasKey) api.open = true;
+    templates.show(selected(),config.styleId);
     note.textContent = '';
     update();
   }
   function edited(event) {
     if (event.target === format && activeFormat!==format.value) {
       // Save only non-secret draft fields when exploring another API.
-      drafts.set(activeFormat,{base:base.value,models:models.value,model:model.value});
+      drafts.set(activeFormat,{base:base.value,models:models.value,model:model.value,styleId:templates.active()?.id});
       activeFormat = format.value;
       const next = drafts.get(activeFormat);
       const preset = selected();
       key.value = '';
       base.value = next?.base ?? preset.base;
       models.value = next?.models ?? preset.models.join('\n');
-      choices(list(),next?.model ?? model.value);
+      choices(list(),next?.model ?? preset.model ?? model.value);
+      templates.show(preset,next?.styleId ?? preset.styleId);
     }
     if (event.target === models) choices(list(),model.value);
     if (api.contains(event.target)) note.textContent = '';
@@ -165,10 +185,11 @@ export function bindImagePanel(root,panel,onDirty) {
     if (busy) return;
     busy = true;
     update();
-    note.textContent = '正在读取模型列表…';
+    note.textContent = isNAI()?'正在验证 NAI 订阅…':'正在读取模型列表…';
     try {
       const result = await service.post('test',{...draft(),revision:config.api.revision},AbortSignal.timeout(15000));
-      if (result.models.length) {
+      if (isNAI()) note.textContent='NAI 连接成功，已验证订阅接口。';
+      else if (result.models.length) {
         const found = new Set(result.models);
         const current = list();
         const names = [...current.filter(id=>found.has(id)),...result.models.filter(id=>!current.includes(id))];
@@ -185,12 +206,13 @@ export function bindImagePanel(root,panel,onDirty) {
     void commit();
   });
   reset.addEventListener('click',()=>{
-    if (panel.document.defaultView.confirm('恢复服务器原有连接和模型列表？绘境专用密钥会被移除。')) {
+    if (panel.document.defaultView.confirm('恢复服务器原有连接和模型列表？所有接口的绘境专用密钥会被移除，画师串模板会保留。')) {
       void commit({mode:config.mode,model:config.model,references:config.references,restore:true,revision:config.api.revision});
     }
   });
   save.addEventListener('click',()=>{
     const prefs = {mode:mode(),model:model.value,references:references.checked,revision:config.api?.revision};
+    if (isNAI()) prefs.styleId=templates.active()?.id;
     if (apiChanged()) prefs.api = {...draft(),models:list()};
     void commit(prefs);
   });

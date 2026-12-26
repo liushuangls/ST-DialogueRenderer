@@ -1,3 +1,4 @@
+import { registerTemplates } from './nai-templates.mjs';
 import { cardScope, galleryItem, picturePath, registerGallery, result, savePicture } from './gallery.mjs';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -50,7 +51,12 @@ function parseInput(body,allowReferences) {
     if (bytes.length > 2097152) throw new RequestError(413,'参考图请控制在 2 MB 以内');
     return {name:ref.name,bytes,mime:mime(bytes)};
   });
-  return {description,participants,references:images};
+  const {naiTags}=body;
+  if (naiTags!=null && (!Array.isArray(naiTags) || !naiTags.length || naiTags.length>participants.length+1
+      || naiTags.some(s=>typeof s!=='string' || !s.trim()) || naiTags.join('').length>8000)) {
+    throw new RequestError(400,'NAI 标签格式无效，请检查场景与角色标签');
+  }
+  return {description,participants,references:images,naiTags};
 }
 
 // Authentication and CSRF checks are performed by Luker before mounting the router.
@@ -73,6 +79,7 @@ export function registerImages(router,readSecret,options={}) {
     });
   }
   registerGallery(route,running,failures);
+  registerTemplates(route,{mime,atomicWrite,connections});
   route('post','/settings',async(scope,req,res)=>{
     res.json(req.body?.save ? await connections.save(scope,req.body.save) : (await connections.load(scope)).public);
   });
@@ -123,7 +130,8 @@ export function registerImages(router,readSecret,options={}) {
     }
     try {
       await savePicture(path,output,{...details,participants:input.participants,
-        model:connection.model,prompt:provider.prompt(input)});
+        model:connection.model,prompt:provider.prompt(input,connection.style),
+        styleName:connection.style?.name,naiTags:input.naiTags});
     } catch (error) {
       throw publicError(error,'图片已生成，但写入酒馆图库失败');
     }
@@ -141,7 +149,7 @@ export function registerImages(router,readSecret,options={}) {
     const id = randomBytes(32).toString('hex');
     input.size = '1024x1024';
     input.transparent = true;
-    input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
+    if (!connection.style) input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
     const bytes = await renderAndSave(picturePath(scope.dir,id),provider,connection,input,{type:'avatar',card,description});
     res.set('X-Huijing-Image-Id',id);
     res.set('X-Content-Type-Options','nosniff');
@@ -185,6 +193,10 @@ export async function init(router) {
   const {getUntrustedRequestAgent} = await import(pathToFileURL(resolve('src/private-request-filter.js')).href);
   const {default:nodeFetch} = await import('node-fetch');
   registerImages(router,readSecret,{
+    prepareReference:async bytes=>{
+      const {padImageForNovelDirectorRef}=await import(pathToFileURL(resolve('src/luker-dispatch/providers/sd/novel-image.js')).href);
+      return padImageForNovelDirectorRef(bytes);
+    },
     vault:directories=>new SecretManager(directories),
     publicRequest:(url,options)=>nodeFetch(url,{...options,agent:getUntrustedRequestAgent()}),
   });

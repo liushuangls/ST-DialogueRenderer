@@ -38,9 +38,15 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 `controller.js` 依据 MESSAGE_RECEIVED 标记新回复，流式结束且消息和 swipe 仍匹配时触发一次。历史重挂载只读结果。视图在 `story-image.js` 中根据服务器版本更新图片。前台恢复时同步模式和成图，版本没变时不重建图片节点。`image-service.js` 只访问同源的 `/api/plugins/huijing-images`，按卡片或群组、会话、消息时间、swipe、出镜人和图片描述计算稳定标识。IndexedDB v3 的 story_images 只用于读取和移除旧记录。
 
-`server/index.mjs` 在 Luker 登录与 CSRF 中间件后挂载路由，按 req.user.directories.root 隔离配置与文件。`server/connection.mjs` 将可选的管理员预设 connection.json 与账号自己的 settings.json 分开。密钥按绑定 ID 从宿主 readSecret 读取。绘境专用密钥由宿主 SecretManager 写入独立的 api_key_huijing_images 分组，保存失败时撤回新记录，保存成功后只移除已替换的专用记录。浏览器收到地址、密钥来源、是否已配置、模型和偏好，不接收密钥或密钥 ID。绘境专用密钥只在原格式、原地址复用。管理员可以通过 connection.json 的 alternate 显式授权同源代理的另一格式共用酒馆密钥。自定义 HTTPS 地址走宿主的私网请求过滤，所有请求禁止重定向。测试连接仅读取模型列表，不保存草稿。配置版本防止旧页面覆盖其他设备的新设置。收到任务后返回 pending，浏览器轮询状态。任务在同一进程内按账号和图片编号去重，原子替换成图，重新生成需匹配上次读取的版本。浏览器断开后服务端继续工作，宿主本身重启会中断未完成的任务。
+`server/index.mjs` 在 Luker 登录与 CSRF 中间件后挂载路由，按 req.user.directories.root 隔离配置与文件。`server/connection.mjs` 将可选的管理员预设 connection.json 与账号自己的 settings.json 分开。密钥按绑定 ID 从宿主 readSecret 读取。绘境专用密钥由宿主 SecretManager 写入独立的 api_key_huijing_images 分组，保存失败时撤回新记录，保存成功后只移除已替换的专用记录。浏览器收到地址、密钥来源、是否已配置、模型和偏好，不接收密钥或密钥 ID。绘境专用密钥只在原格式、原地址复用。管理员可以通过 connection.json 的 alternate 显式授权同源代理的另一格式共用酒馆密钥。自定义 HTTPS 地址走宿主的私网请求过滤，所有请求禁止重定向。测试连接仅读取模型列表或 NAI 订阅状态，不保存草稿。切换接口格式时在 profiles 中保留之前的地址、模型及专用密钥绑定，恢复酒馆连接时清除所有绘境专用绑定。配置版本防止旧页面覆盖其他设备的新设置。收到任务后返回 pending，浏览器轮询状态。任务在同一进程内按账号和图片编号去重，原子替换成图，重新生成需匹配上次读取的版本。浏览器断开后服务端继续工作，宿主本身重启会中断未完成的任务。
 
 `server/connection.mjs` 按 `api.format` 选择接口，旧配置保持 OpenAI 兼容。测试连接使用草稿中的格式。服务端提供格式选项、预设地址和模型列表。`server/openai-images.mjs` 使用 Images API，包括通过 CPA 暴露的 Nano Banana。`server/gemini-images.mjs` 使用 `x-goog-api-key` 和 `generateContent`，验证模型路径，读取首个候选项的非思考图片。`server/image-request.mjs` 共享提示词和请求错误处理。提供方接收服务端连接、描述、出镜名单、参考图字节和 AbortSignal，返回图片字节。新增实现时在服务端 providers 注册，浏览器无需处理厂商凭证或请求格式。`server/webp.mjs` 用独立线程串行转码 PNG 和 JPEG，限制解码像素及内存，并直接保留已有 WebP。服务端按用途指定画质，剧情配图及旧配图迁移用 95，头像用 98。编码线程独立设置透明通道质量为 100。每张图片只保留一份成图，不把上游返回正文透传给浏览器。
+
+### NovelAI 与画师串模板
+
+`server/nai-metadata.mjs` 从 PNG 文本、透明通道中的压缩元数据和 EXIF 中提取画师标签、模型及适用的采样参数。解码和缩略图制作在 `server/webp.mjs` 的串行工作线程中运行，预览扁平化处理，避免保留透明通道中的隐藏提示词。上传预览不落盘。确认保存时由 `server/nai-templates.mjs` 将模板和 WebP 缩略图原子写入账号的 `novelai-templates/`，按 ID 读取，更新及删除检查修订号。模板列表不传图片字节。
+
+`server/connection.mjs` 在当前账号中读取已选模板，按模板绑定的模型出图。只在启用 NAI 时追加标签提示。渲染层将描述末尾的 `@nai:` 分离，不改变聊天原文。场景及按顺序排列的角色标签交给 `server/novelai-images.mjs` 组装，单人参考图通过 Luker 的 `padImageForNovelDirectorRef` 预处理。生成接口返回的 ZIP 只在内存中提取一张图片，沿用图库转码和保存流程。图库保存模型、模板名和生成时的标签，重绘使用当前模板。
 
 ### 生图错误
 

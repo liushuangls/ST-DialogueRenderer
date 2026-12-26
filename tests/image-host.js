@@ -5,9 +5,18 @@ export function imageHost(context,generate) {
   const portraits=new Map();
   const checks=[];
   const galleryRequests=[];
+  const styles=[
+    {id:'1',name:'酒吧暖光',artists:'artist:one',model:'nai-diffusion-5-full',revision:'a'},
+    {id:'2',name:'东京街拍',artists:'artist:two',model:'nai-diffusion-5-full',revision:'a'},
+    {id:'3',name:'盛夏海边',artists:'artist:three',model:'nai-diffusion-5-curated',revision:'a'},
+    {id:'4',name:'人物特写',artists:'artist:four',model:'nai-diffusion-5-full',revision:'a'},
+    {id:'5',name:'多人日常',artists:'artist:five',model:'nai-diffusion-5-full',revision:'a'},
+    {id:'6',name:'暖光人物',artists:'artist:six',model:'nai-diffusion-4-5-full',revision:'a'},
+  ];
   const formats=[
     {id:'openai',label:'OpenAI 兼容',base:'http://cli-proxy-api:8317/v1',models:['gpt-image-2.6-sunburst','gemini-nano-banana-3'],host:true},
     {id:'gemini',label:'Google Gemini（Nano Banana）',base:'http://cli-proxy-api:8317/v1beta',models:['gemini-nano-banana-3'],host:true},
+    {id:'novelai',label:'NovelAI（NAI）',base:'https://image.novelai.net',models:['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'],host:false},
   ];
   const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false};
   const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true};
@@ -21,8 +30,21 @@ export function imageHost(context,generate) {
     }
     const body=JSON.parse(options.body);
     const id=body.id;
+    if (url.endsWith('/nai-templates')) return Response.json({items:styles});
+    if (url.endsWith('/nai-inspect')) return Response.json({model:'nai-diffusion-4-5-full',artists:'artist:example',preview:'test'});
+    if (url.endsWith('/nai-save')) {
+      const item={...body,id:body.id || String(styles.length+1)};
+      const i=styles.findIndex(row=>row.id===item.id);
+      if (i<0) styles.push(item); else styles[i]=item;
+      return Response.json(item);
+    }
+    if (url.endsWith('/nai-delete')) {
+      styles.splice(styles.findIndex(row=>row.id===body.id),1);
+      return Response.json({deleted:true});
+    }
     if (url.endsWith('/test')) {
       checks.push(body);
+      if (body.format==='novelai') return Response.json({models:formats[2].models});
       if (body.format==='gemini') return Response.json({models:formats[1].models});
       return Response.json({models:['gpt-image-2.6-sunburst','gpt-image-2.6-flare']});
     }

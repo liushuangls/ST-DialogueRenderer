@@ -1,21 +1,21 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.30.0";
-import { imageHost } from "./image-host.js?v=2.30.0";
-import { contentId } from "../src/portrait-sources.js?v=2.30.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.31.0";
+import { imageHost } from "./image-host.js?v=2.31.0";
+import { contentId } from "../src/portrait-sources.js?v=2.31.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.30.0";
-import { AvatarDB } from "../src/storage.js?v=2.30.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.30.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.30.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.30.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.30.0";
-import { createExtension } from "../src/extension.js?v=2.30.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.30.0";
+import { ImageService } from "../src/image-service.js?v=2.31.0";
+import { AvatarDB } from "../src/storage.js?v=2.31.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.31.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.31.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.31.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.31.0";
+import { createExtension } from "../src/extension.js?v=2.31.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.31.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.30.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.30.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.31.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.31.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -734,7 +734,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.30.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.31.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1339,4 +1339,56 @@ test('image format switches preview CPA paths without copying keys or losing uns
     change('base','https://generativelanguage.googleapis.com/v1beta');
     assert.match(box.querySelector('.bam-key-note').textContent,/重新填写/);
   } finally { host.restore(); await f.close(); }
+});
+
+test('NAI style selection and import control the model and scope tag instructions to enabled NAI requests',async()=>{
+  const f=await fixture();
+  const host=imageHost(f.context);
+  const prompt=()=>f.prompts.get(PROMPT_IDS.image).text;
+  try {
+    const doc=f.dom.window.document;
+    await f.app.openManager({tab:'gallery'});
+    const box=doc.querySelector('.bam-image-settings');
+    const find=s=>box.querySelector(s);
+    const setFormat=async value=>{
+      find('#bam-image-format').value=value;
+      find('#bam-image-format').dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
+      await tick();
+    };
+    assert.doesNotMatch(prompt(),/@nai:/);
+    await setFormat('novelai');
+    assert.equal(find('#bam-image-base').value,'https://image.novelai.net');
+    assert.equal(find('#bam-image-models').parentElement.hidden,true);
+    assert.equal(find('#bam-image-model').parentElement.hidden,true);
+    assert.equal(find('.bam-nai').hidden,false);
+    assert.equal(find('#bam-image-model').value,'nai-diffusion-5-full');
+    find('.bam-nai-grid button:nth-child(3)').click();
+    assert.equal(find('#bam-image-model').value,'nai-diffusion-5-curated');
+    const uploader=find('.bam-nai input[type=file]');
+    const file=new Blob(['example']);
+    Object.defineProperty(file,'name',{value:'绘境测试.png'});
+    Object.defineProperty(uploader,'files',{value:[file]});
+    uploader.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
+    await tick();
+    assert.equal(find('.bam-nai-name').value,'绘境测试');
+    assert.equal(find('.bam-nai-tags').value,'artist:example');
+    assert.equal(find('.bam-nai-version').value,'nai-diffusion-4-5-full');
+    assert.equal(find('.bam-primary').disabled,true);
+    find('.bam-nai-store').click();await tick();
+    assert.equal(find('#bam-image-model').value,'nai-diffusion-4-5-full');
+    assert.equal(host.settings.api.format,'openai');
+    assert.equal(host.requests.length,0);
+    find('[value=manual]').click();
+    find('#bam-image-key').value='private-api-key';
+    find('.bam-primary').click();await tick();
+    assert.equal(host.settings.styleId,'7');
+    assert.equal(host.settings.model,'nai-diffusion-4-5-full');
+    assert.equal(find('#bam-image-key').value,'');
+    assert.match(prompt(),/@nai:/);
+    assert.doesNotMatch(prompt(),/artist:example|private-api-key/);
+    await setFormat('openai');
+    find('.bam-primary').click();await tick();
+    assert.doesNotMatch(prompt(),/@nai:/);
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
 });

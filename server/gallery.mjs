@@ -65,7 +65,7 @@ async function readItem(path,id,{version,fileSize}) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   // Pictures created before types were recorded were all story illustrations.
   return {id,version,fileSize,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
-    participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || ''};
+    participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || '',styleName:data.styleName,naiTags:data.naiTags};
 }
 
 const pageSize = 24;

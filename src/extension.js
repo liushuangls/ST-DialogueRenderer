@@ -1,14 +1,14 @@
-import { ImageService } from "./image-service.js?v=2.30.0";
-import { AvatarDB } from "./storage.js?v=2.30.0";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.30.0";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.30.0";
-import { buildInjectionPrompt } from "./protocol.js?v=2.30.0";
-import { RenderAssets } from "./assets.js?v=2.30.0";
-import { DialogueController } from "./controller.js?v=2.30.0";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.30.0";
+import { ImageService } from "./image-service.js?v=2.31.0";
+import { AvatarDB } from "./storage.js?v=2.31.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.31.0";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.31.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.31.0";
+import { RenderAssets } from "./assets.js?v=2.31.0";
+import { DialogueController } from "./controller.js?v=2.31.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.31.0";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.30.0";
-import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.30.0";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.31.0";
+import { MODULES, PROMPT_IDS, combinedPrompt, moduleEnabled } from "./modules.js?v=2.31.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -67,6 +67,9 @@ export function createExtension({ getContext, document = globalThis.document,
         text = settings.modulePrompts[module.id] ?? module.prompt;
         if (joint && module.id === 'say') text = shared;
         if (joint && module.id === 'think') text = '';
+        if (module.id==='image' && imageService.config.mode!=='off' && imageService.config.api?.format==='novelai') {
+          text+='\n每条 @image 的中文描述后在同一行追加 @nai:英文场景标签;角色1标签;角色2标签。场景写人数、环境、动作、构图、光线，角色按出镜顺序分组，写外貌、衣着、动作和表情。无人时只写场景。组内用英文逗号，勿写画师和参数。例：雨中撑伞回望。 @nai:1girl, rain, backlighting;woman, black hair, holding umbrella, looking back';
+        }
         if (module.id === 'chat' && !settings.modulePrompts.chat) {
           if (settings.imagesEnabled) text += '\n聊天发图用 @image:会话|发送者|出镜角色|画面描述，发送者不一定出镜。';
           text += stickerPrompt(settings, stickers);
@@ -104,12 +107,17 @@ export function createExtension({ getContext, document = globalThis.document,
     await assets.syncFonts(document);
   }
 
+  function imagesChanged(changed) {
+    controller.refreshImages(changed);
+    if (changed) syncPrompt().catch(report);
+  }
+
   async function refreshImages() {
     await ready;
     if (disposed) return;
     const changed = await imageService.refresh();
     if (!disposed) {
-      controller.refreshImages(changed);
+      imagesChanged(changed);
       if (panel?.isOpen) {
         panel.updateGenerationButtons();
         if (panel.currentTab === 'gallery' && !panel.gallery?.viewing()) await panel.gallery?.refresh();
@@ -121,10 +129,10 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.30.0").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.31.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
-          imageService, onImagesChanged:changed=>controller.refreshImages(changed),
+          imageService, onImagesChanged:imagesChanged,
           getSettings: () => settings, updateSettings:setSettings, getReadingSettings: () => assets.settings,
           resolvePreviewAvatar: (name, mood) => assets.resolve(name, mood),
           onPreview: previewStyles, onClose: () => previewStyles(null), onRefresh: refresh,

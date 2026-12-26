@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.30.0";
-import { createExtension } from "../src/extension.js?v=2.30.0";
-import { MODULES } from "../src/modules.js?v=2.30.0";
-import { AvatarDB } from "../src/storage.js?v=2.30.0";
-import { buildColorConfigKey } from "../src/context.js?v=2.30.0";
+import { imageHost } from "./image-host.js?v=2.31.0";
+import { createExtension } from "../src/extension.js?v=2.31.0";
+import { MODULES } from "../src/modules.js?v=2.31.0";
+import { AvatarDB } from "../src/storage.js?v=2.31.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.31.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -541,6 +541,17 @@ try {
   format.dispatchEvent(new Event('change',{bubbles:true}));
   check(format.offsetWidth>100 && fits(imageApi) && imageApi.querySelector('#bam-image-base').value.endsWith('/v1beta'),'Gemini selector overflow or base');
   check(imageSettings.querySelector('#bam-image-model').value==='gemini-nano-banana-3','Banana model missing');
+  format.value='novelai';
+  format.dispatchEvent(new Event('change',{bubbles:true}));
+  await until(()=>imageSettings.querySelectorAll('.bam-nai-grid button').length===6);
+  const nai=imageSettings.querySelector('.bam-nai');
+  check(fits(nai) && !nai.hidden && imageSettings.querySelector('#bam-image-model').parentElement.hidden,'NAI template selection');
+  nai.querySelector('button[aria-pressed=false]:last-child').click();
+  check(imageSettings.querySelector('#bam-image-model').value==='nai-diffusion-4-5-full','NAI 4.5 selection');
+  nai.querySelector('.bam-nai-edit').click();
+  check(fits(nai.querySelector('.bam-nai-editor')) && format.disabled,'NAI template editing');
+  nai.querySelector('.bam-nai-cancel').click();
+  passes.push('PASS NAI 模板、版本联动和窄屏编辑');
   format.value='openai';
   format.dispatchEvent(new Event('change',{bubbles:true}));
   check(!imageSettings.classList.contains('bam-dirty'),'format switch failed to restore draft');

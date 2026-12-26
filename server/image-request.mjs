@@ -58,7 +58,7 @@ export function imagePrompt({participants,description,references}) {
   ].filter(Boolean).join('\n');
 }
 
-export async function imageResponse(request,url,{headers,body,signal},withReference) {
+export async function imageResponse(request,url,{headers,body,signal},withReference,decode) {
   let response;
   try { response = await request(url,{method:'POST',headers,body,signal,redirect:'error'}); }
   catch (error) { throw upstreamConnectionError(error,signal); }
@@ -70,8 +70,9 @@ export async function imageResponse(request,url,{headers,body,signal},withRefere
     throw new RequestError(502,failureMessage(response.status,data,withReference));
   }
   let data;
-  try { data = await response.json(); }
+  try { data = decode ? await decode(response) : await response.json(); }
   catch (error) {
+    if (error instanceof RequestError) throw error;
     if (error instanceof SyntaxError) throw new RequestError(502,'生图服务返回的数据不是有效的 JSON');
     throw upstreamConnectionError(error,signal);
   }
