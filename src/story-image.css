@@ -15,6 +15,7 @@
 .bd-content .bd-photo-text { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap }
 .bd-content .bd-image-footer { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:0 10px 8px 14px }
 .bd-content .bd-image-status { flex:1; min-width:50px; overflow-wrap:anywhere; font-size:12px; color:inherit }
+.bd-content .bd-image-rating { color:var(--picture-accent); font:600 12px/1.5 system-ui,sans-serif }
 :is(.bd-content,#bam-panel) .bd-story-image button {
   border:0; margin:0; padding:0; cursor:pointer; box-shadow:none; text-shadow:none;
   background:none; display:block; border-radius:0; width:100%; min-height:0;
@@ -55,6 +56,7 @@ dialog.bd-redraw :is(header,footer) { display:flex; align-items:center; gap:12px
 dialog.bd-redraw header { border-bottom:1px solid var(--edge); font-size:17px }
 dialog.bd-redraw footer { border-top:1px solid var(--edge); padding-bottom:max(12px,env(safe-area-inset-bottom)) }
 dialog.bd-redraw :is(section,.bd-redraw-nai,.bd-redraw-tags) { display:flex; flex-direction:column; gap:14px }
+dialog.bd-redraw .bd-redraw-nai[hidden] { display:none }
 dialog.bd-redraw section { overflow:auto; overscroll-behavior:contain; padding:16px 18px }
 dialog.bd-redraw :is(label,legend) { display:grid; gap:6px; font-size:14px; font-weight:600; overflow-wrap:anywhere; color:inherit }
 dialog.bd-redraw fieldset { border:0; padding:0; margin:0 }

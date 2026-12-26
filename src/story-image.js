@@ -1,6 +1,6 @@
-import { button, icon, node } from "./story-cards.js?v=2.37.6";
-import { imageErrorMessage } from "./image-service.js?v=2.37.6";
-import { editImage } from "./image-editor.js?v=2.37.6";
+import { button, icon, node } from "./story-cards.js?v=2.38.0";
+import { imageErrorMessage } from "./image-service.js?v=2.38.0";
+import { editImage } from "./image-editor.js?v=2.38.0";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');
@@ -17,9 +17,21 @@ export function storyImage(doc,entry,content,options,isAlive) {
   const edit = button(doc,'bd-image-edit','编辑重绘','编辑重绘');
   const lifetime = new AbortController();
   const footer = node(doc,'div','bd-image-footer',status);
+  const classification=node(doc,'small','bd-image-rating');
+  let rating,version;
+  function showRating(value) {
+    rating=value;
+    classification.textContent=rating?.toUpperCase() || '待分类';
+    const title=service.config.routes && !rating ? '选择分类' : version?'重新生成':'生成图片';
+    action.textContent=title;
+    action.setAttribute('aria-label',title);
+  }
+  if (service.config.routes) {
+    footer.prepend(classification);
+    showRating(entry.rating);
+  }
   footer.append(edit,action);
   card.append(footer);
-  let version;
   let dialog;
   let busy = false;
   let reading;
@@ -43,8 +55,7 @@ export function storyImage(doc,entry,content,options,isAlive) {
         version = undefined;
         restore();
         card.querySelector('.bd-image-preview')?.remove();
-        action.textContent = '生成图片';
-        action.setAttribute('aria-label','生成图片');
+        showRating(entry.rating);
       }
       return;
     }
@@ -71,8 +82,7 @@ export function storyImage(doc,entry,content,options,isAlive) {
     });
     card.querySelector('.bd-image-preview')?.remove();
     card.prepend(preview);
-    action.textContent = '重新生成';
-    action.setAttribute('aria-label','重新生成');
+    showRating(result.rating);
   }
   function fail(error) {
     status.textContent = imageErrorMessage(error);
@@ -83,6 +93,10 @@ export function storyImage(doc,entry,content,options,isAlive) {
   }
   async function generate(automatic,editing=false) {
     if (!isAlive() || busy || (automatic && version)) return;
+    if (service.config.routes && !rating) {
+      if (automatic) return;
+      editing=true;
+    }
     reading?.abort();
     edit.disabled=action.disabled = busy = true;
     status.textContent = editing?'读取设置…':'生成中…';

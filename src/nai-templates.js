@@ -1,6 +1,6 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.37.6";
-import { imageErrorMessage } from "./image-service.js?v=2.37.6";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.37.6";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.38.0";
+import { imageErrorMessage } from "./image-service.js?v=2.38.0";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.38.0";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
@@ -456,9 +456,9 @@ export function bindTemplates(root,panel,changed) {
   };
   function removeTemplate(row) {
     if (!row?.id || pending) return;
-    if (row.id===service.config.styleId) {
+    if (row.id===service.config.styleId || Object.values(service.config.routes || {}).some(route=>route.styleId===row.id)) {
       note.classList.add('is-warning');
-      note.textContent='「'+row.name+'」正在使用。请先选择其他模板并点「保存设置」，再删除此模板。';
+      note.textContent='「'+row.name+'」正在使用。请先在默认设置或分类分流中切换模板并点「保存设置」，再删除此模板。';
       reveal();
       return;
     }
@@ -504,5 +504,5 @@ export function bindTemplates(root,panel,changed) {
       };
     });
   }
-  return {show,active,get pending(){return pending;},get editing(){return !!editing || !explore.hidden;}};
+  return {show,active,get items(){return rows;},get pending(){return pending;},get editing(){return !!editing || !explore.hidden;}};
 }

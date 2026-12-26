@@ -121,6 +121,11 @@
 #bam-panel .bam-image-connection label:not(.bam-toggle) { display:grid; gap:5px; font-size:13px; font-weight:550 }
 #bam-panel .bam-image-settings .bam-line { justify-content:flex-end; flex-wrap:wrap }
 #bam-panel .bam-image-settings [role=status] { min-width:70px; overflow-wrap:anywhere }
+#bam-panel .bam-route-choices, #bam-panel .bam-route-choices label { display:grid; gap:7px; grid-template-columns:minmax(0,1fr) }
+#bam-panel .bam-route-choices { padding:10px 12px; border-radius:12px; background:var(--soft) }
+#bam-panel .bam-route-choices label { font-size:13px; font-weight:550 }
+#bam-panel .bam-route-choices select { width:100%; min-width:0 }
+#bam-panel .bam-route-choices [role=status]:empty { display:none }
 @media(max-width:640px) {
   #bam-panel .bam-image-connection :is(input:not([type=checkbox]),select) { font-size:16px }
 }

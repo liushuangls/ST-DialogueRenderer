@@ -1,8 +1,9 @@
-import { storyCardScope } from "./context.js?v=2.37.6";
-import { contentId } from "./portrait-sources.js?v=2.37.6";
-import { speakerName } from "./role-rules.js?v=2.37.6";
-import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.37.6";
-import { SETTINGS_KEY } from "./settings.js?v=2.37.6";
+import { storyCardScope } from "./context.js?v=2.38.0";
+import { contentId } from "./portrait-sources.js?v=2.38.0";
+import { speakerName } from "./role-rules.js?v=2.38.0";
+import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.38.0";
+import { SETTINGS_KEY } from "./settings.js?v=2.38.0";
+import { usesNai } from "./modules.js?v=2.38.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -92,7 +93,8 @@ export class ImageService {
     }
     if (revision !== this.revision) return false;
     this.error = '';
-    const changed = this.config.mode !== next.mode || this.config.api?.format !== next.api?.format;
+    const changed = this.config.mode !== next.mode || this.config.api?.format !== next.api?.format
+      || JSON.stringify(this.config.routes)!==JSON.stringify(next.routes);
     this.config = next;
     if (next.mode === 'off') this.cancel();
     return changed;
@@ -116,14 +118,21 @@ export class ImageService {
 
   async submit(input,isCurrent,signal,useReferences=true) {
     if (!isCurrent()) throw new Error('已切换会话，请重试');
-    const multiNAI = this.config.api?.format==='novelai' && input.participants.length!==1;
+    const {routes,api}=this.config;
+    const rating=routes ? input.rating : undefined;
+    if (routes && rating!=='sfw' && rating!=='nsfw') throw new Error('请先选择图片分类 SFW 或 NSFW');
+    const format=routes ? routes[rating].format : api?.format;
+    if (input.format && input.format!==format) throw new Error('接口已切换，请重新打开编辑器');
+    const multiNAI = format==='novelai' && input.participants.length!==1;
     const references = !multiNAI && useReferences && this.config.references
       ? (await Promise.all(input.participants.map(async name=>{
           const source = await this.assets.resolveReference(name);
           return reference(source?.url,name,signal);
         }))).filter(Boolean) : [];
     if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
-    return this.post('generate',{format:this.config.api?.format,keepOriginal:!!input.replace,...input,references},signal);
+    if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请刷新后重试');
+    return this.post('generate',{keepOriginal:!!input.replace,...input,references,format,rating,
+      revision:routes ? api.revision : undefined,naiTags:format==='novelai'?input.naiTags:undefined},signal);
   }
 
   async waitForImage(id,state,signal) {
@@ -144,7 +153,7 @@ export class ImageService {
     }
     const active = storyCardScope(this.getContext());
     const sameCard = !!card && card === active;
-    const job = await this.submit({id,replace:version,card,description,participants,naiTags,frame:item.frame,
+    const job = await this.submit({id,replace:version,card,description,participants,naiTags,frame:item.frame,rating:item.rating,
       edited:item.edited,automatic:false,...edits},
       ()=>storyCardScope(this.getContext()) === active,signal,sameCard);
     const state = await this.waitForImage(id,job,signal);
@@ -159,11 +168,12 @@ export class ImageService {
     const identity = [scope,entry.room,entry.name,participants,entry.text];
     if (entry.naiTags) identity.push(entry.naiTags);
     if (entry.frame) identity.push(entry.frame);
+    if (entry.rating) identity.push(entry.rating);
     const key = JSON.stringify(identity);
     const hash = contentId(new Blob([key]));
     const draft=()=>{
-      const input={description:entry.text,participants,naiTags:entry.naiTags,frame:frameFor(entry),card};
-      if (this.config.api?.format==='novelai' && participants.length) {
+      const input={description:entry.text,participants,naiTags:entry.naiTags,frame:frameFor(entry),card,rating:entry.rating};
+      if (usesNai(this.config) && participants.length) {
         const context=this.getContext();
         const book=appearanceBook(context,context.extensionSettings?.[SETTINGS_KEY]?.portraitRules,
           this.assets.settings?.style_globalAvatarFallback);
@@ -194,23 +204,25 @@ export class ImageService {
       if (generate && state.state !== 'pending' && (state.state === 'empty' || state.version === replace)) {
         const input=draft();
         if (state.item?.edited) {
-          const {description,frame,naiTags}=state.item;
-          Object.assign(input,{description,frame,naiTags,edited:true});
+          const {description,frame,naiTags,rating}=state.item;
+          Object.assign(input,{description,frame,naiTags,rating:rating ?? entry.rating,edited:true});
         }
         state = await this.submit({id,replace,automatic,...input,...edits},isCurrent,signal);
+        // A concurrent device can finish first. Its saved rating takes precedence over our draft.
+        if (this.config.routes && state.state==='ready' && !state.item) state=await read(id,signal);
       }
       state = await this.waitForImage(id,state,signal);
       if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);
       if (state.state === 'empty' && !generate) return null;
       if (state.state !== 'ready' || !/^\d+$/.test(state.version)) throw new Error('未能读取服务器上的图片，请重试');
-      return {url:pictureUrl({id,version:state.version}),version:state.version,error:state.error,
+      return {url:pictureUrl({id,version:state.version}),version:state.version,error:state.error,rating:state.item?.rating ?? edits?.rating ?? entry.rating,
         caption:state.item?.edited ? state.item.description : edits?.description};
     };
     return {
       details:async (version,signal)=>{
         const state=await read(await hash,signal);
         if (state.state==='pending' || state.version!==version) throw new Error('图片已变化，请刷新后再编辑');
-        return state.item?.description ? state.item : draft();
+        return state.item?.description ? {...state.item,rating:state.item.rating ?? entry.rating} : draft();
       },
       load: signal => this.pending.get(key)?.promise ?? run(false,null,false,signal),
       generate: (replace,automatic,edits) => {

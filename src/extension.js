@@ -1,15 +1,15 @@
-import { ImageService } from "./image-service.js?v=2.37.6";
-import { appearanceBook } from "./appearance.js?v=2.37.6";
-import { AvatarDB } from "./storage.js?v=2.37.6";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.37.6";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.37.6";
-import { buildInjectionPrompt } from "./protocol.js?v=2.37.6";
-import { RenderAssets } from "./assets.js?v=2.37.6";
-import { DialogueController } from "./controller.js?v=2.37.6";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.37.6";
+import { ImageService } from "./image-service.js?v=2.38.0";
+import { appearanceBook } from "./appearance.js?v=2.38.0";
+import { AvatarDB } from "./storage.js?v=2.38.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.38.0";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.38.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.38.0";
+import { RenderAssets } from "./assets.js?v=2.38.0";
+import { DialogueController } from "./controller.js?v=2.38.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.38.0";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.37.6";
-import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled } from "./modules.js?v=2.37.6";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.38.0";
+import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.38.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -69,7 +69,9 @@ export function createExtension({ getContext, document = globalThis.document,
       if (moduleEnabled(settings,module)) {
         const template = module.id === 'image' ? imageTemplate : module;
         text = settings.modulePrompts[template.id] ?? template.prompt;
-        if (module.id==='image' && template.id==='imageNai' && !settings.modulePrompts[template.id]) {
+        if (template.id==='imageRouted') text+=routedInstructions(imageService.config.routes);
+        if (module.id==='image' && imageService.config.mode!=='off' && usesNai(imageService.config) &&
+            (template.id==='imageRouted' || !settings.modulePrompts[template.id])) {
           const book=appearanceBook(getContext(),settings.portraitRules,assets.settings.style_globalAvatarFallback);
           if (book.names.length) text+='\n当前已建外貌档案，通常无需重复输出：'+book.names.join('、')+'。';
         }
@@ -137,7 +139,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.37.6").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.38.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:imagesChanged,

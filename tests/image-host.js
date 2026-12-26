@@ -110,7 +110,7 @@ export function imageHost(context,generate) {
       if (error) return error;
       const ready={state:'ready',type:'story',version:String(requests.length),fileSize:requests.length*524288,id,card:body.card || '',time:Date.now(),model:settings.model,
         description:body.description,participants:body.participants,prompt:body.description,styleId:body.styleId||settings.styleId,
-        frame:body.frame,seed:body.seed??123,negative:body.negative,edited:body.edited,naiTags:body.naiTags};
+        frame:body.frame,seed:body.seed??123,negative:body.negative,edited:body.edited,naiTags:body.naiTags,rating:body.rating};
       pictures.set(id,ready);
       return Response.json({...ready,imported:url.endsWith('/import')});
     }

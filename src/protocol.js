@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.37.6";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.38.0";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.37.6";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.38.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -119,6 +119,15 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     }
   }
   if (type === 'image') {
+    // Missing, unknown and conflicting labels must never select a provider automatically.
+    const ratings=entry.text.match(/\s+@rating[:：]/gi);
+    if (ratings) {
+      entry.text=entry.text.replace(/\s+@rating[:：]\s*([^\s@]*)(?=\s+@(?:frame|nai|rating)[:：]|\s*$)/gi,(_,value)=>{
+        if (ratings.length===1 && /^(?:sfw|nsfw)$/i.test(value)) entry.rating=value.toLowerCase();
+        return '';
+      }).trimEnd();
+      entry.end=entry.start+entry.text.length;
+    }
     // Leave the visible caption and its formatted DOM range independent of NAI tags.
     const frame=/\s+@frame[:：]\s*(portrait|square|landscape)(?=\s+@nai[:：]|\s*$)/i.exec(entry.text);
     if (frame) {

@@ -1,4 +1,5 @@
-import { bindTemplates } from "./nai-templates.js?v=2.37.6";
+import { bindTemplates } from "./nai-templates.js?v=2.38.0";
+import { bindImageRoutes } from "./image-routes.js?v=2.38.0";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -10,8 +11,9 @@ export function bindImagePanel(root,panel,onDirty) {
       <label><input type="radio" name="bam-image-mode" value="auto">自动</label>
     </div>
     <small class="bam-image-hint"></small>
+    <div class="bam-image-routes" hidden></div>
     <details class="bam-image-api bam-options">
-      <summary>生图 API 配置<small class="bam-image-source"></small></summary>
+      <summary><span class="bam-api-title">生图 API 配置</span><small class="bam-image-source"></small></summary>
       <div class="bam-image-fields">
         <label>接口格式<select id="bam-image-format"></select></label>
         <small class="bam-format-note"></small>
@@ -65,6 +67,7 @@ export function bindImagePanel(root,panel,onDirty) {
   const baseChanged = ()=>address() !== config.api?.base || format.value !== (config.api?.format ?? 'openai');
   const selected = ()=>config.api?.formats?.find(item=>item.id===format.value);
   const templates=bindTemplates(root.querySelector('.bam-nai'),panel,update);
+  const routes=bindImageRoutes(root.querySelector('.bam-image-routes'),service,update);
   const isNAI=()=>format.value==='novelai';
   const apiChanged = ()=>!!config.api && (baseChanged() || !!key.value.trim() || list().join('\n') !== config.models.join('\n'));
   function choices(names,selected) {
@@ -86,7 +89,7 @@ export function bindImagePanel(root,panel,onDirty) {
     model.parentElement.hidden=nai;
     root.querySelector('.bam-test-hint').textContent=nai ? '测试只验证订阅，不出图。人物参考图按张额外消耗 Anlas。' :
       '测试只读取模型列表，不会出图。也可手动编辑，每行一个模型。点下方「保存设置」后生效。';
-    root.querySelector('.bam-toggle small').textContent=nai
+    root.querySelector('.bam-image-connection > .bam-toggle small').textContent=nai
       ? '单人优先用生图参考图，其次用指定头像。多人用各自的文字标签，避免混脸。每张人物参考图额外消耗 5 Anlas。'
       : '优先用角色的生图参考图，其次用指定头像。都没有时按描述绘制。';
     const known=preset && address()===preset.base;
@@ -101,14 +104,16 @@ export function bindImagePanel(root,panel,onDirty) {
       : nai ? '从 NovelAI 账号设置获取 API Token。选中画风模板后自动切换对应模型。'
       : google ? '使用 Gemini 原生接口，支持 Google 官方和 CPA 的 /v1beta 地址。'
       : '支持 /v1 图片接口。CPA 可直接在模型中选择 GPT Image 或 Nano Banana。';
-    const changed = apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references
+    routes.update(nai?templates.items:null);
+    root.querySelector('.bam-api-title').textContent=field('split').checked?'默认生图 API 与头像':'生图 API 配置';
+    const changed = routes.dirty || apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references
       || (nai && (templates.editing || templates.active()?.id!==config.styleId));
     root.classList.toggle('bam-dirty',changed);
     for (const input of root.querySelectorAll('input,textarea,select,button')) input.disabled = busy || templates.pending || !!service.error;
     format.disabled ||= !config.api?.formats;
     format.disabled ||= templates.editing;
     reload.disabled = busy || templates.pending;
-    save.disabled ||= !changed || (nai && (templates.editing || !templates.active()));
+    save.disabled ||= !changed || routes.incomplete || (nai && (templates.editing || !templates.active()));
     reset.disabled ||= templates.editing;
     root.querySelector('.bam-image-source').textContent = key.value.trim() ? '新密钥' : needsKey ? '待配置' : host ? '酒馆密钥' : '绘境专用密钥';
     status.textContent = service.error || (changed ? '未保存' : config.api?.hasKey === false ? '请先配置生图 API' : config.provider+' · 服务端已连接');
@@ -134,6 +139,7 @@ export function bindImagePanel(root,panel,onDirty) {
     key.value = '';
     reset.hidden = !config.api?.canRestore;
     if (config.api && !config.api.hasKey) api.open = true;
+    routes.show(config);
     templates.show(selected(),config.styleId);
     note.textContent = '';
     update();
@@ -212,6 +218,7 @@ export function bindImagePanel(root,panel,onDirty) {
   });
   save.addEventListener('click',()=>{
     const prefs = {mode:mode(),model:model.value,references:references.checked,revision:config.api?.revision};
+    if (config.routes!==undefined) prefs.routes=routes.read();
     if (isNAI()) prefs.styleId=templates.active()?.id;
     if (apiChanged()) prefs.api = {...draft(),models:list()};
     void commit(prefs);

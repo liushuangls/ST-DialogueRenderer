@@ -1,6 +1,7 @@
-import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.37.6";
-import { frameFor } from "./appearance.js?v=2.37.6";
-import { storyCardScope } from "./context.js?v=2.37.6";
+import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.38.0";
+import { frameFor } from "./appearance.js?v=2.38.0";
+import { storyCardScope } from "./context.js?v=2.38.0";
+import { usesNai } from "./modules.js?v=2.38.0";
 
 const frames=[
   ['portrait','竖图','832 × 1216','2:3'],
@@ -10,11 +11,11 @@ const frames=[
 
 // Work on a private draft. Returning null never posts a generation job or edits chat text.
 export async function editImage(doc,service,item,signal) {
-  const {api,styleId,references}=service.config;
-  const nai=api?.format==='novelai';
-  const templates=nai ? (await service.post('nai-templates',{},AbortSignal.timeout(15000))).items : [];
+  const {api,styleId,references,routes}=service.config;
+  const hasNai=usesNai(service.config);
+  const templates=hasNai ? (await service.post('nai-templates',{},AbortSignal.timeout(15000))).items : [];
   if (signal.aborted) return null;
-  if (nai && !templates.length) throw new Error('请先在图库保存画风模板');
+  if (hasNai && !templates.length) throw new Error('请先在图库保存画风模板');
   const dialog=doc.createElement('dialog');
   dialog.className='bd-redraw';
   if (doc.querySelector('#bam-container[data-theme=dark]') || doc.querySelector('.bd-content[data-bd-color-mode=dark]')) dialog.classList.add('bd-redraw-dark');
@@ -22,6 +23,7 @@ export async function editImage(doc,service,item,signal) {
   dialog.innerHTML=`
     <header><strong>编辑重绘</strong><button type="button" aria-label="关闭">×</button></header>
     <section>
+      <label>图片分类<select class="bd-redraw-rating"><option value="">请选择 SFW 或 NSFW</option></select></label>
       <label>画面描述<textarea class="bd-redraw-description" rows="3" maxlength="16000"></textarea></label>
       <fieldset><legend>画幅</legend><div class="bd-frames"></div></fieldset>
       <div class="bd-redraw-nai">
@@ -37,6 +39,21 @@ export async function editImage(doc,service,item,signal) {
     </section>
     <footer><small role="status"></small><button type="button" class="bd-redraw-submit">确认生成</button></footer>`;
   const find=s=>dialog.querySelector(s);
+  const rating=find('.bd-redraw-rating');
+  const submit=find('.bd-redraw-submit');
+  const target=()=>routes ? routes[rating.value] : {format:api?.format,styleId};
+  if (routes) {
+    for (const [value,route] of Object.entries(routes)) {
+      const option=doc.createElement('option');
+      option.value=value;
+      const style=templates.find(t=>t.id===route.styleId);
+      option.textContent=value.toUpperCase()+' · '+(style?'NAI / '+style.name:route.model);
+      rating.append(option);
+    }
+    rating.value=item.rating || '';
+    submit.disabled=!rating.value;
+  } else rating.parentElement.remove();
+  let nai=target()?.format==='novelai';
   const description=find('textarea');
   description.value=item.description;
   let frame=frameFor({...item,text:item.description});
@@ -53,9 +70,9 @@ export async function editImage(doc,service,item,signal) {
     };
     group.append(option);
   }
-  const select=find('select'),negative=find('.bd-redraw-negative'),seed=find('input');
+  const select=find('.bd-redraw-nai select'),negative=find('.bd-redraw-negative'),seed=find('input');
   const tagInputs=[];
-  if (!nai) find('.bd-redraw-nai').remove();
+  if (!hasNai) find('.bd-redraw-nai').remove();
   else {
     for (const t of templates) {
       const option=doc.createElement('option');
@@ -65,7 +82,8 @@ export async function editImage(doc,service,item,signal) {
     }
     const initial=templates.find(t=>t.id===item.styleId) ||
       templates.find(t=>!item.styleId && t.name===item.styleName && t.model===item.model) ||
-      templates.find(t=>t.id===styleId);
+      templates.find(t=>t.id===target()?.styleId) ||
+      templates.find(t=>routes && Object.values(routes).some(route=>route.styleId===t.id));
     if (!initial) throw new Error('画风模板已变化，请刷新图库');
     select.value=initial.id;
     negative.maxLength=negativeLimit;
@@ -92,7 +110,20 @@ export async function editImage(doc,service,item,signal) {
     reuse.disabled=!Number.isInteger(item.seed);
     if (reuse.disabled) reuse.textContent='未记录';
     reuse.onclick=()=>{seed.value=String(item.seed);};
+    find('.bd-redraw-nai').hidden=!nai;
   }
+  rating.onchange=()=>{
+    const route=target();
+    submit.disabled=!route;
+    nai=route?.format==='novelai';
+    if (hasNai) find('.bd-redraw-nai').hidden=!nai;
+    if (nai && select.value!==route.styleId) {
+      select.value=route.styleId;
+      if (!select.value) {submit.disabled=true;return;}
+      select.onchange();
+    }
+    for (const [i,button] of [...group.children].entries()) button.querySelector('small').textContent=frames[i][nai?2:3];
+  };
   const ref=find('.bd-redraw-ref');
   ref.hidden=!references || !item.participants.length || !!item.card && item.card===storyCardScope(service.getContext());
   ref.textContent='当前角色卡与原图不同，本次不使用参考图。';
@@ -123,9 +154,12 @@ export async function editImage(doc,service,item,signal) {
     dialog.onclose=cancel;
     dialog.onkeydown=event=>event.stopPropagation();
     find('header button').onclick=cancel;
-    find('.bd-redraw-submit').onclick=()=>{
-      const result={description:description.value.trim(),frame,edited:true,format:api?.format};
+    submit.onclick=()=>{
+      if (!target()) return;
+      const result={description:description.value.trim(),frame,edited:true,format:target().format};
+      if (routes) result.rating=rating.value;
       status.classList.add('bd-error');
+      if (api?.revision!==service.config.api?.revision) {status.textContent='设置已变更，请重新打开编辑器';return;}
       if (!result.description) {status.textContent='请填写画面描述';return;}
       if (nai) {
         const tags=tagInputs.map(field=>field.value.trim());

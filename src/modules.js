@@ -7,19 +7,21 @@ const imageMoments = `根据剧情自然、主动地配图，优先捕捉以下�
 
 每张图片独占一行，紧跟对应段落。动态、帖子、新闻的配图紧跟原文，放在互动前。`;
 
+const naiGroups=`先写场景组，再按出镜顺序每人一组。英文分号只用于分组。标签用英文逗号分隔，词间用空格。画师串、画风、画质词和参数由模板提供。
+
+首次出镜且没有档案的角色，根据角色卡与正文已知设定，在本次回复末尾另起一行写 @appearance:姓名|固定外貌英文标签。只填持久特征，如原作角色与作品名、发色、眼睛、体型和辨识特征。不猜未知细节，不写服装、表情或动作。没有可靠信息就省略。已有档案无需重复，除非设定明确永久改变。临时染发、变装等只写在本张图的人物组，覆盖对应特征。
+
+- 先选最能看清剧情重点的景别，再选画幅。回眸、对话、情绪变化优先上半身或特写，双人反应用 upper body, two-shot，让两张脸清楚可见，突出主角。场景需要交代空间时用远景，展示整套穿搭、步法或全身动作时才用 full body。站着也可以拍近景，近景省略鞋袜等画外细节。横构图用 @frame:landscape，竖构图用 @frame:portrait，方构图用 @frame:square。
+- 场景组先用英文标签写人数、景别和视角，以句号结束。接着用 1 到 3 句自然英文写环境、光影和正在发生的动作。用左右位置或外观区分人物，写清谁看向哪里、谁拿着什么、手碰到哪里。只写画面里看得到的细节，保持同一瞬间。无人时出镜填 -，只写 no humans 开头的场景组。
+- 只列实际出镜的人，从左到右用顿号分隔。人物组以 girl、boy 或 other 开头，用英文 Danbooru 标签写各自的位置、姿态、视线、表情、画内衣着和临时造型。固定外貌由档案补入。把关键动作和接触部位写回对应人物组，与英文叙述一致。递物时只给持有者写 holding，接物者还没碰到时写 reaching out。主动拥抱者写 source#hug，被拥抱者写 target#hug。`;
+
 export const NAI_IMAGE_PROMPT = {
   id:'imageNai', name:'NAI 剧情图片',
   chatPrompt:'聊天发图沿用剧情图片的场景和人物分组，发送者不一定出镜。格式为 @image:会话|发送者|出镜角色|中文图注 @frame:square @nai:场景提示词;人物标签',
   prompt:`[剧情图片 · NovelAI]
 ${imageMoments}
 @image:出镜角色|中文图注 @frame:portrait @nai:场景提示词;人物标签
-每张图用中文简述一个可见瞬间，图注后空格接画幅，再空格接 @nai:，整条写在同一行。先写场景组，再按出镜顺序每人一组。英文分号只用于分组。标签用英文逗号分隔，词间用空格。画师串、画风、画质词和参数由模板提供。
-
-首次出镜且没有档案的角色，根据角色卡与正文已知设定，在本次回复末尾另起一行写 @appearance:姓名|固定外貌英文标签。只填持久特征，如原作角色与作品名、发色、眼睛、体型和辨识特征。不猜未知细节，不写服装、表情或动作。没有可靠信息就省略。已有档案无需重复，除非设定明确永久改变。临时染发、变装等只写在本张图的人物组，覆盖对应特征。
-
-- 先选最能看清剧情重点的景别，再选画幅。回眸、对话、情绪变化优先上半身或特写，双人反应用 upper body, two-shot，让两张脸清楚可见，突出主角。场景需要交代空间时用远景，展示整套穿搭、步法或全身动作时才用 full body。站着也可以拍近景，近景省略鞋袜等画外细节。横构图用 @frame:landscape，竖构图用 @frame:portrait，方构图用 @frame:square。
-- 场景组先用英文标签写人数、景别和视角，以句号结束。接着用 1 到 3 句自然英文写环境、光影和正在发生的动作。用左右位置或外观区分人物，写清谁看向哪里、谁拿着什么、手碰到哪里。只写画面里看得到的细节，保持同一瞬间。无人时出镜填 -，只写 no humans 开头的场景组。
-- 只列实际出镜的人，从左到右用顿号分隔。人物组以 girl、boy 或 other 开头，用英文 Danbooru 标签写各自的位置、姿态、视线、表情、画内衣着和临时造型。固定外貌由档案补入。把关键动作和接触部位写回对应人物组，与英文叙述一致。递物时只给持有者写 holding，接物者还没碰到时写 reaching out。主动拥抱者写 source#hug，被拥抱者写 target#hug。
+每张图用中文简述一个可见瞬间，图注后空格接画幅，再空格接 @nai:，整条写在同一行。${naiGroups}
 
 示例（按剧情替换）
 @image:林雪、陈砚|书店窗边，林雪笑着把书递给陈砚，他的指尖还差一点就碰到书脊。 @frame:landscape @nai:1girl, 1boy, 1.2::upper body, two-shot::, from side. Soft light streams through the bookstore window. The woman on the left smiles at the man and offers him a book. He looks down at the book and reaches for it, his fingertips just short of the spine.;girl, standing, on the left, looking right, smiling, holding book, arm extended, white sweater;boy, standing, on the right, looking down, reaching out, blue shirt
@@ -28,7 +30,28 @@ ${imageMoments}
 @appearance:陈砚|short hair, brown hair`,
 };
 
+export const ROUTED_IMAGE_PROMPT={
+  id:'imageRouted',name:'分类配图',
+  chatPrompt:'聊天发图用 @image:会话|发送者|出镜角色|中文画面描述 @frame:square @rating:sfw，分类、画幅与追加提示词按剧情图片规则逐张选择。发送者不一定出镜。',
+  prompt:`[剧情图片 · 逐张分类]
+${imageMoments}
+@image:出镜角色|中文画面描述 @frame:landscape @rating:sfw
+只列画面中的人物，按从左到右用顿号分隔，无人填 -。中文描述独立写清画面主体、衣着、动作、视线、环境和光线。画幅选 portrait、square 或 landscape。
+每张图只按本图可见内容分类，同一回复可以混用。日常、风景等普通画面用 @rating:sfw，成人私密、裸露、性暗示或血腥等不宜公开展示的画面用 @rating:nsfw。分类放在画幅之后，每图只写一个。不确定时省略分类，留给用户手动选择。`,
+};
+
+export function usesNai(config) {
+  return config.routes ? Object.values(config.routes).some(route=>route.format==='novelai') : config.api?.format==='novelai';
+}
+
+export function routedInstructions(routes) {
+  const nai=Object.keys(routes).filter(r=>routes[r].format==='novelai');
+  if (!nai.length) return '';
+  return '\n仅'+nai.map(r=>' @rating:'+r).join(' 和')+' 的图片在分类后同一行追加 @nai:场景提示词;人物标签。其他分类只用中文画面描述。\n'+naiGroups;
+}
+
 export function imagePrompt(config) {
+  if (config.mode!=='off' && config.routes) return ROUTED_IMAGE_PROMPT;
   return config.mode !== 'off' && config.api?.format === 'novelai' ? NAI_IMAGE_PROMPT : moduleFor('image');
 }
 

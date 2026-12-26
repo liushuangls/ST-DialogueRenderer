@@ -1,14 +1,15 @@
-import { bindImagePanel } from "./image-panel.js?v=2.37.6";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.37.6";
-import { MODULES, NAI_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.37.6";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.37.6";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.37.6";
-import { decorateMessage } from "./dom-renderer.js?v=2.37.6";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.37.6";
+import { bindImagePanel } from "./image-panel.js?v=2.38.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.38.0";
+import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.38.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.38.0";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.38.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.38.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.38.0";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
     ${['say','think'].includes(id) ? '<small class="bam-prompt-mode"></small>' : ''}
+    ${id==='imageRouted' ? '<small>选择 NAI 的分类会自动追加场景、人物标签和外貌档案规则。</small>' : ''}
     <textarea aria-label="${name}提示词" rows="6" spellcheck="false"></textarea>
     <div class="bam-line"><button type="button" class="bam-reset-module">恢复默认</button>
       <small role="status" class="bam-grow"></small>
@@ -57,7 +58,7 @@ function moduleHTML(module) {
         <small>用文件名作为表情名，支持中文、字母、数字、短横线和下划线，最多 20 字，每张不超过 2 MB。</small>
         <div role="status"></div></details>` : ''}
       ${templateHTML(module)}
-      ${id === 'image' ? templateHTML(NAI_IMAGE_PROMPT) : ''}
+      ${id === 'image' ? templateHTML(NAI_IMAGE_PROMPT)+templateHTML(ROUTED_IMAGE_PROMPT) : ''}
     </div>
   </div>`;
 }
@@ -178,7 +179,7 @@ export function bindModules(panel) {
     const active = imagePrompt(panel.imageService.config);
     for (const template of gallery.querySelectorAll('.bam-template')) {
       const id = template.dataset.template;
-      const label = id === NAI_IMAGE_PROMPT.id ? 'NAI' : '通用';
+      const label = id === NAI_IMAGE_PROMPT.id ? 'NAI' : id === ROUTED_IMAGE_PROMPT.id ? '分类配图' : '通用';
       // A settings refresh on another device must not discard a draft or switch its save target.
       template.hidden = id !== active.id && !template.classList.contains('bam-dirty');
       template.querySelector('summary').textContent = id === active.id
@@ -216,7 +217,10 @@ export function bindModules(panel) {
     const button = card.querySelector('.bam-module-open');
     const content = card.querySelector('.bam-module-content');
     bindTemplate(card,module);
-    if (module.id === 'image') bindTemplate(card,NAI_IMAGE_PROMPT);
+    if (module.id === 'image') {
+      bindTemplate(card,NAI_IMAGE_PROMPT);
+      bindTemplate(card,ROUTED_IMAGE_PROMPT);
+    }
     let example = module.sample;
     if (module.examples) {
       const bar = panel.document.createElement('div');

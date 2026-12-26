@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.37.6";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.37.6";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.38.0";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.38.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.37.6";
-import { registerImages } from "../server/index.mjs?v=2.37.6";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.37.6";
-import { openaiImages } from "../server/openai-images.mjs?v=2.37.6";
-import { publicError } from "../server/errors.mjs?v=2.37.6";
+import { toWebP } from "../server/webp.mjs?v=2.38.0";
+import { registerImages } from "../server/index.mjs?v=2.38.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.38.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.38.0";
+import { publicError } from "../server/errors.mjs?v=2.38.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -102,7 +102,7 @@ test('server settings expose only display metadata and ignore unscoped connectio
   assert.equal((await send('generate',payload)).code,409);
   const saved=(await send('settings',{save:{...prefs,base:'https://invalid.example',key:'untrusted'}})).body;
   const {api:metadata,...other}=saved;
-  assert.deepEqual(other,{...prefs,provider:'OpenAI 兼容',models:[prefs.model]});
+  assert.deepEqual(other,{...prefs,provider:'OpenAI 兼容',models:[prefs.model],routes:null});
   assert.equal(metadata.source,'host');
   assert.equal(metadata.hasKey,true);
   assert.doesNotMatch(JSON.stringify(saved),/fixture-id|private-token|untrusted|invalid.example/);
@@ -115,6 +115,67 @@ test('server settings expose only display metadata and ignore unscoped connectio
   assert.equal((await send('file/:id',{id:'../settings.json'})).code,400);
   assert.equal((await send('status',{id:'../bad'})).code,400);
   assert.equal((await send('generate',{...payload,references:[{name:'陌生人',data:b64}]})).code,400);
+});
+
+test('per-picture routing uses account profiles, fails closed on unknown or stale ratings and keeps avatars independent',async t=>{
+  const {send,network,upstream,result,mount,stored}=await fixture(t);
+  const cfg=(await send('settings')).body;
+  const base='https://image.novelai.net';
+  const style=(await send('nai-save',{model:naiV5,artists:'artist:first',name:'清风',preview:webp.toString('base64')})).body;
+  const routes={sfw:{format:'openai',model:prefs.model},nsfw:{format:'novelai',styleId:style.id}};
+  const save={...prefs,mode:'auto',api:{base,format:'novelai',key:'nai-account-only'},styleId:style.id,
+    revision:cfg.api.revision,routes};
+  for (const sfw of [{format:'openai',model:'fake'},{format:'gemini',model:'missing'},null]) {
+    assert.equal((await send('settings',{save:{...save,routes:{...routes,sfw}}})).code,400);
+  }
+  assert.equal(stored.size,0);
+  const split=(await send('settings',{save})).body;
+  assert.deepEqual(split.routes,routes);
+  const current=(await mount()('one','settings')).body;
+  assert.deepEqual(current.routes,routes);
+  assert.doesNotMatch(JSON.stringify(current),/nai-account-only|private-token|fixture-id/);
+  assert.equal((await mount()('two','settings')).body.routes,null);
+  const revision=current.api.revision;
+  const request={...payload,automatic:true,format:'openai',revision,rating:'sfw'};
+  for (const patch of [{rating:undefined},{rating:'unknown'},{rating:'nsfw'},{format:'gemini'},{revision:'stale'}]) {
+    assert.equal((await send('generate',{...request,...patch})).code,409);
+  }
+  assert.equal(network.length+upstream.length,0);
+  const secondId='e'.repeat(64);
+  assert.equal((await send('generate',request)).code,202);
+  assert.equal((await send('generate',{...request,id:secondId,rating:'nsfw',format:'novelai',naiTags:['no humans. Rain falls.']})).code,202);
+  assert.equal((await result()).state,'ready');
+  assert.equal((await result(secondId)).state,'ready');
+  assert.equal(upstream.length,1);
+  assert.equal(upstream[0].headers.authorization,'Bearer private-token');
+  assert.equal(JSON.parse(upstream[0].data).model,prefs.model);
+  assert.equal(network.length,1);
+  assert.equal(network[0].url,base+'/ai/generate-image');
+  assert.equal(network[0].options.headers.Authorization,'Bearer nai-account-only');
+  assert.match(JSON.parse(network[0].options.body).input,/artist:first.*Rain falls/);
+  const gallery=(await send('gallery')).body.items;
+  assert.equal(gallery.find(i=>i.id===id).rating,'sfw');
+  assert.equal(gallery.find(i=>i.id===secondId).rating,'nsfw');
+  // An upstream failure must never send the same picture to the other connection.
+  const failed='b'.repeat(64);
+  assert.equal((await send('generate',{...request,id:failed,description:'限流'})).code,202);
+  assert.match((await result(failed)).error,/频繁|额度/);
+  assert.equal(upstream.length,2);
+  assert.equal(network.length,1);
+  const avatar=await send('avatar',{...payload,participants:['林雪']});
+  assert.equal(avatar.code,200);
+  assert.equal(network.length,2);
+  const next=(await send('settings',{save:{...prefs,revision,api:{format:'openai',base:cfg.api.base,models:cfg.models}}})).body;
+  assert.deepEqual(next.routes,routes);
+  assert.equal((await send('nai-delete',style)).code,409);
+  const other='f'.repeat(64);
+  assert.equal((await send('generate',{...payload,id:other,rating:'nsfw',format:'novelai',revision:next.api.revision})).code,202);
+  assert.equal((await result(other)).state,'ready');
+  assert.equal(network.at(-1).options.headers.Authorization,'Bearer nai-account-only');
+  const disabled=(await send('settings',{save:{...prefs,routes:null,revision:next.api.revision}})).body;
+  assert.equal(disabled.routes,null);
+  assert.equal((await send('generate',{...request,automatic:false})).code,409);
+  assert.equal((await send('nai-delete',style)).code,200);
 });
 
 test('concurrent devices join one job, completed output survives restart and stale regeneration',async t=>{

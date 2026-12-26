@@ -81,7 +81,7 @@ async function readItem(path,id,{version,fileSize}) {
   // Pictures created before types were recorded were all story illustrations.
   return {id,version,fileSize,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
     participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || '',styleName:data.styleName,naiTags:data.naiTags,
-    frame:data.frame,styleId:data.styleId,negative:data.negative,seed:data.seed,edited:data.edited};
+    frame:data.frame,styleId:data.styleId,negative:data.negative,seed:data.seed,edited:data.edited,rating:data.rating};
 }
 
 const pageSize = 24;

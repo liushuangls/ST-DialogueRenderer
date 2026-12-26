@@ -42,6 +42,12 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 `server/connection.mjs` 按 `api.format` 选择接口，旧配置保持 OpenAI 兼容。测试连接使用草稿中的格式。服务端提供格式选项、预设地址和模型列表。`server/openai-images.mjs` 使用 Images API，包括通过 CPA 暴露的 Nano Banana。`server/gemini-images.mjs` 使用 `x-goog-api-key` 和 `generateContent`，验证模型路径，读取首个候选项的非思考图片。`server/image-request.mjs` 共享提示词和请求错误处理。提供方接收服务端连接、描述、出镜名单、参考图字节和 AbortSignal，返回图片字节。新增实现时在服务端 providers 注册，浏览器无需处理厂商凭证或请求格式。`server/webp.mjs` 用独立线程串行转码 PNG 和 JPEG，限制解码像素及内存，并直接保留已有 WebP。服务端按用途指定画质，剧情配图及旧配图迁移用 95，头像用 98。编码线程独立设置透明通道质量为 100。每张图片只保留一份成图，不把上游返回正文透传给浏览器。
 
+### 剧情图片分流
+
+服务端设置返回 `routes: null` 表示支持分流但未启用。启用时 `sfw` 和 `nsfw` 分别指定已保存的接口格式及模型 ID 或 NAI 模板 ID。默认接口独立用于头像和未开启分流时的请求。分流不复制密钥。保存和生成时都按当前账号解析连接，分流请求必须携带匹配的设置修订号和接口格式。服务端拒绝未知分类、旧设置和未配置的模型，不做跨接口重试。正在使用的分流模板不可删除。
+
+`protocol.js` 将 `@rating:sfw` 或 `@rating:nsfw` 从单张图注中分离。原始标注参与图片 ID，缺少标注时保留旧 ID。自动生成只处理已标注的图。手动修改的分类保存在图片元数据里，重绘复用原 ID 并保留旧图，原始聊天文本不变。分流开启时使用独立的 `imageRouted` 提示词，仅为选用 NAI 的分类追加标签规则。生成时按这张图选中的接口决定人物参考图和提示词形式。
+
 ### NovelAI 与画风模板
 
 `appearance.js` 在 `portraitRules` 的卡片、群组或全局分区保存外貌档案。只有未停止且消息和 swipe 仍匹配的 MESSAGE_RECEIVED 才能写档。使用 `socialLines` 排除代码、思考和非 AI 消息，并按本回复的出镜名单和别名校验。自动写入先于生成，锁定和全局档案不被自动覆盖。档案内容不参与图片 ID，明确的画幅标记参与 ID，缺少标记的历史消息保留原 ID。

@@ -200,11 +200,12 @@ export function registerImages(router,readSecret,options={}) {
       return res.status(202).json({state:'pending'});
     };
     if (running.has(path)) return pending();
-    const {provider,connection,public:state} = await connections.generation(scope);
+    const {provider,connection,public:state} = await connections.generation(scope,{rating:body.rating,revision:body.revision});
     if (state.mode === 'off' || (body.automatic && state.mode !== 'auto')) throw new RequestError(409,'生图模式已变更，请刷新');
     const input = parseInput(body,state.references);
     const card = cardScope(body.card);
-    if (body.format && body.format!==state.api.format) throw new RequestError(409,'生图接口已切换，请刷新后再试');
+    const format=state.routes ? state.routes[body.rating].format : state.api.format;
+    if ((state.routes || body.format) && body.format!==format) throw new RequestError(409,'生图接口已切换，请刷新后再试');
     await storyOptions(scope,body,input,connection);
     if (body.replace && (await galleryItem(scope.dir,body.id))?.type === 'avatar') {
       throw new RequestError(409,'无法用剧情配图覆盖头像，请更新绘境后重新生成');
@@ -219,7 +220,7 @@ export function registerImages(router,readSecret,options={}) {
     }
     running.set(path,work(path,async()=>{
       await renderAndSave(path,provider,connection,input,{type:'story',card,description:input.description,
-        edited:body.edited===true},body.keepOriginal===true);
+        rating:body.rating,edited:body.edited===true},body.keepOriginal===true);
     }));
     res.status(202).json({state:'pending'});
   });

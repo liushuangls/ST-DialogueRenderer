@@ -48,6 +48,21 @@ function preferences(input,models,style) {
   return {mode:input.mode,references:input.references,model:input.model,...(style && {styleId:style.id,styleName:style.name})};
 }
 
+// A route references a saved connection. Never accept a URL or secret from an image request.
+function storyRoutes(value) {
+  if (value==null) return null;
+  return Object.fromEntries(['sfw','nsfw'].map(rating=>{
+    const {format,styleId,model}=value[rating] ?? {};
+    const provider=providerOf(format);
+    if (provider===novelaiImages) {
+      if (typeof styleId!=='string' || !/^[a-f0-9-]{36}$/.test(styleId)) throw new RequestError(400,'请选择 NAI 画风模板');
+      return [rating,{format,styleId}];
+    }
+    if (!validModel(provider,model)) throw new RequestError(400,'请选择分流使用的模型');
+    return [rating,{format,model}];
+  }));
+}
+
 // Only the administrator may opt a second protocol on the same proxy into the host key.
 function presetsOf(original) {
   const presets = new Map();
@@ -97,7 +112,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
         host:!!host && !stored?.binding,hasKey:!!stored?.binding,model:stored?.model,styleId:stored?.styleId};
     });
     const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,revision};
-    return {provider,original,presets,saved,key,style,scope,public:{...prefs,provider:provider.label,models,api}};
+    return {provider,original,presets,saved,key,style,scope,public:{...prefs,provider:provider.label,models,api,routes:storyRoutes(saved?.routes)}};
   }
 
   function requestFor(state,format,base) {
@@ -135,7 +150,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
   function save(scope,input) {
     return edit(scope,async()=>{
       const state = await load(scope);
-      if (input.api || input.restore || input.revision || input.styleId) checkRevision(state,input.revision);
+      if (input.api || input.restore || input.revision || input.styleId || input.routes!==undefined || state.public.routes) checkRevision(state,input.revision);
       let api = state.saved?.api;
       const profiles={...state.saved?.profiles};
       const previous=state.public.api.format;
@@ -172,11 +187,22 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       const style=format==='novelai' && (styleId || input.mode!=='off') ? await readTemplate(scope,styleId) : null;
       if (style) input={...input,model:style.model};
       const prefs=preferences(input,models,style);
+      const routes=input.restore ? null : storyRoutes(input.routes===undefined ? state.public.routes : input.routes);
+      for (const route of Object.values(routes || {})) {
+        const active=route.format===format;
+        const profile=profiles[route.format] ?? state.presets.get(route.format);
+        if (!active) {
+          if (!profile) throw new RequestError(400,'请先配置并保存分流所需的生图接口');
+          draft(state,{format:route.format,base:profile.base});
+        }
+        if (route.format==='novelai') await readTemplate(scope,route.styleId);
+        else if (!(active ? models : profile.models).includes(route.model)) throw new RequestError(400,'分流模型不在可用列表中，请重新选择');
+      }
       await mkdir(scope.dir,{mode:0o700,recursive:true});
       const secrets=(fresh || discard.size) && vault(scope.directories);
       if (fresh) api.binding=secrets.writeSecret(secretKey,fresh,'绘境生图 · '+providerOf(format).label);
       try {
-        await atomicWrite(join(scope.dir,'settings.json'),JSON.stringify({...prefs,api,profiles:Object.keys(profiles).length?profiles:undefined}));
+        await atomicWrite(join(scope.dir,'settings.json'),JSON.stringify({...prefs,api,routes:routes ?? undefined,profiles:Object.keys(profiles).length?profiles:undefined}));
       } catch (error) {
         if (fresh) secrets.deleteSecret(secretKey,api.binding);
         throw error;
@@ -203,8 +229,22 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     }
   }
 
-  async function generation(scope) {
+  async function generation(scope,story) {
     const state = await load(scope);
+    const {routes,api}=state.public;
+    if (story && routes) {
+      const {rating,revision}=story;
+      if (rating!=='sfw' && rating!=='nsfw') throw new RequestError(409,'请先选择图片分类 SFW 或 NSFW');
+      checkRevision(state,revision);
+      const route=routes[rating];
+      const profile=route.format===api.format ? {...api,models:state.public.models} : api.formats.find(item=>item.id===route.format);
+      const {provider,base,key,request}=draft(state,{format:route.format,base:profile.base});
+      const style=route.styleId ? await readTemplate(scope,route.styleId) : null;
+      const model=style?.model ?? route.model;
+      if (!profile.models.includes(model)) throw new RequestError(409,'分流模型已变更，请刷新生图设置');
+      return {provider,public:state.public,connection:{base,key,model,style,prepareReference,request}};
+    }
+    if (story?.rating!=null) throw new RequestError(409,'图片分流已关闭，请刷新生图设置');
     if (!state.key) throw new RequestError(409,'请在生图 API 配置中填写密钥');
     const {model,api:{format,base}} = state.public;
     if (format==='novelai' && !state.style) throw new RequestError(409,'请先选择并保存 NAI 画风模板');

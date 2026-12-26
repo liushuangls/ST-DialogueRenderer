@@ -1,9 +1,9 @@
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.37.6";
-import { editImage } from "./image-editor.js?v=2.37.6";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.37.6";
-import { canonicalName } from "./role-rules.js?v=2.37.6";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.37.6";
-import { icon } from "./panel-view.js?v=2.37.6";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.38.0";
+import { editImage } from "./image-editor.js?v=2.38.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.38.0";
+import { canonicalName } from "./role-rules.js?v=2.38.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.38.0";
+import { icon } from "./panel-view.js?v=2.38.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -350,7 +350,7 @@ export function bindGallery(panel) {
       };
       image.src = pictureUrl(item);
       find('.bam-gallery-info strong').textContent = [cardName(item.card),people(item)].filter(Boolean).join(' · ');
-      find('.bam-gallery-source').textContent = new Date(item.time).toLocaleString('zh-CN')+' · '+(item.model || '模型未记录')+(item.styleName?' · '+item.styleName:'');
+      find('.bam-gallery-source').textContent = new Date(item.time).toLocaleString('zh-CN')+' · '+(item.model || '模型未记录')+(item.styleName?' · '+item.styleName:'')+(item.rating?' · '+item.rating.toUpperCase():'');
       find('.bam-gallery-info summary').textContent = item.prompt ? '生成提示词' : '画面描述';
       find('.bam-gallery-prompt').textContent = item.prompt || item.description || '未记录';
       target.hidden = true;
@@ -483,7 +483,7 @@ export function bindGallery(panel) {
             const warning = avatar ? '从所有设备的图库删除这张头像？' : '从所有设备删除这张图？原消息将只显示描述。';
             if (!doc.defaultView.confirm(warning+'已设置的头像和参考图会保留。')) return;
             await api('delete',{id:item.id,version:item.version});
-          } else if (action==='edit') {
+          } else if (action==='edit' || (!avatar && service.config.routes && !item.rating)) {
             const edits=await editImage(doc,service,item,view.signal);
             if (!edits || !root.isConnected) return;
             note.textContent='生成中…';

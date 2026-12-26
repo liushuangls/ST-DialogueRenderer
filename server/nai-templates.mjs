@@ -93,7 +93,10 @@ export function registerTemplates(route,{mime,atomicWrite,connections}) {
     const {id,revision}=req.body || {};
     const item=await readTemplate(scope,id);
     if (item.revision!==revision) throw new RequestError(409,'模板已变更，请刷新');
-    if ((await connections.load(scope)).public.styleId===id) throw new RequestError(409,'请先选择其他模板并保存设置');
+    const config=(await connections.load(scope)).public;
+    if (config.styleId===id || Object.values(config.routes || {}).some(route=>route.styleId===id)) {
+      throw new RequestError(409,'请先在生图设置或分类分流中切换模板并保存');
+    }
     await unlink(pathOf(scope,id));
     res.json({deleted:true});
   }));
