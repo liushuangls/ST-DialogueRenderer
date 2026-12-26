@@ -1,6 +1,6 @@
-import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope, storyCardScope } from "./context.js?v=2.37.4";
-import { parseDialogueLine } from "./protocol.js?v=2.37.4";
-import { canonicalName, nameKey, socialLines, speakerName } from "./role-rules.js?v=2.37.4";
+import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope, storyCardScope } from "./context.js?v=2.37.5";
+import { parseDialogueLine } from "./protocol.js?v=2.37.5";
+import { canonicalName, nameKey, socialLines, speakerName } from "./role-rules.js?v=2.37.5";
 
 export function appearanceScope(context) {
   const card=storyCardScope(context);

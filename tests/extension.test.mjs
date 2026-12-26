@@ -1,22 +1,22 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.4";
-import { imageHost } from "./image-host.js?v=2.37.4";
-import { contentId } from "../src/portrait-sources.js?v=2.37.4";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.37.5";
+import { imageHost } from "./image-host.js?v=2.37.5";
+import { contentId } from "../src/portrait-sources.js?v=2.37.5";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.37.4";
-import { importExplore } from "../src/nai-import.js?v=2.37.4";
-import { AvatarDB } from "../src/storage.js?v=2.37.4";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.4";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.4";
-import { parseDialogueLine } from "../src/protocol.js?v=2.37.4";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.4";
-import { createExtension } from "../src/extension.js?v=2.37.4";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.4";
+import { ImageService } from "../src/image-service.js?v=2.37.5";
+import { importExplore } from "../src/nai-import.js?v=2.37.5";
+import { AvatarDB } from "../src/storage.js?v=2.37.5";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.37.5";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.37.5";
+import { parseDialogueLine } from "../src/protocol.js?v=2.37.5";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.37.5";
+import { createExtension } from "../src/extension.js?v=2.37.5";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.37.5";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.4";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.4";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.37.5";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.37.5";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -735,7 +735,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.4");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.37.5");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1660,7 +1660,14 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.deepEqual(host.templateRequests[0].body,{name:'冬日',model:'nai-diffusion-5-full',
       artists:'',style:'anime coloring, 1.2::year 2025 ::',preview:'ZmFrZQ==',negative:'watermark, film grain',
       sampling:{sampler:'k_euler_ancestral',noise_schedule:'karras',steps:23,scale:5,cfg_rescale:0}});
+    find('.bam-nai-link').click();
+    input.value=link;
+    find('.bam-nai-read').click();await tick();
+    assert.match(find('.bam-nai-duplicate').textContent,/冬日/);
+    find('.bam-nai-cancel').click();
+    assert.equal(host.templateRequests.length,1);
     find('.bam-nai-edit').click();
+    assert.equal(find('.bam-nai-duplicate').textContent,'');
     assert.equal(find('.bam-nai-tags').value,'');
     assert.equal(find('.bam-nai-style').value,'anime coloring, 1.2::year 2025 ::');
     find('.bam-nai-tags').value='artist:example';
@@ -1701,6 +1708,86 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.equal(find('.bam-nai-cost').hidden,true);
     find('.bam-nai-cancel').click();
     assert.equal(host.settings.api.format,'openai');
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
+});
+
+test('NAI imports compare effective settings, keep the draft on cancel and only save a duplicate on confirmation',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    host.settings.api.format='novelai';
+    const win=f.dom.window,find=s=>win.document.querySelector('.bam-nai '+s);
+    win.createImageBitmap=async()=>({width:512,height:512,close(){}});
+    win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},fillRect(){}});
+    win.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/webp;base64,ZmFrZQ==';
+    await f.app.openManager({tab:'gallery'});await tick();
+    const input=find('input[type=file]');
+    const meta=JSON.stringify({Comment:JSON.stringify({prompt:'artist:one, forest',seed:42,steps:28})});
+    const file=new Blob([new Uint8Array([255,216,255]),'NovelAI Diffusion V5 0ADF9AB7',meta]);
+    Object.defineProperty(file,'name',{value:'另一张图.jpg'});
+    Object.defineProperty(input,'files',{value:[file]});
+    input.dispatchEvent(new win.Event('change',{bubbles:true}));await tick();
+    const warning=()=>find('.bam-nai-duplicate').textContent;
+    const change=(selector,value,event='input')=>{
+      find(selector).value=value;
+      find(selector).dispatchEvent(new win.Event(event,{bubbles:true}));
+    };
+    assert.match(warning(),/酒吧暖光/);
+    assert.match(find('.bam-nai-note').textContent,/默认值/);
+    assert.equal(host.templateRequests.length,0);
+    change('.bam-nai-name','另一个名字');
+    change('.bam-nai-tags','  artist:one  ');
+    assert.match(warning(),/酒吧暖光/);
+    for (const [selector,value] of [
+      ['.bam-nai-version','nai-diffusion-5-curated'],['.bam-nai-tags','1.2::artist:one::'],
+      ['.bam-nai-style','watercolor'],['.bam-nai-negative',''],['[name=sampler]','k_euler'],
+      ['[name=steps]','29'],['[name=scale]','5.1'],['[name=cfg_rescale]','0.3'],
+    ]) {
+      const old=find(selector).value;
+      change(selector,value,'change');
+      assert.equal(warning(),'',selector);
+      change(selector,old,'change');
+      assert.match(warning(),/酒吧暖光/);
+    }
+    change('.bam-nai-negative','');
+    find('.bam-nai-reset-negative').click();
+    assert.match(warning(),/酒吧暖光/);
+    change('[name=steps]','');
+    assert.equal(warning(),'');
+    assert.equal(find('.bam-nai-advanced').open,false);
+    find('.bam-nai-reset-sampling').click();
+    assert.match(warning(),/酒吧暖光/);
+    // Simulate another device saving a V4.5 template after the local list was read.
+    change('.bam-nai-version','nai-diffusion-4-5-full','change');
+    change('[name=noise_schedule]','exponential','change');
+    change('.bam-nai-style','watercolor, 1.2::year 2025::');
+    change('.bam-nai-negative','watermark,   text');
+    assert.equal(warning(),'');
+    await f.app.controller.imageService.post('nai-save',{model:'nai-diffusion-4-5-full',name:'异地模板',
+      artists:'artist:one',style:'watercolor,1.2::year 2025 ::',negative:'watermark,text',
+      sampling:{noise_schedule:'exponential'},preview:'YWJjZA=='});
+    const confirmations=[];
+    win.confirm=message=>{confirmations.push(message);return confirmations.length>1;};
+    find('.bam-nai-store').click();await tick();
+    assert.match(confirmations[0],/异地模板.*另存/);
+    assert.equal(host.templateRequests.length,1);
+    assert.equal(find('.bam-nai-editor').hidden,false);
+    assert.equal(find('.bam-nai-name').value,'另一个名字');
+    assert.match(warning(),/异地模板/);
+    change('[name=noise_schedule]','karras','change');
+    assert.equal(warning(),'');
+    change('[name=noise_schedule]','exponential','change');
+    change('.bam-nai-style','1.2::year 2025::, watercolor');
+    assert.equal(warning(),'');
+    change('.bam-nai-style','watercolor, 1.2::year 2025::');
+    assert.match(warning(),/异地模板/);
+    find('.bam-nai-store').click();await tick();
+    assert.equal(host.templateRequests.length,2);
+    assert.equal(host.templateRequests[1].body.id,undefined);
+    assert.equal(host.templateRequests[1].body.name,'另一个名字');
+    assert.equal(host.templateRequests[1].body.preview,'ZmFrZQ==');
+    assert.equal(find('.bam-nai-editor').hidden,true);
+    assert.equal(warning(),'');
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });

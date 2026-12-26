@@ -1,10 +1,17 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.37.4";
-import { imageErrorMessage } from "./image-service.js?v=2.37.4";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor } from "../server/nai-metadata.mjs?v=2.37.4";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.37.5";
+import { imageErrorMessage } from "./image-service.js?v=2.37.5";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.37.5";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
+
+// Preserve tag order and weights. Missing UC uses the default, but an empty UC disables it.
+function parameterKey({model,artists='',style='',negative,sampling}) {
+  const normalize=text=>separateWeightEnds(text).split(',').map(tag=>tag.trim().replace(/\s+/g,' ')).join(',');
+  return JSON.stringify([model,normalize(artists),normalize(style),normalize(negative ?? defaultNegative),
+    ...Object.keys(defaultSampling).map(key=>sampling?.[key] ?? defaultSampling[key])]);
+}
 
 function bindSampling(root,version) {
   const control=key=>root.querySelector('[name="'+key+'"]');
@@ -42,14 +49,16 @@ function bindSampling(root,version) {
     for (const key of Object.keys(fields)) if (key!=='noise_schedule') control(key).value=data[key];
     updateSchedules();
   }
-  root.querySelector('.bam-nai-reset-sampling').onclick=()=>set(defaultSampling);
+  const current=()=>samplingOf(values(),version.value);
   return {
+    current,
+    reset:()=>set(defaultSampling),
     show(row) {
       root.open=false;
       set({...defaultSampling,...row.sampling});
     },
     read() {
-      const data=samplingOf(values(),version.value);
+      const data=current();
       if (!data) {
         root.open=true;
         const invalid=root.querySelector('input:invalid');
@@ -90,6 +99,7 @@ export function bindTemplates(root,panel,changed) {
     </div>
     <small>模板决定模型版本。样图仅供预览，不会随请求发送。</small>
     <div class="bam-nai-editor bam-image-fields" hidden>
+      <small role="status" class="bam-nai-note bam-nai-duplicate is-warning"></small>
       <div class="bam-nai-ident">
         <img alt="模板预览">
         <div>
@@ -134,10 +144,29 @@ export function bindTemplates(root,panel,changed) {
   const artists=find('.bam-nai-tags'),style=find('.bam-nai-style');
   const negative=find('.bam-nai-negative');
   const advanced=bindSampling(find('.bam-nai-advanced'),version);
-  find('.bam-nai-reset-negative').onclick=()=>{negative.value=defaultNegative;};
+  const duplicate=find('.bam-nai-duplicate');
+  const savedKeys=new WeakMap();
   let rows=[],selected,editing,pending=false,seq=0,advancedSettings=false;
   const actions=find('.bam-nai-actions');
   const active=()=>rows.find(item=>item.id===selected);
+  const parameters=(sampling=advanced.current())=>({model:version.value,artists:artists.value.trim(),style:style.value.trim(),
+    negative:negative.value,sampling});
+  function checkDuplicate(draft=parameters()){
+    const key=draft.model && (draft.artists || draft.style) && draft.sampling && parameterKey(draft);
+    // Loaded rows are replaced, never edited in place. Only reparse the draft while typing.
+    const match=key && rows.find(row=>{
+      if (row.id===editing?.id) return false;
+      if (!savedKeys.has(row)) savedKeys.set(row,parameterKey(row));
+      return savedKeys.get(row)===key;
+    });
+    const message=match?'参数与已有模板「'+match.name+'」完全相同。':'';
+    if (duplicate.textContent!==message) duplicate.textContent=message;
+    return message;
+  }
+  editor.addEventListener('input',()=>checkDuplicate());
+  editor.addEventListener('change',()=>checkDuplicate());
+  find('.bam-nai-reset-negative').onclick=()=>{negative.value=defaultNegative;checkDuplicate();};
+  find('.bam-nai-reset-sampling').onclick=()=>{advanced.reset();checkDuplicate();};
   function draw() {
     grid.replaceChildren();
     for (const row of rows) {
@@ -170,6 +199,7 @@ export function bindTemplates(root,panel,changed) {
   }
   function closeEditor(){
     editing=null;
+    duplicate.textContent='';
     note.classList.remove('is-warning');
     editor.hidden=true;
     grid.hidden=false;
@@ -199,6 +229,7 @@ export function bindTemplates(root,panel,changed) {
     style.value=row.style || '';
     negative.value=row.negative ?? defaultNegative;
     advanced.show(row);
+    checkDuplicate();
     find('.bam-nai-delete').hidden=!row.id;
     const warning={
       missing:'图片中未找到 NAI 生成信息。可换用原图，或手动选择版本并填写标签。',
@@ -303,10 +334,25 @@ export function bindTemplates(root,panel,changed) {
     if (!advancedSettings) {note.textContent='请先更新绘境服务端插件并刷新，以便保存负面提示词和采样参数。';reveal();return;}
     const sampling=advanced.read();
     if (!sampling) {note.textContent='请检查高级参数的取值范围。';return;}
-    void run('正在保存模板…',async()=>{
-      const {id,revision,preview}=editing;
-      const item=await post('save',{id,revision,preview,sampling,negative:negative.value,name:name.value.trim(),
-        artists:artists.value.trim(),style:style.value.trim(),model:version.value});
+    const original=editing,draft=parameters(sampling);
+    const {id,revision,preview}=original;
+    const title=name.value.trim();
+    const hint=note.textContent,warning=note.classList.contains('is-warning');
+    void run('正在核对模板参数…',async()=>{
+      // Another device may have saved a matching template since this panel opened.
+      const response=await post('templates');
+      if (editing!==original) return ()=>{};
+      rows=response.items;
+      const message=checkDuplicate(draft);
+      if (message && !doc.defaultView.confirm(message+(id?'仍要保存修改吗？':'仍要另存一份吗？'))) {
+        return ()=>{
+          note.textContent=hint;
+          note.classList.toggle('is-warning',warning);
+          reveal();
+        };
+      }
+      note.textContent='正在保存模板…';
+      const item=await post('save',{id,revision,preview,name:title,...draft});
       return ()=>{
         const i=rows.findIndex(old=>old.id===item.id);
         if (i===-1) rows.push(item); else rows[i]=item;

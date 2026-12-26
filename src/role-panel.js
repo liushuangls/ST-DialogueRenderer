@@ -1,8 +1,8 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.37.4";
-import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.37.4";
-import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.37.4";
-import { escapeText, icon } from "./panel-view.js?v=2.37.4";
-import { appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.37.4";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.37.5";
+import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.37.5";
+import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.37.5";
+import { escapeText, icon } from "./panel-view.js?v=2.37.5";
+import { appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.37.5";
 
 export async function assignFromGroup(db, scope, group, names, useGlobal, progress) {
   if (!group?.items.length) throw new Error('这个分组没有可用头像');
