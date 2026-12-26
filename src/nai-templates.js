@@ -1,8 +1,9 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.40.3";
-import { imageErrorMessage } from "./image-service.js?v=2.40.3";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.3";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.40.4";
+import { imageErrorMessage } from "./image-service.js?v=2.40.4";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.4";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
+export {label as naiModelLabel};
 const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
 

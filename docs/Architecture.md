@@ -102,7 +102,9 @@ Gemini 以 `promptFeedback.blockReason` 识别输入拦截，以候选项的安�
 
 `portrait-reference.js` 在已有角色图片分区保留 `image-reference` 这一专用差分 ID。情绪分组使用固定白名单，专用图不出现在情绪列表及计数中。参考图与头像共用源文件、改名事务、删除、备份和同步流程。生图时先按别名和全局回退规则确定角色，在该角色所在分区内优先选专属图，再选有效的指定头像。自动头像池与占位图不参与生图。
 
-`role-panel.js` 按分区合并已保存的别名、头像与档案。只有当前卡的角色列表和批量分配才补充聊天人物，单卡旁白的消息署名不作为发言人。切换分区时立即清空旧名单和展开状态。点「形象设计」后，`appearance-tool.js` 绑定作用域和角色，在同一页面托管 `portrait-tool.js` 的头像预览与 NAI 标签草稿。切换页签只改变可见性，后台刷新列表不重置草稿。用头像或预览图提取标签需显式触发，专属参考图、头像和英文标签分别保存。默认生图接口为 NAI 时，中文头像描述交由全局连接转换，文字请求不附带参考图。生成头像使用同源 `POST /api/plugins/huijing-images/avatar`，服务端校验模式和单人输入，复用图片服务并请求透明背景。Gemini 头像设置 1:1，支持时请求 1K，Nano Banana 3 额外设置 `imageConfig.background=TRANSPARENT`。OpenAI 适配器为头像的文生图和参考图编辑请求统一请求 1024×1024，设置 `background=transparent` 和 `output_format=png`，服务端转为 WebP 时保留透明通道，普通剧情配图不设置这两个参数。
+`role-panel.js` 按分区合并已保存的别名、头像与档案。只有当前卡的角色列表和批量分配才补充聊天人物，单卡旁白的消息署名不作为发言人。切换分区时立即清空旧名单和展开状态。点「形象设计」后，`appearance-tool.js` 绑定作用域和角色，在同一页面托管 `portrait-tool.js` 的头像预览与 NAI 标签草稿。切换页签只改变可见性，后台刷新列表不重置草稿。用头像或预览图提取标签需显式触发，专属参考图、头像和英文标签分别保存。本次选择 NAI 时，中文头像描述交由全局连接转换，文字请求不附带参考图。生成头像使用同源 `POST /api/plugins/huijing-images/avatar`，服务端校验模式和单人输入，复用图片服务并请求透明背景。Gemini 头像设置 1:1，支持时请求 1K，Nano Banana 3 额外设置 `imageConfig.background=TRANSPARENT`。OpenAI 适配器为头像的文生图和参考图编辑请求统一请求 1024×1024，设置 `background=transparent` 和 `output_format=png`，服务端转为 WebP 时保留透明通道，普通剧情配图不设置这两个参数。
+
+服务端通过 `api.avatarModel` 声明支持单次头像模型选择。形象设计与剧情分流共用账号已配置的接口列表。头像请求可携带 `avatarRoute` 和设置修订号，选择 NAI 时同时校验模板修订号。仅在当前设计页面保留选择，服务端按已保存的模型列表或模板解析本次连接，图库记录实际模型和画风。省略 `avatarRoute` 时使用默认接口，剧情分流独立生效。
 
 每次成功生成的头像以独立随机 ID 和 `type=avatar` 写入图库，全局角色使用 `card=global`。写入成功后，服务端返回同一份 WebP 和 `X-Huijing-Image-Id` 响应头。用户采用后才写入角色头像库，按原有文件哈希去重和同步。退出编辑只释放预览 URL 并中止客户端等待，服务端已收到的任务仍会继续。
 

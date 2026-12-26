@@ -49,22 +49,27 @@ function preferences(input,models,style) {
 }
 
 // A route references a saved connection. Never accept a URL or secret from an image request.
+function imageRoute({format,styleId,model}) {
+  const provider=providerOf(format);
+  if (provider===novelaiImages) {
+    if (typeof styleId!=='string' || !/^[a-f0-9-]{36}$/.test(styleId)) throw new RequestError(400,'请选择 NAI 画风模板');
+    return {format,styleId};
+  }
+  if (!validModel(provider,model)) throw new RequestError(400,'请选择可用的生图模型');
+  return {format,model};
+}
+
 function storyRoutes(value) {
   if (value==null) return null;
   return Object.fromEntries(['sfw','nsfw'].map(rating=>{
-    const {format,styleId,model,followStyle}=value[rating] ?? {};
-    const provider=providerOf(format);
+    const route=value[rating] ?? {};
+    const {format,followStyle}=route;
     if (followStyle!==undefined) {
-      if (provider!==novelaiImages || followStyle!==true) throw new RequestError(400,'只有 NAI 分流能跟随当前画风');
+      if (format!=='novelai' || followStyle!==true) throw new RequestError(400,'只有 NAI 分流能跟随当前画风');
       // Discard any previously resolved ID when saving the follow choice.
       return [rating,{format,followStyle:true}];
     }
-    if (provider===novelaiImages) {
-      if (typeof styleId!=='string' || !/^[a-f0-9-]{36}$/.test(styleId)) throw new RequestError(400,'请选择 NAI 画风模板');
-      return [rating,{format,styleId}];
-    }
-    if (!validModel(provider,model)) throw new RequestError(400,'请选择分流使用的模型');
-    return [rating,{format,model}];
+    return [rating,imageRoute(route)];
   }));
 }
 
@@ -122,7 +127,8 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       return {id,label:item.label,base:chosen?.base ?? item.base,models:chosen?.models ?? item.defaults,
         host:!!host && !stored?.binding,hasKey:!!stored?.binding,model:stored?.model,styleId:stored?.styleId};
     });
-    const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,revision,followNaiStyle:true};
+    const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,
+      revision,followNaiStyle:true,avatarModel:true};
     const routes=storyRoutes(saved?.routes);
     // Expose the effective template for redraw, previews and deletion checks. Only the choice is stored.
     const currentStyleId=format==='novelai' ? prefs.styleId : saved?.profiles?.novelai?.styleId;
@@ -257,13 +263,25 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     return {provider,public:state.public,connection:{base,key,model,style,prepareReference,request}};
   }
 
-  async function appearancePreview(scope,{revision,styleId,styleRevision}) {
+  async function portraitConnection(scope,revision,route) {
     const state=await load(scope);
     if (state.public.mode==='off') throw new RequestError(409,'请先开启 AI 生图');
     checkRevision(state,revision);
-    if (!styleId) throw new RequestError(400,'请选择试画模板');
-    const result=await routedConnection(state,{format:'novelai',styleId});
-    if (!styleRevision || result.connection.style.revision!==styleRevision) throw new RequestError(409,'试画模板已变更，请重新打开形象设计');
+    const result=await routedConnection(state,imageRoute(route));
+    if (result.connection.style && (!route.styleRevision || result.connection.style.revision!==route.styleRevision)) {
+      throw new RequestError(409,'画风模板已变更，请重新打开形象设计');
+    }
+    return result;
+  }
+
+  function appearancePreview(scope,{revision,styleId,styleRevision}) {
+    return portraitConnection(scope,revision,{format:'novelai',styleId,styleRevision});
+  }
+
+  async function avatar(scope,{revision,avatarRoute}) {
+    if (avatarRoute!==undefined) return portraitConnection(scope,revision,avatarRoute ?? {});
+    const result=await generation(scope);
+    if (revision!==undefined) checkRevision(result,revision);
     return result;
   }
 
@@ -283,5 +301,5 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     return {provider:state.provider,public:state.public,connection:{base,key:state.key,model,style:state.style,prepareReference,request:requestFor(state,format,base)}};
   }
 
-  return {load,save,test,generation,appearancePreview,edit};
+  return {load,save,test,generation,avatar,appearancePreview,edit};
 }

@@ -1,9 +1,81 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.40.3";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.3";
-import { icon } from "./panel-view.js?v=2.40.3";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.40.3";
-import { chosenProfile, portraitPrompt } from "./appearance-ai.js?v=2.40.3";
-import { pickPortrait } from "./pool-picker.js?v=2.40.3";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.40.4";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.4";
+import { icon } from "./panel-view.js?v=2.40.4";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.40.4";
+import { chosenProfile, portraitPrompt } from "./appearance-ai.js?v=2.40.4";
+import { pickPortrait } from "./pool-picker.js?v=2.40.4";
+import { imageProfiles, modelLabel } from "./image-routes.js?v=2.40.4";
+import { naiModelLabel } from "./nai-templates.js?v=2.40.4";
+
+// Model choices belong to this designer only. Keep the saved default available while templates load.
+function bindPortraitModels(pane,service,signal,refresh) {
+  const model=pane.querySelector('.bam-avatar-model'),style=pane.querySelector('.bam-avatar-style');
+  const note=pane.querySelector('.bam-avatar-model-note');
+  const Option=pane.ownerDocument.defaultView.Option;
+  let snapshot,templates=[],preferred;
+  const selected=()=>model.value && model.value!=='stale' ? JSON.parse(model.value) : null;
+  const add=(format,id,title)=>model.add(new Option(title,JSON.stringify({format,model:id})));
+  async function loadStyles(config,profile) {
+    note.hidden=false;
+    note.textContent='正在读取 NAI 画风…';
+    try {
+      const {items}=await service.post('nai-templates',{},AbortSignal.any([signal,AbortSignal.timeout(15000)]));
+      if (signal.aborted || snapshot!==config) return;
+      templates=items.filter(t=>profile.models.includes(t.model));
+      preferred=profile.styleId;
+      for (const id of profile.models) {
+        if (templates.some(t=>t.model===id)) add('novelai',id,'NAI · '+naiModelLabel(id));
+      }
+      note.hidden=!!templates.length;
+      note.textContent=templates.length?'':'请先在图库保存 NAI 画风模板。';
+    } catch (error) {
+      if (signal.aborted || snapshot!==config) return;
+      note.textContent='NAI 画风读取失败，请重新打开形象设计。'+error.message;
+    }
+  }
+  function update(config) {
+    const {api}=config;
+    if (snapshot && snapshot.api?.revision===api?.revision) return;
+    const reselect=!!model.value;
+    snapshot=config;
+    model.replaceChildren();
+    style.replaceChildren();
+    style.parentElement.hidden=note.hidden=true;
+    model.parentElement.hidden=!api?.avatarModel;
+    if (!api?.avatarModel) return;
+    // Never silently send a draft to the default provider after another device changes settings.
+    if (reselect) {
+      const notice=new Option('设置已更新，请重新选择模型','stale',false,true);
+      notice.disabled=true;
+      model.add(notice);
+    }
+    const name=api.format==='novelai' ? 'NAI '+naiModelLabel(config.model) : config.model;
+    model.add(new Option('跟随默认 · '+name,''));
+    for (const profile of imageProfiles(config)) {
+      if (profile.id==='novelai') void loadStyles(config,profile);
+      else for (const id of profile.models) add(profile.id,id,modelLabel(profile.id,id));
+    }
+  }
+  model.onchange=()=>{
+    const choice=selected();
+    style.parentElement.hidden=choice?.format!=='novelai';
+    style.replaceChildren();
+    if (!style.parentElement.hidden) {
+      for (const t of templates.filter(t=>t.model===choice.model)) {
+        style.add(new Option(t.name,t.id,false,t.id===preferred));
+      }
+    }
+    refresh();
+  };
+  style.onchange=refresh;
+  return {update,get needsSelection(){return model.value==='stale';},route(){
+    const choice=selected();
+    if (choice?.format!=='novelai') return choice ?? undefined;
+    const item=templates.find(t=>t.id===style.value);
+    if (!item) throw new Error('请选择可用的 NAI 画风模板');
+    return {format:'novelai',styleId:item.id,styleRevision:item.revision};
+  }};
+}
 
 export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,message,tags,showCurrent}) {
   const {db,document:doc,imageService:service}=panel;
@@ -22,6 +94,9 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
         <div class="bam-line"><strong class="bam-grow"></strong><button type="button" class="bam-discard">放弃预览</button></div>
       </div>
       <div class="bam-portrait-ai">
+        <label hidden>生图模型<select class="bam-avatar-model"></select></label>
+        <label hidden>NAI 画风模板<select class="bam-avatar-style"></select></label>
+        <small class="bam-avatar-model-note" role="status" hidden></small>
         <label>想要什么样的头像？
           <textarea rows="3" maxlength="4000" placeholder="例如，保留原来的五官和发色，换成米白针织衫，微微侧头，表情自然一点。"></textarea>
         </label>
@@ -48,6 +123,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
   const current=find('.bam-current-image'),toggle=current.querySelector('input');
   const generate=root.querySelector('.bam-tool-start'),save=root.querySelector('.bam-tool-save');
   const ref=find('.bam-reference'),saveRef=find('.bam-ref-save');
+  const models=bindPortraitModels(pane,service,signal,refresh);
   let avatar,avatarUrl,source,draft,shared=false;
   const currentSource=()=>draft ? (draft.blob.type==='image/gif'||draft.pool?.group==='simple'?null:draft.url) : source?.url;
   const available=()=>panel.getSettings().masterEnabled && panel.getSettings().imagesEnabled && service.avatarEnabled;
@@ -56,7 +132,8 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     find('.bam-portrait-ai').hidden=!enabled;
     find('.bam-portrait-off').hidden=enabled;
     generate.hidden=!enabled;
-    generate.disabled=!goal.value.trim();
+    if (enabled) models.update(service.config);
+    generate.disabled=!goal.value.trim() || models.needsSelection;
     save.disabled=!draft;
     generate.textContent=draft || (toggle.checked && currentSource())?'调整头像':'生成预览';
     save.hidden=!draft;
@@ -66,11 +143,17 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     if (url) current.querySelector('img').src=url;
     else current.querySelector('img').removeAttribute('src');
     current.querySelector('strong').textContent=draft?'参考上方预览':source?.custom?'参考专属图':'参考当前头像';
-    const nai=service.config.api?.format==='novelai';
+    const route=models.route();
+    const nai=(route?.format ?? service.config.api?.format)==='novelai';
     const translator=nai && /\p{Script=Han}/u.test(goal.value);
     const profile=translator && chosenProfile(getCurrentContext(),panel.getSettings());
-    find('.bam-tool-model').textContent=(translator ? (profile?'中文要求与已保存标签由「'+profile.name+'」转为英文。':'中文转换需先设置全局 AI 连接。'):'')+
-      (service.config.styleName || service.config.model)+' · 生成会消耗额度，每张生成图均存入图库。'+(!service.config.references?'人物参考图已关闭，仅按文字生成。':'');
+    let hint='';
+    if (route) hint='仅本次形象设计使用所选模型。';
+    else if (service.config.styleName) hint='当前画风「'+service.config.styleName+'」。';
+    else if (!service.config.api?.avatarModel) hint=service.config.model+' · ';
+    if (translator) hint+=profile?'中文要求与已保存标签由「'+profile.name+'」转为英文。':'中文转换需先设置全局 AI 连接。';
+    if (!service.config.references) hint+='人物参考图已关闭，仅按文字生成。';
+    find('.bam-tool-model').textContent=hint+'生成会消耗额度，每张生成图均存入图库。';
     ref.querySelector('summary small').textContent=source?.custom?'已设置':'未设置';
     find('.bam-ref-show').hidden=!source?.custom;
     find('.bam-ref-clear').hidden=!source?.custom || !avatar;
@@ -130,10 +213,11 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
   goal.oninput=toggle.onchange=refresh;
   generate.onclick=()=>perform(async()=>{
     let prompt=goal.value.trim();
-    if (!prompt || !available()) return;
+    if (!prompt || !available() || models.needsSelection) return;
     const revision=service.config.api?.revision;
+    const route=models.route();
     const refUrl=service.config.references && toggle.checked ? currentSource() : null;
-    if (service.config.api?.format==='novelai' && /\p{Script=Han}/u.test(prompt)) {
+    if ((route?.format ?? service.config.api?.format)==='novelai' && /\p{Script=Han}/u.test(prompt)) {
       const ctx=getCurrentContext();
       message('正在整理头像要求…');
       prompt=await portraitPrompt(ctx,chosenProfile(ctx,panel.getSettings())?.id,name,tags(),prompt,
@@ -143,7 +227,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     if (service.config.api?.revision!==revision) throw new Error('生图设置已变化，请重新确认。');
     message('正在生成头像…');
     const card=scope===GLOBAL_CHAR_ID ? 'global' : storyCardScope();
-    const {blob,id}=await service.generateAvatar(name,prompt,refUrl,AbortSignal.any([signal,AbortSignal.timeout(270000)]),card);
+    const {blob,id}=await service.generateAvatar(name,prompt,refUrl,AbortSignal.any([signal,AbortSignal.timeout(270000)]),card,route);
     check();
     await preview(blob,'生成预览',{generated:true});
     message(id?'已保存到图库，点「用作头像」后生效。':'未确认图库保存结果，请刷新图库。');

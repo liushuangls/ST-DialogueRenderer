@@ -1,9 +1,17 @@
 // Each choice points to a saved API profile. URLs and credentials stay in the API editor.
+export function imageProfiles(config) {
+  const {api,models,styleId}=config;
+  return api.formats.filter(f=>f.id===api.format ? api.hasKey : f.hasKey || f.host)
+    .map(f=>f.id===api.format ? {...f,models,styleId} : f);
+}
+
+export const modelLabel=(format,model)=>(format==='gemini'?'Gemini':'OpenAI')+' · '+model;
+
 export function bindImageRoutes(root,service,changed) {
   const doc=root.ownerDocument;
   root.innerHTML=`
     <label class="bam-toggle"><span class="bam-grow"><strong>按 SFW / NSFW 分流</strong>
-      <small>剧情 AI 逐张分类，未标注的图片需手动选择。头像沿用默认接口。</small></span>
+      <small>剧情 AI 逐张分类，未标注的图片需手动选择。头像可在形象设计中单独选模型。</small></span>
       <input id="bam-image-split" type="checkbox" role="switch" aria-label="按 SFW / NSFW 分流"></label>
     <div class="bam-route-choices" hidden>
       <label>SFW · 日常画面<select name="sfw"></select></label>
@@ -48,21 +56,19 @@ export function bindImageRoutes(root,service,changed) {
     if (!toggle.checked) return;
     const options=[];
     currentStyle=undefined;
-    for (const f of config.api.formats) {
-      const current=f.id===config.api.format;
-      if (!(current ? config.api.hasKey : f.hasKey || f.host)) continue;
+    for (const f of imageProfiles(config)) {
       if (f.id==='novelai') {
         if (activeTemplates) storedTemplates=activeTemplates;
         if (!storedTemplates && !loading && !error) void loadTemplates(config);
-        const styleId=activeTemplates ? activeStyleId : current ? config.styleId : f.styleId;
+        const styleId=activeTemplates ? activeStyleId : f.styleId;
         currentStyle=storedTemplates?.find(item=>item.id===styleId);
         if (config.api.followNaiStyle) options.push([follow,'跟随当前 NAI 画风']);
         for (const item of storedTemplates || []) {
           options.push([token({format:f.id,styleId:item.id}),'NAI · '+item.name]);
         }
       } else {
-        for (const model of current ? config.models : f.models) {
-          options.push([token({format:f.id,model}),(f.id==='gemini'?'Gemini':'OpenAI')+' · '+model]);
+        for (const model of f.models) {
+          options.push([token({format:f.id,model}),modelLabel(f.id,model)]);
         }
       }
     }

@@ -101,7 +101,7 @@
 #bam-panel .bam-tag-content { font-family:ui-monospace,monospace }
 #bam-panel .bam-design-labels .bam-portrait-form .bam-toggle { display:flex; margin:5px 0 }
 #bam-panel .bam-design .bam-portrait-form { gap:12px; overflow-wrap:anywhere }
-#bam-panel .bam-design .bam-trial select { font-size:16px; font-weight:400; text-overflow:ellipsis }
+#bam-panel .bam-design :is(.bam-trial,.bam-portrait-ai) select { font-size:16px; font-weight:400; text-overflow:ellipsis }
 #bam-panel .bam-design .bam-design-name { font-size:17px }
 #bam-panel .bam-design-sources { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px }
 #bam-panel .bam-design-sources button { padding:0 3px; gap:4px; min-height:44px }

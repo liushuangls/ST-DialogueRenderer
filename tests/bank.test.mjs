@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, isDialogueCandidate } from "../src/protocol.js?v=2.40.3";
-import { MODULES, PARENT, moduleFor } from "../src/modules.js?v=2.40.3";
+import { parseDialogueLine, isDialogueCandidate } from "../src/protocol.js?v=2.40.4";
+import { MODULES, PARENT, moduleFor } from "../src/modules.js?v=2.40.4";
 
 test('a snapshot provides an exact balance and optional signed, dated display rows',()=>{
   const card=parseDialogueLine('@bank:甲|银行|0123|cny|1,000.10');

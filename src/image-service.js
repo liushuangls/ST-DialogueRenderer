@@ -1,9 +1,9 @@
-import { storyCardScope } from "./context.js?v=2.40.3";
-import { contentId } from "./portrait-sources.js?v=2.40.3";
-import { speakerName } from "./role-rules.js?v=2.40.3";
-import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.40.3";
-import { SETTINGS_KEY } from "./settings.js?v=2.40.3";
-import { usesNai } from "./modules.js?v=2.40.3";
+import { storyCardScope } from "./context.js?v=2.40.4";
+import { contentId } from "./portrait-sources.js?v=2.40.4";
+import { speakerName } from "./role-rules.js?v=2.40.4";
+import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.40.4";
+import { SETTINGS_KEY } from "./settings.js?v=2.40.4";
+import { usesNai } from "./modules.js?v=2.40.4";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -104,11 +104,15 @@ export class ImageService {
     return !this.error && this.config.mode !== 'off' && this.config.api?.hasKey !== false;
   }
 
-  async generateAvatar(name,prompt,url,signal,card) {
+  async generateAvatar(name,prompt,url,signal,card,avatarRoute) {
     if (!this.avatarEnabled) throw new Error('请先在「图库 → 剧情图片设置」开启 AI 生图');
+    const api=this.config.api;
+    if (avatarRoute && !api?.avatarModel) throw new Error('请更新绘境服务端后再选择头像模型');
     if (!prompt.trim()) throw new Error('请输入头像提示词');
     const ref = this.config.references && url ? await reference(url,name,signal) : null;
-    return this.post('avatar',{card,description:prompt.trim(),participants:[name],references:ref?[ref]:[]},signal);
+    if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请重新打开形象设计。');
+    return this.post('avatar',{card,description:prompt.trim(),participants:[name],references:ref?[ref]:[],
+      revision:api?.avatarModel ? api.revision : undefined,avatarRoute},signal);
   }
 
   cancel() {

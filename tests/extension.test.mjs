@@ -1,23 +1,23 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.3";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.3";
-import { imageHost } from "./image-host.js?v=2.40.3";
-import { contentId } from "../src/portrait-sources.js?v=2.40.3";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.4";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.4";
+import { imageHost } from "./image-host.js?v=2.40.4";
+import { contentId } from "../src/portrait-sources.js?v=2.40.4";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.3";
-import { importExplore } from "../src/nai-import.js?v=2.40.3";
-import { AvatarDB } from "../src/storage.js?v=2.40.3";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.3";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.3";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.3";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.3";
-import { createExtension } from "../src/extension.js?v=2.40.3";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.3";
+import { ImageService } from "../src/image-service.js?v=2.40.4";
+import { importExplore } from "../src/nai-import.js?v=2.40.4";
+import { AvatarDB } from "../src/storage.js?v=2.40.4";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.4";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.4";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.4";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.4";
+import { createExtension } from "../src/extension.js?v=2.40.4";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.4";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.40.3";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.3";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, getCurrentCharId } from "../src/context.js?v=2.40.4";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.4";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -830,7 +830,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.3");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.4");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1594,6 +1594,76 @@ test('a temporary length or color replaces only that part of a compound hair tag
   assert.equal(mergeAppearance('black hair','long blonde hair'),'black hair, long hair');
   assert.equal(mergeAppearance('short black hair','long wavy brown hair, blue eyes'),'short black hair, wavy hair, blue eyes');
   assert.equal(mergeAppearance('smile','long blonde hair, freckles'),'smile, long blonde hair, freckles');
+});
+
+test('portrait model applies only to the open designer and selects the matching prompt and template',async()=>{
+  const f=await fixture(),host=imageHost(f.context,()=>new Response(new Blob(['portrait'],{type:'image/webp'})));
+  try {
+    const win=f.dom.window,doc=win.document,calls=[];
+    f.context.extensionSettings.connectionManager={selectedProfile:'main',profiles:[{mode:'cc',name:'连接',id:'main'}]};
+    f.context.ConnectionManagerRequestService={sendRequest:async(id,messages)=>{
+      calls.push(messages[1].content);return {content:'green eyes, smiling'};
+    }};
+    Object.assign(host.settings.api,{avatarModel:true,format:'novelai'});
+    Object.assign(host.settings,{mode:'manual',models:host.settings.api.formats[2].models,
+      styleId:'1',styleName:'酒吧暖光',model:'nai-diffusion-5-full'});
+    await f.app.controller.imageService.refresh();
+    const baseline=structuredClone(host.settings);
+    const panel=await f.app.openManager({speaker:'林雪'});
+    await tick();
+    panel._getImageMeta=async()=>({width:200,height:200});
+    const find=s=>doc.querySelector('.bam-design '+s);
+    const model=find('.bam-avatar-model'),style=find('.bam-avatar-style'),goal=find('.bam-portrait-ai textarea');
+    const choose=text=>{
+      model.value=[...model.options].find(o=>o.textContent.includes(text)).value;
+      model.dispatchEvent(new win.Event('change'));
+    };
+    const generate=async()=>{find('.bam-tool-start').click();await tick();return host.requests.at(-1).body;};
+    assert.equal(model.value,'');
+    assert.match(model.options[0].textContent,/默认.*V5 Full/);
+    assert.equal(style.parentElement.hidden,true);
+    assert.doesNotMatch(model.textContent,/4\.5 Curated/);
+    goal.value='绿色眼睛，微笑';
+    goal.dispatchEvent(new win.Event('input'));
+    choose('sunburst');
+    assert.doesNotMatch(find('.bam-tool-model').textContent,/转为英文/);
+    const first=await generate();
+    assert.equal(first.description,goal.value);
+    assert.equal(first.revision,baseline.api.revision);
+    assert.deepEqual(first.avatarRoute,{format:'openai',model:'gpt-image-2.6-sunburst'});
+    assert.equal(calls.length,0);
+    choose('Gemini');
+    const second=await generate();
+    assert.deepEqual(second.avatarRoute,{format:'gemini',model:'gemini-nano-banana-3'});
+    assert.equal(second.references.length,1);
+    assert.equal(calls.length,0);
+    choose('V4.5 Full');
+    assert.equal(style.parentElement.hidden,false);
+    assert.equal(style.options.length,1);
+    assert.equal(style.value,'6');
+    assert.match(find('.bam-tool-model').textContent,/转为英文/);
+    find('.bam-design-open').click();
+    find('.bam-design-portrait-tab').click();
+    const third=await generate();
+    assert.equal(third.description,'green eyes, smiling');
+    assert.deepEqual(third.avatarRoute,{format:'novelai',styleId:'6',styleRevision:'a'});
+    choose('NAI · V5 Full');
+    assert.equal(style.value,'1');
+    style.value='2';style.dispatchEvent(new win.Event('change'));
+    assert.equal((await generate()).avatarRoute.styleId,'2');
+    assert.deepEqual(host.settings,baseline);
+    host.settings.api.revision='other-device';
+    await f.app.controller.imageService.refresh();
+    panel.design.refresh();
+    assert.match(model.selectedOptions[0].textContent,/重新选择/);
+    assert.equal(find('.bam-tool-start').disabled,true);
+    choose('跟随默认');
+    assert.equal(find('.bam-tool-start').disabled,false);
+    find('.bam-back').click();
+    panel.roles.open('林雪');await tick();
+    assert.equal(find('.bam-avatar-model').value,'');
+    assert.equal(await f.db.get(getCurrentCharId(),'林雪'),null);
+  } finally {host.restore();await f.close();}
 });
 
 test('one role designer handles natural-language NAI avatar edits, opt-in references and tag extraction without cross-saving',async()=>{

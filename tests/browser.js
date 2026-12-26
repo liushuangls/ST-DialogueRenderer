@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.3";
-import { createExtension } from "../src/extension.js?v=2.40.3";
-import { MODULES } from "../src/modules.js?v=2.40.3";
-import { AvatarDB } from "../src/storage.js?v=2.40.3";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.3";
+import { imageHost } from "./image-host.js?v=2.40.4";
+import { createExtension } from "../src/extension.js?v=2.40.4";
+import { MODULES } from "../src/modules.js?v=2.40.4";
+import { AvatarDB } from "../src/storage.js?v=2.40.4";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.4";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -895,7 +895,8 @@ try {
     manager.close();
     passes.push('PASS 头像提示词、WebP 预览保存、头像回退和独立生图参考图');
     images.settings.api.format='novelai';
-    Object.assign(images.settings,{mode:'auto',model:'nai-diffusion-5-full',models:['nai-diffusion-5-full'],styleId:'1'});
+    images.settings.api.avatarModel=true;
+    Object.assign(images.settings,{mode:'auto',model:'nai-diffusion-5-full',models:images.settings.api.formats.find(f=>f.id==='novelai').models,styleId:'1'});
     await app.controller.imageService.refresh();
     const newScene=addMessage('@image:林雪|林雪站在书店窗前，翻看一本书。 @frame:portrait @nai:1girl, solo, full body, bookstore;girl, adult, standing, reading, white sweater\n@appearance:林雪|short hair, auburn hair, green eyes');
     for (const fn of events.get('received')) fn(context.chat.length-1,'normal');
@@ -915,12 +916,25 @@ try {
     check(requests.at(-1).body.keepOriginal && requests.at(-1).body.seed===123,'edit dropped seed or backup');
     await app.openManager({speaker:'林雪'});
     await until(()=>designView()&&!designView().querySelector('.bam-design-open').disabled);
+    const portraitModel=designView().querySelector('.bam-avatar-model');
+    const portraitStyle=designView().querySelector('.bam-avatar-style');
+    await until(()=>portraitModel.textContent.includes('V4.5 Full'));
+    check(portraitModel.value==='' && portraitStyle.parentElement.hidden,'default avatar model');
+    const switchPortrait=text=>{
+      portraitModel.value=[...portraitModel.options].find(o=>o.textContent.includes(text)).value;
+      portraitModel.dispatchEvent(new Event('change'));
+    };
+    switchPortrait('V4.5 Full');
+    check(portraitStyle.value==='6' && portraitStyle.offsetWidth>100 && fits(portraitStyle) && fits(portraitModel)
+      && fits(designView().querySelector('.bam-portrait-ai')),'NAI avatar selector or mobile layout');
+    switchPortrait('sunburst');
+    check(portraitStyle.parentElement.hidden && images.settings.styleId==='1','avatar model changed global style');
+    passes.push('PASS 头像模型选择、NAI 画风按版本过滤及窄屏布局');
     designView().querySelector('.bam-design-open').click();
     check(fits(designView()) && designView().querySelector('.bam-tag-content').value.includes('green eyes'),'appearance editor');
     manager.close();
     passes.push('PASS 首次出镜建档、画幅切换、编辑重绘和原图保留');
     images.settings.api.followNaiStyle=true;
-    images.settings.models=images.settings.api.formats.find(f=>f.id==='novelai').models;
     images.settings.routes={sfw:{format:'openai',model:'gpt-image-2.6-sunburst'},nsfw:{format:'novelai',styleId:'1'}};
     await app.openManager({tab:'gallery'});
     document.querySelector('#bam-tab-gallery .bam-module-open').click();

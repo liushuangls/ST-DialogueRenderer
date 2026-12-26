@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.3";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.3";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.4";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.4";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.40.3";
-import { registerImages } from "../server/index.mjs?v=2.40.3";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.40.3";
-import { openaiImages } from "../server/openai-images.mjs?v=2.40.3";
-import { publicError } from "../server/errors.mjs?v=2.40.3";
+import { toWebP } from "../server/webp.mjs?v=2.40.4";
+import { registerImages } from "../server/index.mjs?v=2.40.4";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.40.4";
+import { openaiImages } from "../server/openai-images.mjs?v=2.40.4";
+import { publicError } from "../server/errors.mjs?v=2.40.4";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -229,6 +229,52 @@ test('following NAI routes resolve the latest saved style on generation and redr
   const both=(await send('settings',{save:{...prefs,revision:primary.api.revision,routes:{sfw:follow,nsfw:follow}}})).body;
   assert.deepEqual(both.routes.sfw,{...follow,styleId:next.id});
   assert.equal((await send('nai-delete',old)).code,200);
+});
+
+test('avatar model overrides use saved profiles and templates without changing defaults or story routing',async t=>{
+  const {send,network,upstream,dir}=await fixture(t,(res,req)=>{
+    res.end(JSON.stringify(req.url.startsWith('/v1beta/') ? geminiResult : {data:[{b64_json:b64}]}));
+  });
+  const file=join(dir,'one','huijing-images','connection.json');
+  const connection=JSON.parse(await readFile(file));
+  connection.alternate={provider:'gemini',base:connection.base.replace(/v1$/,'v1beta'),models:[banana]};
+  await writeFile(file,JSON.stringify(connection));
+  const saved=(await send('settings')).body;
+  assert.equal(saved.api.avatarModel,true);
+  const make=async (name,model)=>(await send('nai-save',{name,model,artists:'artist:'+name,preview:webp.toString('base64')})).body;
+  const first=await make('first',naiV5),second=await make('second',naiV45);
+  const gpt={format:'openai',model:prefs.model};
+  const primary=(await send('settings',{save:{...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'nai-avatar'},
+    revision:saved.api.revision,styleId:first.id,routes:{sfw:gpt,nsfw:{format:'novelai',followStyle:true}}}})).body;
+  const input={...payload,participants:['林雪'],revision:primary.api.revision};
+  const nai={format:'novelai',styleId:second.id,styleRevision:second.revision};
+  const gemini={format:'gemini',model:banana};
+  for (const avatarRoute of [null,{}, {...gpt,model:'unsupported'}, {...nai,styleRevision:'stale'}, {format:'novelai'}]) {
+    assert.ok((await send('avatar',{...input,avatarRoute})).code>=400);
+  }
+  assert.equal((await send('avatar',{...input,revision:'old',avatarRoute:gpt})).code,409);
+  assert.equal(upstream.length+network.length,0);
+  const create=async (avatarRoute,refs=[])=>{
+    const r=await send('avatar',{...input,avatarRoute,references:refs});
+    assert.equal(r.code,200);
+    const {items}= (await send('gallery',{type:'avatar'})).body;
+    return items.find(i=>i.id===r.headers['X-Huijing-Image-Id']);
+  };
+  assert.equal((await create({...gpt,base:'https://unused.invalid',key:'ignored'})).model,prefs.model);
+  assert.equal(upstream[0].url,'/v1/images/generations');
+  assert.equal(upstream[0].headers.authorization,'Bearer private-token');
+  assert.equal(JSON.parse(upstream[0].data).background,'transparent');
+  const refs=[{name:'林雪',data:b64}];
+  assert.equal((await create(gemini,refs)).model,banana);
+  assert.equal(upstream[1].url,'/v1beta/models/'+banana+':generateContent');
+  assert.equal(JSON.parse(upstream[1].data).contents[0].parts[0].inlineData.data,b64);
+  const alternate=await create(nai,refs);
+  assert.equal(alternate.styleId,second.id);
+  assert.equal(alternate.model,naiV45);
+  assert.match(JSON.parse(network[0].options.body).input,/artist:second/);
+  assert.deepEqual(JSON.parse(network[0].options.body).parameters.director_reference_images,[b64]);
+  assert.equal((await create()).styleId,first.id);
+  assert.deepEqual((await send('settings')).body,primary);
 });
 
 test('appearance trials pin NAI template and seed across both draws, even with GPT active, without gallery writes',async t=>{
