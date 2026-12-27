@@ -22,7 +22,7 @@ export function imageHost(context,generate) {
     {id:'novelai',label:'NovelAI（NAI）',base:'https://image.novelai.net',models:['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'],host:false},
   ];
   const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false,imageFavorites:true};
-  const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true};
+  const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true,naiStrength:'balanced',naiSameOutfit:false};
   context.getRequestHeaders=()=>({'Content-Type':'application/json','X-CSRF-Token':'test-csrf'});
   const previous=globalThis.fetch;
   globalThis.fetch=async (url,options)=>{

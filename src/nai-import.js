@@ -1,4 +1,4 @@
-import { inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.8";
+import { inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.9";
 
 const maxPixels=16*1024*1024;
 const maxBytes=12*1024*1024;
@@ -45,7 +45,7 @@ export async function importExplore(doc,url) {
   try { post=JSON.parse(await info.text()); }
   catch { throw new Error('无法读取作品信息，请改用原图导入。'); }
   if (post?.id!==id || post.deleted || !post.image) throw new Error('作品已删除或不可用，请检查链接。');
-  const meta=styleFromMetadata(post.image.nai_metadata);
+  const meta=styleFromMetadata(post.image.nai_metadata,{suggest:true});
   const file=await readExplore('blob/'+id,signal,true);
   const name=typeof post.title==='string' && post.title.trim() || 'Explore · '+id.slice(0,8);
   try {
@@ -82,7 +82,7 @@ export async function importTemplate(doc,file,metadata) {
       canvas.height=height;
       ctx.drawImage(bitmap,0,0);
       return ctx.getImageData(0,0,width,height);
-    });
+    },{suggest:true});
     const ratio=Math.min(1,640/Math.max(width,height));
     canvas.width=Math.max(1,Math.round(width*ratio));
     canvas.height=Math.max(1,Math.round(height*ratio));

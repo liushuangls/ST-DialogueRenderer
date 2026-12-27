@@ -3,6 +3,7 @@ import { RequestError } from './errors.mjs';
 import { imageResponse } from './image-request.mjs';
 import { defaultNegative, defaultSampling, samplingOf, separateWeightEnds } from './nai-metadata.mjs';
 import { naiModels } from './nai-templates.mjs';
+import { characterGuidance } from './nai-guidance.mjs';
 
 const maxBytes=24*1024*1024;
 async function decode(response) {
@@ -43,13 +44,38 @@ function tags(input) {
 
 function prompt(input,template) {
   const [scene]=tags(input);
-  const portrait=input.transparent ? 'solo, portrait, head and shoulders, centered, simple background, transparent background' : '';
-  const {artists,style}=template;
+  const {artists,style,model}=template;
+  const v5=model.startsWith('nai-diffusion-5-');
+  const portrait=input.transparent ? 'solo, portrait, head and shoulders, centered, '+
+    (v5 ? '2.1::transparent background::, isolated, -2::border, circular frame, emblem::' : 'simple background, white background') : '';
   // Keep the author's weighting when a template already includes a default quality tag.
   const included=new Set([artists,style,scene].filter(Boolean).join(',').toLowerCase()
     .split(/::|[,\n]/).map(tag=>tag.replace(/[{}\[\]]/g,'').trim().replace(/[_\s]+/g,' ')));
-  const defaults=['best quality','very aesthetic'].filter(tag=>!included.has(tag));
-  return separateWeightEnds([artists,style,...defaults,portrait,scene].filter(Boolean).join(', '));
+  const defaults=[];
+  const curated45=model==='nai-diffusion-4-5-curated';
+  const has=(...tags)=>tags.some(t=>included.has(t));
+  if (!v5 && !input.transparent && !has('location','simple background','transparent background')) defaults.push('location');
+  if (!curated45 && !has('top aesthetic','very aesthetic','aesthetic')) defaults.push('very aesthetic');
+  if (!has('masterpiece','best quality','amazing quality','great quality','good quality')) defaults.push('masterpiece');
+  // NAI renders anything following Text: literally. Never append tags to those lines.
+  const offset=scene.search(/\bText\s*:/i);
+  if (offset<0 && !has('no text','text','english text','japanese text','chinese text','speech bubble')) defaults.push('no text');
+  if (curated45) {
+    if (!input.transparent && !has('feet','barefoot','full body','foot focus')) defaults.push('-0.8::feet::');
+    if (![...included].some(t=>t.startsWith('rating:'))) defaults.push('rating:general');
+  }
+  const caption=offset<0 ? scene : scene.slice(0,offset).trimEnd();
+  const content=[artists,style,portrait,caption].filter(Boolean).join(', ');
+  const suffix=defaults.length ? (/[.!?]$/.test(content) ? ' ' : ', ')+defaults.join(', ') : '';
+  const body=separateWeightEnds(content+suffix);
+  return offset<0 ? body : body+' '+scene.slice(offset);
+}
+
+function castFor(input,model) {
+  const [scene,...actors]=tags(input);
+  const cast=characterGuidance(actors.map(separateWeightEnds),input.participants,model,scene);
+  if (cast.positive.some(c=>!c.char_caption)) throw new RequestError(400,'请在定位标记之外填写人物标签');
+  return cast;
 }
 
 export const novelaiImages={
@@ -64,35 +90,37 @@ export const novelaiImages={
     return naiModels;
   },
   prompt(input,style) {
-    return [prompt(input,style),...tags(input).slice(1).map(separateWeightEnds)].join('\n');
+    return [prompt(input,style),...castFor(input,style.model).positive.map(c=>c.char_caption)].join('\n');
   },
-  async generate({base,key,model,request=fetch,style,prepareReference},input,signal) {
+  async generate({base,key,model,request=fetch,style,prepareReference,naiStrength='balanced',naiSameOutfit=false},input,signal) {
     if (!style || style.model!==model) throw new RequestError(409,'NAI 模板与模型不一致，请刷新设置');
     const positive=prompt(input,style);
     const negative=separateWeightEnds(input.negative ?? style.negative ?? defaultNegative);
     const sampling=samplingOf(style.sampling,model);
     if (style.sampling!=null && !sampling) throw new RequestError(422,'画风模板的采样参数与当前模型不匹配，请重新编辑模板');
-    const characters=tags(input).slice(1).map(separateWeightEnds);
-    const char_captions=characters.map(char_caption=>({char_caption,centers:[{x:0.5,y:0.5}]}));
+    const cast=castFor(input,model);
     const params={
       params_version:3,
       width:input.transparent || input.frame==='square'?1024:input.frame==='portrait'?832:1216,
       height:input.transparent || input.frame==='square'?1024:input.frame==='portrait'?1216:832,
       seed:input.seed ?? randomInt(0x100000000),n_samples:1,...defaultSampling,...sampling,
       qualityToggle:false,ucPreset:0,negative_prompt:negative,uncond_scale:1,prefer_brownian:true,
-      legacy:false,legacy_v3_extend:false,deliberate_euler_ancestral_bug:false,use_coords:false,
-      v4_prompt:{caption:{base_caption:positive,char_captions},use_coords:false,use_order:true},
-      v4_negative_prompt:{caption:{base_caption:negative,char_captions:char_captions.map(item=>({...item,char_caption:''}))},legacy_uc:false},
+      legacy:false,legacy_v3_extend:false,deliberate_euler_ancestral_bug:false,use_coords:cast.useCoords,
+      v4_prompt:{caption:{base_caption:positive,char_captions:cast.positive},use_coords:cast.useCoords,use_order:true},
+      v4_negative_prompt:{caption:{base_caption:negative,char_captions:cast.negative},legacy_uc:false},
     };
     // NAI blends several identities. Multi-person illustrations use ordered character prompts only.
     if (input.participants.length===1 && input.references.length===1) {
       let reference;
       try { reference=await prepareReference(input.references[0].bytes); }
       catch { throw new RequestError(422,'无法处理 NAI 人物参考图，请检查图片和酒馆版本'); }
+      const v5=model.startsWith('nai-diffusion-5-');
+      const strength=v5 ? {free:0.6,balanced:1,strict:1.5} : {free:0.6,balanced:0.85,strict:1};
+      const kind=v5 && naiSameOutfit ? 'character_mainoutfit' : 'character';
       params.director_reference_images=[reference];
-      params.director_reference_descriptions=[{caption:{base_caption:'character',char_captions:[]},legacy_uc:false}];
+      params.director_reference_descriptions=[{caption:{base_caption:kind,char_captions:[]},legacy_uc:false}];
       params.director_reference_information_extracted=[1];
-      params.director_reference_strength_values=[1];
+      params.director_reference_strength_values=[strength[naiStrength]];
       params.director_reference_secondary_strength_values=[0];
     }
     const body=JSON.stringify({action:'generate',input:positive,model,parameters:params});

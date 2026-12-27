@@ -1,23 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.8";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.8";
-import { imageHost } from "./image-host.js?v=2.40.8";
-import { contentId } from "../src/portrait-sources.js?v=2.40.8";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.9";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.9";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.40.9";
+import { imageHost } from "./image-host.js?v=2.40.9";
+import { contentId } from "../src/portrait-sources.js?v=2.40.9";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.8";
-import { importExplore } from "../src/nai-import.js?v=2.40.8";
-import { AvatarDB } from "../src/storage.js?v=2.40.8";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.8";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.8";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.8";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.8";
-import { createExtension } from "../src/extension.js?v=2.40.8";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.8";
+import { ImageService } from "../src/image-service.js?v=2.40.9";
+import { importExplore } from "../src/nai-import.js?v=2.40.9";
+import { AvatarDB } from "../src/storage.js?v=2.40.9";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.9";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.9";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.9";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.9";
+import { createExtension } from "../src/extension.js?v=2.40.9";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.9";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.8";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.8";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.9";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.9";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -860,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.8");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.9");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -2273,6 +2274,9 @@ test('NAI keeps English scene prose together and binds prop and action tags to t
     assert.doesNotMatch(pair.naiTags.join(','),/full body|barefoot|shoes/);
     assert.match(pair.naiTags[1],/^girl, standing, on the left,.*holding book/);
     assert.match(pair.naiTags[2],/^boy, standing, on the right,.*reaching out/);
+    assert.match(pair.naiTags[1],/pos:30\/48$/);
+    assert.match(pair.naiTags[2],/pos:70\/52$/);
+    assert.match(prompt,/越肩视角/);
     assert.doesNotMatch(pair.naiTags[2],/holding book/);
     const body=doc.querySelector('.mes_text');
     const line=examples[entries.indexOf(pair)];
@@ -2390,6 +2394,37 @@ test('Explore links only use the public origin and reject inaccessible, mismatch
   }
 });
 
+test('NAI reference choices survive a refresh and WebP alpha checks ignore metadata noise',async()=>{
+  const pixels=new Uint8ClampedArray(16*4).fill(254);
+  assert.equal(transparentEdges(pixels,4),false);
+  pixels.fill(0,0,16);
+  assert.equal(transparentEdges(pixels,4),true);
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window;
+    host.settings.mode='manual';
+    host.settings.api.formats.find(f=>f.id==='novelai').hasKey=true;
+    await f.app.openManager({tab:'gallery'});
+    const box=win.document.querySelector('.bam-image-settings');
+    const strength=box.querySelector('#bam-image-strength'),same=box.querySelector('#bam-image-outfit');
+    assert.equal(strength.value,'balanced');
+    assert.equal(same.checked,false);
+    const ref=box.querySelector('#bam-image-references');
+    ref.click();
+    assert.ok(box.querySelector('.bam-nai-reference').hidden);
+    ref.click();
+    assert.ok(!box.querySelector('.bam-nai-reference').hidden);
+    strength.value='strict';
+    strength.dispatchEvent(new win.Event('change',{bubbles:true}));
+    same.click();
+    box.querySelector('.bam-primary').click();await tick();
+    assert.equal(host.settings.naiStrength,'strict');
+    assert.equal(host.settings.naiSameOutfit,true);
+    assert.equal(host.requests.length,0);
+    assert.equal(host.settings.api.format,'openai');
+  } finally {host.restore();await f.close();}
+});
+
 test('Explore import previews a public style locally and only saves the chosen tags and thumbnail after confirmation',async()=>{
   const f=await fixture();
   const host=imageHost(f.context);
@@ -2410,7 +2445,7 @@ test('Explore import previews a public style locally and only saves the chosen t
       assert.equal(options.headers,undefined);
       if (url===endpoint+'blob/'+id) return new Response(new Uint8Array([255,216,255]));
       const meta={Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:JSON.stringify({
-        prompt:'private subject, anime coloring, 1.2::year 2025::',seed:34122,steps:23,scale:5,cfg_rescale:0,
+        prompt:'private subject, anime coloring, 1.2::year 2025::, fuzzy shading',seed:34122,steps:23,scale:5,cfg_rescale:0,
         v4_negative_prompt:{caption:{base_caption:'watermark, film grain',char_captions:[{char_caption:'private'}]}},
         sampler:'k_euler_ancestral',noise_schedule:'karras',
       })};
@@ -2447,6 +2482,8 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.equal(find('[name=steps]').value,'23');
     assert.match(find('.bam-nai-header strong').textContent,/画风模板/);
     assert.match(find('.bam-nai-note').textContent,/已提取画风标签/);
+    assert.match(find('.bam-nai-suggestions').textContent,/fuzzy shading/);
+    assert.doesNotMatch(find('.bam-nai-suggestions').textContent,/private subject/);
     assert.equal(find('.bam-nai-tags').value,'');
     assert.equal(find('.bam-nai-style').value,'anime coloring, 1.2::year 2025 ::');
     assert.equal(host.templateRequests.length,0);
@@ -2461,6 +2498,10 @@ test('Explore import previews a public style locally and only saves the chosen t
     input.value=link;
     find('.bam-nai-read').click();await tick();
     assert.match(find('.bam-nai-duplicate').textContent,/冬日/);
+    find('.bam-nai-suggestions button').click();
+    assert.match(find('.bam-nai-style').value,/, fuzzy shading$/);
+    assert.ok(find('.bam-nai-suggestions').hidden);
+    find('.bam-nai-style').value='anime coloring, 1.2::year 2025 ::';
     const steps=find('[name=steps]');
     steps.value='24';
     steps.dispatchEvent(new win.Event('input',{bubbles:true}));

@@ -1,7 +1,7 @@
-import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.40.8";
-import { frameFor } from "./appearance.js?v=2.40.8";
-import { storyCardScope } from "./context.js?v=2.40.8";
-import { usesNai } from "./modules.js?v=2.40.8";
+import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.40.9";
+import { frameFor } from "./appearance.js?v=2.40.9";
+import { storyCardScope } from "./context.js?v=2.40.9";
+import { usesNai } from "./modules.js?v=2.40.9";
 
 const frames=[
   ['portrait','竖图','832 × 1216','2:3'],
@@ -109,6 +109,11 @@ export async function editImage(doc,service,item,signal) {
       label.append(field);
       find('.bd-redraw-tags').append(label);
       tagInputs.push(field);
+    }
+    if (item.participants.length>1) {
+      const tip=doc.createElement('small');
+      tip.textContent='分开站位时可在每人的标签末尾加 , pos:30/50，表示距左 30%、距上 50%。不填则自由构图。绘境会自动排除其他角色冲突的外貌标签。';
+      find('.bd-redraw-tags').append(tip);
     }
     const reuse=find('.bd-redraw-seed button');
     reuse.disabled=!Number.isInteger(item.seed);

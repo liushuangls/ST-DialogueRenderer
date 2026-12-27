@@ -41,11 +41,15 @@ function baseOf(provider,value) {
   return url.origin+(path || new URL(provider.base).pathname);
 }
 
-function preferences(input,models,style) {
+function preferences(input,models,style,previous={}) {
   if (!['off','manual','auto'].includes(input?.mode) || typeof input.references !== 'boolean' || !models.includes(input.model)) {
     throw new RequestError(400,'生图设置或模型无效，请重新加载');
   }
-  return {mode:input.mode,references:input.references,model:input.model,...(style && {styleId:style.id,styleName:style.name})};
+  const {naiStrength=previous.naiStrength ?? 'balanced',naiSameOutfit=previous.naiSameOutfit ?? false}=input;
+  if (!['free','balanced','strict'].includes(naiStrength) || typeof naiSameOutfit!=='boolean') {
+    throw new RequestError(400,'NAI 人物参考设置无效，请刷新后重试');
+  }
+  return {mode:input.mode,references:input.references,naiStrength,naiSameOutfit,model:input.model,...(style && {styleId:style.id,styleName:style.name})};
 }
 
 // A route references a saved connection. Never accept a URL or secret from an image request.
@@ -210,7 +214,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       const styleId=input.styleId ?? state.public.styleId;
       const style=format==='novelai' && (styleId || input.mode!=='off') ? await readTemplate(scope,styleId) : null;
       if (style) input={...input,model:style.model};
-      const prefs=preferences(input,models,style);
+      const prefs=preferences(input,models,style,state.public);
       const routes=input.restore ? null : storyRoutes(input.routes===undefined ? state.public.routes : input.routes);
       for (const route of Object.values(routes || {})) {
         const active=route.format===format;
@@ -260,7 +264,8 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const style=route.styleId ? await readTemplate(state.scope,route.styleId) : null;
     const model=style?.model ?? route.model;
     if (!profile.models.includes(model)) throw new RequestError(409,'模型已变更，请刷新生图设置');
-    return {provider,public:state.public,connection:{base,key,model,style,prepareReference,request}};
+    const {naiStrength,naiSameOutfit}=state.public;
+    return {provider,public:state.public,connection:{base,key,model,style,prepareReference,request,naiStrength,naiSameOutfit}};
   }
 
   async function portraitConnection(scope,revision,route) {
@@ -298,7 +303,8 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     if (!state.key) throw new RequestError(409,'请在生图 API 配置中填写密钥');
     const {model,api:{format,base}} = state.public;
     if (format==='novelai' && !state.style) throw new RequestError(409,'请先选择并保存 NAI 画风模板');
-    return {provider:state.provider,public:state.public,connection:{base,key:state.key,model,style:state.style,prepareReference,request:requestFor(state,format,base)}};
+    const {naiStrength,naiSameOutfit}=state.public;
+    return {provider:state.provider,public:state.public,connection:{base,key:state.key,model,style:state.style,prepareReference,naiStrength,naiSameOutfit,request:requestFor(state,format,base)}};
   }
 
   return {load,save,test,generation,avatar,appearancePreview,edit};

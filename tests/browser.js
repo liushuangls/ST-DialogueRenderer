@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.8";
-import { createExtension } from "../src/extension.js?v=2.40.8";
-import { MODULES } from "../src/modules.js?v=2.40.8";
-import { AvatarDB } from "../src/storage.js?v=2.40.8";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.8";
+import { imageHost } from "./image-host.js?v=2.40.9";
+import { createExtension } from "../src/extension.js?v=2.40.9";
+import { MODULES } from "../src/modules.js?v=2.40.9";
+import { AvatarDB } from "../src/storage.js?v=2.40.9";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.9";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -988,6 +988,11 @@ try {
     document.querySelector('#bam-tab-gallery .bam-module-open').click();
     const routes=document.querySelector('.bam-route-choices');
     await until(()=>document.querySelectorAll('.bam-nai-grid button').length===6);
+    const refPrefs=document.querySelector('.bam-nai-reference');
+    const outfit=refPrefs.querySelector('#bam-image-outfit');
+    check(fits(refPrefs) && refPrefs.offsetWidth>0 && outfit.getBoundingClientRect().right>refPrefs.getBoundingClientRect().right-10,'NAI reference control layout');
+    check(refPrefs.querySelector('select').value==='balanced' && !outfit.checked,'unexpected NAI reference defaults');
+    passes.push('PASS NAI 人物参考强度和服装开关窄屏布局');
     for (const choice of routes.querySelectorAll('select')) {
       const option=[...choice.options].find(o=>o.textContent==='跟随当前 NAI 画风');
       check(option && choice.offsetWidth>0,'follow option missing');

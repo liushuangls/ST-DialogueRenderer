@@ -1,14 +1,14 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.40.8";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.8";
-import { icon } from "./panel-view.js?v=2.40.8";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.40.8";
-import { chosenProfile, lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.40.8";
-import { portraitLore } from "./portrait-lore.js?v=2.40.8";
-import { nameKey } from "./role-rules.js?v=2.40.8";
-import { pickPortrait } from "./pool-picker.js?v=2.40.8";
-import { imageProfiles, modelLabel } from "./image-routes.js?v=2.40.8";
-import { naiModelLabel } from "./nai-templates.js?v=2.40.8";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.8";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.40.9";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.9";
+import { icon } from "./panel-view.js?v=2.40.9";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.40.9";
+import { chosenProfile, lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.40.9";
+import { portraitLore } from "./portrait-lore.js?v=2.40.9";
+import { nameKey } from "./role-rules.js?v=2.40.9";
+import { pickPortrait } from "./pool-picker.js?v=2.40.9";
+import { imageProfiles, modelLabel } from "./image-routes.js?v=2.40.9";
+import { naiModelLabel } from "./nai-templates.js?v=2.40.9";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.9";
 
 // Model choices belong to this designer only. Keep the saved default available while templates load.
 function bindPortraitModels(pane,service,signal,refresh) {
@@ -85,6 +85,27 @@ function bindPortraitModels(pane,service,signal,refresh) {
   };
 }
 
+// Check the actual WebP, not its file type. Near-opaque alpha values can carry metadata.
+export function transparentEdges(pixels,size) {
+  let clear=0;
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    if (x && y && x<size-1 && y<size-1) continue;
+    if (pixels[4*(y*size+x)+3]<32) clear++;
+  }
+  return clear>=(size-1); // At least one quarter of the outer edge.
+}
+
+function transparencyHint(doc,img) {
+  const canvas=doc.createElement('canvas');
+  canvas.width=canvas.height=64;
+  try {
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(img,0,0,64,64);
+    return transparentEdges(ctx.getImageData(0,0,64,64).data,64)
+      ? '已检测到透明边缘' : '未检测到明显透明边缘，可预览后决定是否采用';
+  } catch { return '无法检测透明度，请查看原图'; }
+}
+
 export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,message,tags,showCurrent}) {
   const {db,document:doc,imageService:service}=panel;
   const pane=root.querySelector('.bam-design-portrait');
@@ -100,6 +121,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
       <div class="bam-portrait-draft" hidden>
         <button type="button" class="bam-tool-preview" aria-label="放大头像预览"><img alt="新头像预览"></button>
         <div class="bam-line"><strong class="bam-grow"></strong><button type="button" class="bam-discard">放弃预览</button></div>
+        <small class="bam-alpha-note" role="status" hidden></small>
       </div>
       <div class="bam-portrait-ai">
         <label hidden>生图模型<select class="bam-avatar-model"></select></label>
@@ -189,6 +211,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     else if (!service.config.api?.avatarModel) hint=service.config.model+' · ';
     if (translator) hint+=connection?'中文要求与已保存标签由「'+connection.name+'」转为英文。':'中文转换需先设置全局 AI 连接。';
     if (!service.config.references) hint+='人物参考图已关闭，仅按文字生成。';
+    if (nai) hint+=models.target().model.startsWith('nai-diffusion-5-') ? 'V5 默认请求透明背景。' : 'V4.5 无原生透明背景，使用简洁白底。';
     find('.bam-tool-model').textContent=hint+'生成会消耗额度，每张生成图均存入图库。';
     ref.querySelector('summary small').textContent=source?.custom?'已设置':'未设置';
     find('.bam-ref-show').hidden=!source?.custom;
@@ -210,6 +233,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
   function discard(){
     if (draft) URL.revokeObjectURL(draft.url);
     draft=null;
+    draftBox.querySelector('img').onload=null;
     draftBox.querySelector('img').removeAttribute('src');
     toggle.checked=!!source?.url;
   }
@@ -224,7 +248,13 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     discard();
     draft={blob,meta,pool,generated,url:URL.createObjectURL(blob)};
     draftBox.querySelector('strong').textContent=title;
-    draftBox.querySelector('img').src=draft.url;
+    const alpha=find('.bam-alpha-note'),img=draftBox.querySelector('img');
+    alpha.hidden=true;
+    if (generated?.checkAlpha) img.onload=()=>{
+      alpha.textContent=transparencyHint(doc,img);
+      alpha.hidden=false;
+    };
+    img.src=draft.url;
     toggle.checked=!keepOff && !!currentSource();
     refresh();
     draftBox.scrollIntoView?.({block:'nearest'});
@@ -305,7 +335,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     const card=scope===GLOBAL_CHAR_ID ? 'global' : storyCardScope();
     const {blob,id,version}=await service.generateAvatar(name,prompt,refUrl,AbortSignal.any([signal,AbortSignal.timeout(270000)]),card,route);
     check();
-    await preview(blob,'生成预览',{generated:{id,version}});
+    await preview(blob,'生成预览',{generated:{id,version,checkAlpha:models.target().format==='novelai'}});
     message(id?'已保存到图库，点「用作头像」后生效。':'未确认图库保存结果，请刷新图库。');
   });
   async function guardAvatar() {

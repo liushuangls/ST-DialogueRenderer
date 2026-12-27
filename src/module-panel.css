@@ -160,6 +160,7 @@
 #bam-panel .bam-module[data-module=image] .bam-badge { background:#e5effb; color:#3963a0 }
 #bam-panel .bam-image-settings { display:grid; gap:9px; margin:16px 0 10px; grid-template-columns:minmax(0,1fr) }
 #bam-panel .bam-image-connection { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); margin:4px 0 }
+#bam-panel .bam-nai-reference { display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding-block:12px;border-block:1px solid var(--line) }
 #bam-panel .bam-image-connection label:not(.bam-toggle) { display:grid; gap:5px; font-size:13px; font-weight:550 }
 #bam-panel .bam-image-settings .bam-line { justify-content:flex-end; flex-wrap:wrap }
 #bam-panel .bam-image-settings [role=status] { min-width:70px; overflow-wrap:anywhere }
@@ -204,6 +205,8 @@
 #bam-panel .bam-nai-grid button[aria-pressed=true] :is(span,small) { margin-right:34px }
 #bam-panel .bam-nai-grid span { margin-top:6px;font-weight:600;font-size:13px }
 #bam-panel .bam-nai-grid small { font-size:11px }
+#bam-panel .bam-nai-suggestions > div { display:flex;flex-wrap:wrap;gap:6px;margin-top:6px }
+#bam-panel .bam-nai-suggestions button { max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:36px;font-size:13px;background:var(--tint);color:var(--accent);padding:5px 10px }
 #bam-panel .bam-nai-grid button .bam-nai-count { position:absolute;top:7px;left:7px;margin:0;padding:2px 7px;border-radius:10px;background:rgba(15,24,22,.72);color:#fff;font:500 11px/16px system-ui;font-variant-numeric:tabular-nums }
 #bam-panel .bam-nai-ident { display:grid;grid-template-columns:30% minmax(0,1fr);gap:12px }
 #bam-panel .bam-nai-ident img { width:100%;align-self:center;max-height:172px;object-fit:contain;border-radius:10px }

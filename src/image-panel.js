@@ -1,5 +1,5 @@
-import { bindTemplates } from "./nai-templates.js?v=2.40.8";
-import { bindImageRoutes } from "./image-routes.js?v=2.40.8";
+import { bindTemplates } from "./nai-templates.js?v=2.40.9";
+import { bindImageRoutes } from "./image-routes.js?v=2.40.9";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -34,6 +34,16 @@ export function bindImagePanel(root,panel,onDirty) {
       <label>模型<select id="bam-image-model"></select></label>
       <label class="bam-toggle"><span class="bam-grow">使用人物参考图<small>优先用角色的生图参考图，其次用指定头像。都没有时按描述绘制。</small></span>
         <input id="bam-image-references" type="checkbox" role="switch" aria-label="用指定头像作参考"></label>
+      <div class="bam-nai-reference" hidden>
+        <label>NAI 人物参考强度<select id="bam-image-strength">
+          <option value="free">自由 · 更灵活的动作和表情</option>
+          <option value="balanced">均衡 · 兼顾外貌与动作</option>
+          <option value="strict">严格 · 优先贴近人物外貌</option>
+        </select></label>
+        <label class="bam-toggle"><span class="bam-grow">优先沿用参考图服装<small>仅 V5 生效。想给人物换装时建议关闭。</small></span>
+          <input id="bam-image-outfit" type="checkbox" role="switch"></label>
+        <small>仅影响 NAI 单人配图和头像。每张人物参考图额外消耗 5 Anlas。</small>
+      </div>
       <small>由酒馆服务器转发，可能消耗额度。图片以原尺寸高清 WebP 保存。</small>
     </div>
     <div class="bam-line">
@@ -48,6 +58,7 @@ export function bindImagePanel(root,panel,onDirty) {
   const base = field('base');
   const key = field('key');
   const references = field('references');
+  const strength=field('strength'),outfit=field('outfit');
   const api = root.querySelector('.bam-image-api');
   const test = root.querySelector('.bam-test-images');
   const reset = root.querySelector('.bam-restore-images');
@@ -84,13 +95,15 @@ export function bindImagePanel(root,panel,onDirty) {
     root.querySelector('.bam-image-connection').hidden = mode() === 'off';
     const preset = selected();
     const nai=isNAI();
+    const naiControls=config.naiStrength!==undefined && (nai || config.api?.formats?.some(f=>f.id==='novelai' && (f.hasKey || f.host)));
+    root.querySelector('.bam-nai-reference').hidden=!references.checked || !naiControls;
     if (nai && templates.active()) model.value=templates.active().model;
     models.parentElement.hidden=nai;
     model.parentElement.hidden=nai;
     root.querySelector('.bam-test-hint').textContent=nai ? '测试只验证订阅，不出图。人物参考图按张额外消耗 Anlas。' :
       '测试只读取模型列表，不会出图。也可手动编辑，每行一个模型。点下方「保存设置」后生效。';
     root.querySelector('.bam-image-connection > .bam-toggle small').textContent=nai
-      ? '单人优先用生图参考图，其次用指定头像。多人用各自的文字标签，避免混脸。每张人物参考图额外消耗 5 Anlas。'
+      ? '单人优先用生图参考图，其次用指定头像。多人用各自的文字标签，避免混脸。'
       : '优先用角色的生图参考图，其次用指定头像。都没有时按描述绘制。';
     const known=preset && address()===preset.base;
     const host = known && preset.host && (config.api.source==='host' || format.value!==config.api.format);
@@ -107,6 +120,7 @@ export function bindImagePanel(root,panel,onDirty) {
     routes.update(nai?templates.items:null,templates.active()?.id);
     root.querySelector('.bam-api-title').textContent=field('split').checked?'默认生图 API 与头像':'生图 API 配置';
     const changed = routes.dirty || apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references
+      || (strength.value!==(config.naiStrength ?? 'balanced') || outfit.checked!==!!config.naiSameOutfit)
       || (nai && (templates.editing || templates.active()?.id!==config.styleId));
     root.classList.toggle('bam-dirty',changed);
     for (const input of root.querySelectorAll('input,textarea,select,button')) input.disabled = busy || templates.pending || !!service.error;
@@ -134,6 +148,8 @@ export function bindImagePanel(root,panel,onDirty) {
     models.value = config.models.join('\n');
     choices(config.models,config.model);
     references.checked = config.references;
+    strength.value=config.naiStrength ?? 'balanced';
+    outfit.checked=!!config.naiSameOutfit;
     api.hidden = !config.api;
     base.value = config.api?.base || '';
     key.value = '';
@@ -219,6 +235,7 @@ export function bindImagePanel(root,panel,onDirty) {
   save.addEventListener('click',()=>{
     const prefs = {mode:mode(),model:model.value,references:references.checked,revision:config.api?.revision};
     if (config.routes!==undefined) prefs.routes=routes.read();
+    if (config.naiStrength!==undefined) Object.assign(prefs,{naiStrength:strength.value,naiSameOutfit:outfit.checked});
     if (isNAI()) prefs.styleId=templates.active()?.id;
     if (apiChanged()) prefs.api = {...draft(),models:list()};
     void commit(prefs);

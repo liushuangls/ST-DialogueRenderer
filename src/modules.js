@@ -11,9 +11,10 @@ const naiGroups=`先写场景组，再按出镜顺序每人一组。英文分号
 
 首次出镜且没有档案的角色，根据角色卡与正文已知设定，在本次回复末尾另起一行写 @appearance:姓名|固定外貌英文标签。只填持久特征，如原作角色与作品名、发色、眼睛、体型和辨识特征。不猜未知细节，不写服装、表情或动作。没有可靠信息就省略。已有档案无需重复，除非设定明确永久改变。临时染发、变装等只写在本张图的人物组，覆盖对应特征。
 
-- 先选最能看清剧情重点的景别，再选画幅。回眸、对话、情绪变化优先上半身或特写，双人反应用 upper body, two-shot，让两张脸清楚可见，突出主角。场景需要交代空间时用远景，展示整套穿搭、步法或全身动作时才用 full body。站着也可以拍近景，近景省略鞋袜等画外细节。横构图用 @frame:landscape，竖构图用 @frame:portrait，方构图用 @frame:square。
+- 按这一刻的重点选择一个景别和一个视角。情绪用 close-up，交谈用双人半身或越肩视角 over the shoulder，回眸可从斜后方拍，人物登场或展示穿搭可取七分身 cowboy shot。强调空间才用远景，展示步法、整套服装或全身动作时才用 full body。近景省略鞋袜等画外细节。连续配图随剧情换角度，避免反复侧拍或全身照。视线落在对手、物件或动作上，仅自拍或明确看镜头时用 looking at viewer。横构图用 @frame:landscape，竖构图用 @frame:portrait，方构图用 @frame:square。
 - 场景组先用英文标签写人数、景别和视角，以句号结束。接着用 1 到 3 句自然英文写环境、光影和正在发生的动作。用左右位置或外观区分人物，写清谁看向哪里、谁拿着什么、手碰到哪里。只写画面里看得到的细节，保持同一瞬间。无人时出镜填 -，只写 no humans 开头的场景组。
-- 只列实际出镜的人，从左到右用顿号分隔。人物组以 girl、boy 或 other 开头，用英文 Danbooru 标签写各自的位置、姿态、视线、表情、画内衣着和临时造型。固定外貌由档案补入。把关键动作和接触部位写回对应人物组，与英文叙述一致。递物时只给持有者写 holding，接物者还没碰到时写 reaching out。主动拥抱者写 source#hug，被拥抱者写 target#hug。`;
+- 只列实际出镜的人，从左到右用顿号分隔。人物组以 girl、boy 或 other 开头，用英文 Danbooru 标签写各自的位置、姿态、视线、表情、画内衣着和临时造型。固定外貌由档案补入。把关键动作和接触部位写回对应人物组，与英文叙述一致。递物时只给持有者写 holding，接物者还没碰到时写 reaching out。主动拥抱者写 source#hug，被拥抱者写 target#hug，互相拥抱都写 mutual#hug。
+- 多人分开且站位明确时，每个人物组末尾加 pos:X/Y，填人物可见部分中心距左、距上的百分数（1到99的整数），例如左侧 pos:28/48、右侧 pos:72/52。与叙述、人物顺序保持一致。单人、拥抱、交叠或不确定时整张图省略定位。`;
 
 export const NAI_IMAGE_PROMPT = {
   id:'imageNai', name:'NAI 剧情图片',
@@ -24,7 +25,7 @@ ${imageMoments}
 每张图用中文简述一个可见瞬间，图注后空格接画幅，再空格接 @nai:，整条写在同一行。${naiGroups}
 
 示例（按剧情替换）
-@image:林雪、陈砚|书店窗边，林雪笑着把书递给陈砚，他的指尖还差一点就碰到书脊。 @frame:landscape @nai:1girl, 1boy, 1.2::upper body, two-shot::, from side. Soft light streams through the bookstore window. The woman on the left smiles at the man and offers him a book. He looks down at the book and reaches for it, his fingertips just short of the spine.;girl, standing, on the left, looking right, smiling, holding book, arm extended, white sweater;boy, standing, on the right, looking down, reaching out, blue shirt
+@image:林雪、陈砚|书店窗边，林雪笑着把书递给陈砚，他的指尖还差一点就碰到书脊。 @frame:landscape @nai:1girl, 1boy, upper body, two-shot, eye level. Soft light streams through the bookstore window. The woman on the left smiles at the man and offers him a book. He looks down at the book and reaches for it, his fingertips just short of the spine.;girl, standing, on the left, looking right, smiling, holding book, arm extended, white sweater, pos:30/48;boy, standing, on the right, looking down, reaching out, blue shirt, pos:70/52
 @image:-|雨后，蓝伞靠在书店门边。 @frame:landscape @nai:no humans, wide shot, eye level. A blue umbrella leans against the bookstore door. Warm light reflects off the wet pavement.
 @appearance:林雪|long hair, black hair, brown eyes
 @appearance:陈砚|short hair, brown hair`,

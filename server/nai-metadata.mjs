@@ -92,7 +92,8 @@ const styles = new Set([
   'canvas (medium)','blender (medium)','clean lineart','sharp lineart','delicate lineart','ultra fine lineart',
   'clean delicate lineart','delicate linework','detailed linework','variable line weight','soft brush strokes',
   'digital illustration','anime illustration','cinematic illustration','novel illustration','comic style',
-  'high complexity','intricate details','ultra-detailed','refined rendering','extremely detailed cg',
+  'low complexity','medium complexity','high complexity','ultra complexity','meta:novel era','meta:golden era',
+  'intricate details','ultra-detailed','refined rendering','extremely detailed cg',
   'anime coloring','cel shading','flat color','lineart','sketch','pixel art','monochrome','greyscale',
   'flat colors','soft shading','detailed shading','crosshatching','halftone','screentones','film grain',
   'gentle shading','soft cel shading','subtle grain','color grading','film color grading','desaturated',
@@ -102,7 +103,7 @@ const styles = new Set([
   'semi-realistic anime','photorealistic','3d','visual novel art','visual novel cg','visual novel bg',
   'pastel colors','vibrant colors','limited palette','muted colors','high contrast','low contrast',
   'masterpiece','best quality','amazing quality','great quality','good quality','very aesthetic',
-  'aesthetic','absurdres','highres','incredibly absurdres','highly detailed','very detailed','depthness',
+  'top aesthetic','aesthetic','absurdres','highres','incredibly absurdres','highly detailed','very detailed','depthness',
 ]);
 function isStyle(tag) {
   const key=tag.toLowerCase().replace(/[_\s]+/g,' ');
@@ -111,6 +112,20 @@ function isStyle(tag) {
 export function styleTags(prompt) {
   if (typeof prompt!=='string' || prompt.length>65536) return '';
   return weightedTags(prompt.replace(/<\/?(?:artist|style)>/gi,','),isStyle);
+}
+
+// Only suggest short style-like tags from the base prompt. Never expose the
+// rest of an imported scene or send unselected candidates to the server.
+function possibleStyles(prompt) {
+  if (typeof prompt!=='string' || prompt.length>65536) return [];
+  const found=new Set();
+  const source=prompt.split(/\bText\s*:/i,1)[0].replace(/<\/?(?:artist|style)>/gi,',');
+  weightedTags(source,tag=>{
+    const key=tag.toLowerCase().replace(/[_\s]+/g,' ');
+    if (found.size<16 && !isStyle(tag) && /^[a-z][a-z -]{0,48} (?:style|shading|lighting|rendering|linework|lineart|coloring|palette|brushwork|illustration|painting|\(medium\))$/.test(key)) found.add(tag);
+    return false;
+  });
+  return [...found].map(value=>weightedTags(source,tag=>tag===value)).filter(s=>s && s.length<=128);
 }
 
 function json(text) {
@@ -216,7 +231,7 @@ export function samplingOf(value,model,{importing=false}={}) {
   return Object.keys(picked).length ? picked : null;
 }
 
-export async function inspectStyle(bytes,format,image) {
+export async function inspectStyle(bytes,format,image,options) {
   let meta;
   try { meta = format==='image/png' ? await pngText(bytes) : exif(bytes); }
   catch { meta={}; }
@@ -227,11 +242,11 @@ export async function inspectStyle(bytes,format,image) {
       if (embedded) meta={...embedded,...meta};
     } catch { return {model:'',artists:'',issue:'unreadable'}; }
   }
-  return styleFromMetadata(meta);
+  return styleFromMetadata(meta,options);
 }
 
 // Explore returns the same metadata as an embedded PNG or WebP comment.
-export function styleFromMetadata(value) {
+export function styleFromMetadata(value,{suggest=false}={}) {
   const meta=json(value) ?? {};
   const detail=json(meta.Comment);
   const source = String(meta.Source || detail?.model_name || '');
@@ -246,7 +261,8 @@ export function styleFromMetadata(value) {
   const uc=detail?.v4_negative_prompt?.caption?.base_caption ?? detail?.uc ?? detail?.negative_prompt;
   const negative=nai && typeof uc==='string' && uc.length<=negativeLimit ? uc : undefined;
   const style=nai && styleTags(prompt);
+  const suggestions=nai && suggest ? possibleStyles(prompt) : [];
   const issue=!nai ? 'missing' : !model ? 'version' : !artists && !style ? 'tags' : '';
-  return {model,artists,...(style && {style}),...(sampling && {sampling}),
+  return {model,artists,...(style && {style}),...(suggestions.length && {suggestions}),...(sampling && {sampling}),
     ...(negative!==undefined && {negative}),...(issue && {issue})};
 }

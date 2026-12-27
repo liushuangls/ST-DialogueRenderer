@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.40.8";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.40.8";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.40.8";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.40.8";
-import { findProfile, profileKey } from "../src/social-profile.js?v=2.40.8";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.40.9";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.40.9";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.40.9";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.40.9";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.40.9";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {

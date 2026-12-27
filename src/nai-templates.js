@@ -1,6 +1,6 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.40.8";
-import { imageErrorMessage } from "./image-service.js?v=2.40.8";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.8";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.40.9";
+import { imageErrorMessage } from "./image-service.js?v=2.40.9";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.9";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 export {label as naiModelLabel};
@@ -193,6 +193,10 @@ export function bindTemplates(root,panel,changed) {
       </div>
       <label>画师串<textarea class="bam-nai-tags" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 1.2::artist:...::"></textarea></label>
       <label>画风标签<textarea class="bam-nai-style" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 anime coloring, watercolor (medium), year 2025"></textarea></label>
+      <div class="bam-nai-suggestions" hidden>
+        <small>可能的画风标签 · 点击加入上方，未选的不会保存</small>
+        <div></div>
+      </div>
       <small>两栏至少填一栏。生图时会合并使用，保留各自的权重。</small>
       <label>负面提示词（UC）<textarea class="bam-nai-negative" maxlength="${negativeLimit}" rows="3" spellcheck="false" placeholder="留空则不使用负面提示词"></textarea></label>
       <div class="bam-line"><small class="bam-grow">留空可关闭负面提示词。</small>
@@ -226,6 +230,7 @@ export function bindTemplates(root,panel,changed) {
   const emptyHint='导入 NAI 原图或 Explore 作品链接，建立你的第一个模板。';
   const uploader=find('input[type=file]'),name=find('.bam-nai-name'),version=find('.bam-nai-version');
   const artists=find('.bam-nai-tags'),style=find('.bam-nai-style');
+  const suggestions=find('.bam-nai-suggestions');
   const negative=find('.bam-nai-negative');
   const advanced=bindSampling(find('.bam-nai-advanced'),version);
   const duplicate=find('.bam-nai-duplicate'),similar=find('.bam-nai-similar');
@@ -305,6 +310,7 @@ export function bindTemplates(root,panel,changed) {
     showLink(false);
     actions.hidden=!active();
     editor.querySelector('img').removeAttribute('src');
+    suggestions.lastElementChild.replaceChildren();
   }
   function reveal() {
     const scroller=root.closest('#bam-tab-gallery');
@@ -325,6 +331,22 @@ export function bindTemplates(root,panel,changed) {
     version.value=row.model;
     artists.value=row.artists || '';
     style.value=row.style || '';
+    suggestions.hidden=!row.suggestions?.length;
+    suggestions.lastElementChild.replaceChildren();
+    for (const tag of row.suggestions || []) {
+      const option=doc.createElement('button');
+      option.type='button';
+      option.textContent='+ '+tag;
+      option.onclick=()=>{
+        const next=[style.value.trim(),tag].filter(Boolean).join(', ');
+        if (next.length>style.maxLength) {note.textContent='画风标签最多 4000 字，请先精简。';reveal();return;}
+        style.value=next;
+        option.remove();
+        suggestions.hidden=!suggestions.lastElementChild.childElementCount;
+        checkTemplates();
+      };
+      suggestions.lastElementChild.append(option);
+    }
     negative.value=row.negative ?? defaultNegative;
     advanced.show(row);
     checkTemplates();
