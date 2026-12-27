@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.1";
-import { mergeAppearance } from "../src/appearance.js?v=2.41.1";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.41.1";
-import { imageHost } from "./image-host.js?v=2.41.1";
-import { contentId } from "../src/portrait-sources.js?v=2.41.1";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.2";
+import { mergeAppearance } from "../src/appearance.js?v=2.41.2";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.41.2";
+import { imageHost } from "./image-host.js?v=2.41.2";
+import { contentId } from "../src/portrait-sources.js?v=2.41.2";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.41.1";
-import { importExplore } from "../src/nai-import.js?v=2.41.1";
-import { AvatarDB } from "../src/storage.js?v=2.41.1";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.1";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.41.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.1";
-import { createExtension } from "../src/extension.js?v=2.41.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.1";
+import { ImageService } from "../src/image-service.js?v=2.41.2";
+import { importExplore } from "../src/nai-import.js?v=2.41.2";
+import { AvatarDB } from "../src/storage.js?v=2.41.2";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.2";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.2";
+import { parseDialogueLine } from "../src/protocol.js?v=2.41.2";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.2";
+import { createExtension } from "../src/extension.js?v=2.41.2";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.2";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.1";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.2";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.2";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.1");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.2");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -2776,6 +2776,7 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.equal(host.templateRequests.length,1);
     assert.deepEqual(host.templateRequests[0].body,{name:'冬日',model:'nai-diffusion-5-full',
       artists:'',style:'anime coloring, 1.2::year 2025 ::',preview:'ZmFrZQ==',negative:'watermark, film grain',
+      styleOptions:{source:'anime coloring, 1.2::year 2025 ::, fuzzy shading',words:['fuzzy shading']},
       sampling:{sampler:'k_euler_ancestral',noise_schedule:'karras',steps:23,scale:5,cfg_rescale:0}});
     find('.bam-nai-link').click();
     input.value=link;
@@ -2783,7 +2784,7 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.match(find('.bam-nai-duplicate').textContent,/冬日/);
     find('.bam-nai-suggestions button').click();
     assert.match(find('.bam-nai-style').value,/, fuzzy shading$/);
-    assert.ok(find('.bam-nai-suggestions').hidden);
+    assert.equal(find('.bam-nai-suggestions button').getAttribute('aria-pressed'),'true');
     find('.bam-nai-style').value='anime coloring, 1.2::year 2025 ::';
     const steps=find('[name=steps]');
     steps.value='24';
@@ -3456,9 +3457,26 @@ test('NAI imports ask the configured chat only about ambiguous terms, merge loca
     assert.equal(host.templateRequests.length,1);
     const body=host.templateRequests[0].body;
     assert.equal(body.style,'1.3::anime coloring::, night lighting');
-    assert.doesNotMatch(JSON.stringify(body),/cloud shading|private subject|styleSource|suggestions|保留第二个词/);
+    assert.doesNotMatch(JSON.stringify(body),/private subject|styleSource|suggestions|保留第二个词/);
+    assert.deepEqual(body.styleOptions,{source:'1.3::anime coloring, cloud shading::, night lighting',
+      words:['1.3::cloud shading::','night lighting']});
     q('.bam-nai-edit').click();
-    assert.ok(review.hidden);
+    assert.ok(!review.hidden);
+    assert.match(q('.bam-nai-suggestions summary').textContent,/1 \/ 2/);
+    q('.bam-nai-suggestions button[aria-pressed=false]').click();
+    assert.equal(style.value,'1.3::anime coloring, cloud shading::, night lighting');
+    q('.bam-nai-suggestions button:last-child').click();
+    assert.equal(style.value,'1.3::anime coloring, cloud shading::');
+    q('.bam-nai-store').click();await tick();
+    assert.equal(host.templateRequests[1].body.styleOptions,undefined);
+    await f.app.openManager({tab:'gallery'});await tick();
+    doc.querySelector('.bam-nai-open').click();
+    q('.bam-nai-grid button:last-child').click();
+    q('.bam-nai-edit').click();
+    assert.match(q('.bam-nai-suggestions button[aria-pressed=false]').textContent,/night lighting/);
+    assert.equal(q('.bam-nai-style').value,'1.3::anime coloring, cloud shading::');
+    q('.bam-nai-suggestions button:first-child').click();
+    assert.equal(q('.bam-nai-style').value,'1.3::anime coloring::');
     assert.equal(calls.length,4);
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}

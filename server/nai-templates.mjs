@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RequestError } from './errors.mjs';
-import { artistTags, naiStyleGroup, naiStyleGroups, negativeLimit, samplingOf, styleTags } from './nai-metadata.mjs';
+import { artistTags, naiStyleGroup, naiStyleGroups, negativeLimit, samplingOf, styleTags, validateStyleOptions } from './nai-metadata.mjs';
 import { inspectTemplate, toWebP } from './webp.mjs';
 
 export const naiModels=naiStyleGroups.flatMap(group=>group.models);
@@ -34,8 +34,8 @@ export async function readActiveTemplate(scope,id) {
   return row;
 }
 
-const summary=({id,name,artists,style='',model,negative,sampling,revision,created,disabled=false,randomEligible=true})=>
-  ({id,name,artists,style,model,negative,sampling,revision,created,disabled,randomEligible});
+const summary=({id,name,artists,style='',model,negative,sampling,revision,created,disabled=false,randomEligible=true,styleOptions},library=true)=>
+  ({id,name,artists,style,model,negative,sampling,revision,created,disabled,randomEligible,...(library && styleOptions && {styleOptions})});
 
 async function templateIds(scope) {
   try {
@@ -86,16 +86,17 @@ async function protectChoice(scope,config,item,nextModel,poolOnly=false) {
 export function registerTemplates(route,{mime,atomicWrite,connections,galleryStyles}) {
   route('post','/nai-templates',async(scope,req,res)=>{
     const items=[];
+    const library=req.body?.includeDisabled===true;
     for (const id of await templateIds(scope)) {
       const item=await readTemplate(scope,id);
-      if (!item.disabled || req.body?.includeDisabled===true) items.push(summary(item));
+      if (!item.disabled || library) items.push(summary(item,library));
     }
     if (items.length) {
       const styles=await galleryStyles(scope.dir);
       for (const item of items) item.imageCount=styles.get(item.id)?.count ?? 0;
       items.sort((a,b)=>b.imageCount-a.imageCount || a.created-b.created || a.id.localeCompare(b.id));
     }
-    res.json({items,separateStyle:true,advancedSettings:true,canDisable:true,canPool:true});
+    res.json({items,separateStyle:true,advancedSettings:true,canDisable:true,canPool:true,canKeepOptions:true});
   });
   route('get','/nai-preview/:id',async(scope,req,res)=>{
     const {preview}=await readTemplate(scope,req.params.id);
@@ -141,6 +142,10 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
     }
     const template={id:previous?.id ?? randomUUID(),model,name:name.trim(),artists:artists.trim(),style:style.trim(),
       preview:cover,negative,sampling,revision:randomUUID(),created:previous?.created ?? Date.now()};
+    if (req.body.styleOptions!==undefined) {
+      template.styleOptions=validateStyleOptions(req.body.styleOptions,style);
+      if (!template.styleOptions) throw new RequestError(400,'备选画风标签或权重分组无效，请检查原图后重新导入');
+    } else if (previous?.styleOptions) template.styleOptions=previous.styleOptions;
     if (previous?.randomEligible===false) template.randomEligible=false;
     if (previous?.disabled) template.disabled=true;
     await mkdir(directory(scope),{recursive:true,mode:0o700});

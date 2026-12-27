@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.1";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.1";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.2";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.2";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.41.1";
-import { registerImages } from "../server/index.mjs?v=2.41.1";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.41.1";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.41.1";
-import { openaiImages } from "../server/openai-images.mjs?v=2.41.1";
-import { publicError } from "../server/errors.mjs?v=2.41.1";
+import { toWebP } from "../server/webp.mjs?v=2.41.2";
+import { registerImages } from "../server/index.mjs?v=2.41.2";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.41.2";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.41.2";
+import { openaiImages } from "../server/openai-images.mjs?v=2.41.2";
+import { publicError } from "../server/errors.mjs?v=2.41.2";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -1797,4 +1797,45 @@ test('selected suggestions preserve original weighted groups, order, brackets an
   assert.equal(mergeStyleChoices('my own tag, CLOUD_SHADING',row.styleSource,[row.suggestions[0],row.suggestions[2]]),'my own tag, CLOUD_SHADING, [silk brushwork]');
   assert.equal(mergeStyleChoices(row.style,row.styleSource,[]),row.style);
   assert.equal(styleFromMetadata(sample).styleSource,undefined);
+});
+
+test('unselected style candidates stay in the private library, never in the render or unrelated account',async t=>{
+  const {send,api,mount,network,result}=await fixture(t);
+  const old=(await send('settings')).body;
+  const source='1.25::{anime coloring, silk shading}, year 2025 ::, night lighting';
+  const options={source,words:['1.25::{silk shading}::','night lighting']};
+  const item={model:naiV5,artists:'artist:sample',name:'青空',style:'1.25::{anime coloring}, year 2025 ::',preview:webp.toString('base64')};
+  const invalid=[
+    {source:source+', 1girl',words:options.words},
+    {source,words:['1.4::{silk shading}::']},
+    {source:'private subject',words:['private subject']},
+    {source,words:['night lighting','night lighting']},
+    {source,words:['night lighting, silk shading']},
+    {source:'a'.repeat(8193),words:['night lighting']},
+  ];
+  for (const styleOptions of invalid) assert.equal((await send('nai-save',{...item,styleOptions})).code,400);
+  const saved=(await send('nai-save',{...item,styleOptions:options})).body;
+  assert.deepEqual(saved.styleOptions,options);
+  const library=async()=> (await mount()('one','nai-templates',{includeDisabled:true})).body;
+  assert.equal((await library()).canKeepOptions,true);
+  assert.deepEqual((await library()).items[0].styleOptions,options);
+  assert.equal((await send('nai-templates')).body.items[0].styleOptions,undefined);
+  assert.deepEqual((await api('two','nai-templates',{includeDisabled:true})).body.items,[]);
+  const paused=(await send('nai-status',{id:saved.id,revision:saved.revision,disabled:true})).body;
+  const restored=(await send('nai-status',{...paused,disabled:false})).body;
+  const change={id:saved.id,revision:restored.revision,model:item.model,artists:item.artists,name:'新名字',style:item.style};
+  const updated=(await send('nai-save',change)).body;
+  assert.deepEqual(updated.styleOptions,options);
+  assert.equal((await send('nai-save',change)).code,409);
+  await send('settings',{save:{...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'test-nai'},
+    revision:old.api.revision,styleId:saved.id}});
+  assert.equal((await send('generate',payload)).code,202);
+  await result();
+  assert.doesNotMatch(network.at(-1).options.body,/night lighting|silk shading|styleOptions/);
+  const chosen=(await send('nai-save',{...change,revision:updated.revision,style:source})).body;
+  assert.deepEqual(chosen.styleOptions,options);
+  const nextId='e'.repeat(64);
+  assert.equal((await send('generate',{...payload,id:nextId})).code,202);
+  await result(nextId);
+  assert.ok(JSON.parse(network.at(-1).options.body).input.includes(source));
 });

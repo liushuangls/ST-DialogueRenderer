@@ -1,4 +1,4 @@
-import { imageErrorMessage } from "./image-service.js?v=2.41.1";
+import { imageErrorMessage } from "./image-service.js?v=2.41.2";
 
 export function bindAppearanceTrial(panel,view,existing) {
   const {root,signal}=view;

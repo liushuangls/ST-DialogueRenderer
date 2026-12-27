@@ -1,6 +1,6 @@
-import { storyCardScope } from "./context.js?v=2.41.1";
-import { bindTemplates } from "./nai-templates.js?v=2.41.1";
-import { bindImageRoutes } from "./image-routes.js?v=2.41.1";
+import { storyCardScope } from "./context.js?v=2.41.2";
+import { bindTemplates } from "./nai-templates.js?v=2.41.2";
+import { bindImageRoutes } from "./image-routes.js?v=2.41.2";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;

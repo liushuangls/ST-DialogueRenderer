@@ -242,6 +242,7 @@
 #bam-panel .bam-nai-review .bam-nai-decide { background:var(--solid);color:var(--on-solid);border-color:transparent }
 #bam-panel .bam-nai-review .bam-options { margin-top:4px;border:none;background:none }
 #bam-panel .bam-nai-review summary { font-size:13px;min-height:36px;color:var(--accent) }
+#bam-panel .bam-nai-suggestions button[aria-pressed=true] { background:var(--solid);color:var(--on-solid);border-color:transparent }
 #bam-panel .bam-nai-suggestions > div { display:flex;flex-wrap:wrap;gap:6px;margin-top:6px }
 #bam-panel .bam-nai-suggestions button { max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:36px;font-size:13px;background:var(--surface);color:var(--accent);padding:5px 10px }
 #bam-panel .bam-nai-grid button .bam-nai-count { position:absolute;top:7px;left:7px;margin:0;padding:2px 7px;border-radius:10px;background:rgba(15,24,22,.72);color:#fff;font:500 11px/16px system-ui;font-variant-numeric:tabular-nums }

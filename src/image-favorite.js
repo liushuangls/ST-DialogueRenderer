@@ -1,4 +1,4 @@
-import { button, icon } from "./story-cards.js?v=2.41.1";
+import { button, icon } from "./story-cards.js?v=2.41.2";
 
 export function showFavorite(star,active) {
   const title=active?'取消收藏':'收藏图片';

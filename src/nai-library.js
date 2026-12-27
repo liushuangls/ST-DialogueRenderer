@@ -1,5 +1,5 @@
-import { icon } from "./panel-view.js?v=2.41.1";
-import { naiStyleGroup } from "../server/nai-metadata.mjs?v=2.41.1";
+import { icon } from "./panel-view.js?v=2.41.2";
+import { naiStyleGroup, styleChoiceState } from "../server/nai-metadata.mjs?v=2.41.2";
 
 export const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 export const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
@@ -98,7 +98,8 @@ export function bindStyleBrowser(root,panel,{edit,toggle,togglePool,use,clearNot
       const title=doc.createElement('span');
       title.textContent=row.name;
       const detail=doc.createElement('small');
-      detail.textContent=label(row.model);
+      const available=row.styleOptions ? styleChoiceState(row.style,row.styleOptions.words).filter(t=>!t.selected).length : 0;
+      detail.textContent=label(row.model)+(available?' · 备选 '+available:'');
       btn.append(img,title,detail);
       if (Number.isInteger(row.imageCount)) {
         const count=doc.createElement('em');

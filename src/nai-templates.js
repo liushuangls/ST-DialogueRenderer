@@ -1,9 +1,9 @@
-import { bindStyleReview } from "./nai-review.js?v=2.41.1";
-import { importExplore, importTemplate } from "./nai-import.js?v=2.41.1";
-import { imageErrorMessage } from "./image-service.js?v=2.41.1";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.1";
+import { bindStyleReview } from "./nai-review.js?v=2.41.2";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.41.2";
+import { imageErrorMessage } from "./image-service.js?v=2.41.2";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.2";
 
-import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.1";
+import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.2";
 export {label as naiModelLabel};
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
 
@@ -354,7 +354,7 @@ export function bindTemplates(root,panel,changed) {
       tags:'已识别 '+label(row.model)+(row.suggestions?.length?'，仅找到待判断的画风词。':'，没有找到画师串或画风标签，请手动填写。'),
     }[row.issue];
     const extracted=row.artists && row.style?'画师串和画风标签':row.artists?'画师串':'画风标签';
-    note.textContent=warning || (row.id?'修改会同步到使用这个模板的设备。':'已提取'+extracted+'。保存时只上传模板信息和缩略图。');
+    note.textContent=warning || (row.id?'修改会同步到使用这个模板的设备。':'已提取'+extracted+'。保存时上传模板信息、备选标签和缩略图。');
     const missing=Object.keys(fields).filter(key=>row.sampling?.[key]===undefined).map(key=>fields[key]);
     if (row.negative===undefined) missing.unshift('负面提示词');
     if (missing.length) note.textContent+=' 缺失或不支持的参数已使用默认值（'+missing.join('、')+'）。';
@@ -440,6 +440,10 @@ export function bindTemplates(root,panel,changed) {
       const response=await post('templates',{includeDisabled:true});
       if (editing!==original) return ()=>{};
       rows=response.items;
+      if (!id && review.options) {
+        if (!response.canKeepOptions) throw new Error('请先更新绘境服务端，避免丢失备选标签。');
+        draft.styleOptions=review.options;
+      }
       const message=checkTemplates(draft);
       if (message && !doc.defaultView.confirm(message+(id?'仍要保存修改吗？':'仍要另存一份吗？'))) {
         return ()=>{

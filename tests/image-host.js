@@ -36,7 +36,7 @@ export function imageHost(context,generate) {
     if (url.endsWith('/nai-templates')) {
       const items=styles.filter(s=>body.includeDisabled || !s.disabled)
         .map(s=>({...s,imageCount:[...pictures.values()].filter(i=>styleKey(i)===s.id).length}));
-      return Response.json({items:items.sort((a,b)=>b.imageCount-a.imageCount),separateStyle:true,advancedSettings:true,canDisable:true,canPool:true});
+      return Response.json({items:items.sort((a,b)=>b.imageCount-a.imageCount),separateStyle:true,advancedSettings:true,canDisable:true,canPool:true,canKeepOptions:true});
     }
     if (url.endsWith('/nai-status')) {
       templateRequests.push({url,body});
@@ -52,7 +52,7 @@ export function imageHost(context,generate) {
       const item={...body,id:body.id || String(styles.length+1)};
       const i=styles.findIndex(row=>row.id===item.id);
       if (i<0) styles.push(item);
-      else { item.disabled=styles[i].disabled; item.randomEligible=styles[i].randomEligible; styles[i]=item; }
+      else { item.styleOptions ??= styles[i].styleOptions; item.disabled=styles[i].disabled; item.randomEligible=styles[i].randomEligible; styles[i]=item; }
       return Response.json(item);
     }
     if (url.endsWith('/nai-delete')) {
