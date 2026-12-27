@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.11";
-import { createExtension } from "../src/extension.js?v=2.40.11";
-import { MODULES } from "../src/modules.js?v=2.40.11";
-import { AvatarDB } from "../src/storage.js?v=2.40.11";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.11";
+import { imageHost } from "./image-host.js?v=2.40.12";
+import { createExtension } from "../src/extension.js?v=2.40.12";
+import { MODULES } from "../src/modules.js?v=2.40.12";
+import { AvatarDB } from "../src/storage.js?v=2.40.12";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.12";
 
 const output = document.getElementById('result');
 const passes = [];

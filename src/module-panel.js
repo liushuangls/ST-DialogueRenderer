@@ -1,11 +1,11 @@
-import { bindImagePanel } from "./image-panel.js?v=2.40.11";
-import { connectionProfiles } from "./appearance-ai.js?v=2.40.11";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.11";
-import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.40.11";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.11";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.11";
-import { decorateMessage } from "./dom-renderer.js?v=2.40.11";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.11";
+import { bindImagePanel } from "./image-panel.js?v=2.40.12";
+import { connectionProfiles } from "./appearance-ai.js?v=2.40.12";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.12";
+import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, routedPrompt } from "./modules.js?v=2.40.12";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.12";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.12";
+import { decorateMessage } from "./dom-renderer.js?v=2.40.12";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.12";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -210,6 +210,11 @@ export function bindModules(panel) {
       const label = id === NAI_IMAGE_PROMPT.id ? 'NAI' : id === ROUTED_IMAGE_PROMPT.id ? '分类配图' : '通用';
       // A settings refresh on another device must not discard a draft or switch its save target.
       template.hidden = id !== active.id && !template.classList.contains('bam-dirty');
+      if (id===ROUTED_IMAGE_PROMPT.id && id===active.id && !template.classList.contains('bam-dirty')) {
+        const editor=template.querySelector('textarea');
+        const value=panel.getSettings().modulePrompts[id] ?? active.prompt;
+        if (editor.value!==value) editor.value=value;
+      }
       template.querySelector('summary').textContent = id === active.id
         ? '编辑提示词 · ' + label : label + '提示词 · 未保存，当前未使用';
     }
@@ -316,7 +321,8 @@ export function bindModules(panel) {
     const note = template.querySelector('[role=status]');
     const editor = template.querySelector('textarea');
     const save = template.querySelector('.bam-save-module');
-    const value = () => panel.getSettings().modulePrompts[id] ?? prompt;
+    const defaultPrompt = () => id===ROUTED_IMAGE_PROMPT.id ? routedPrompt(panel.imageService.config.routes) : prompt;
+    const value = () => panel.getSettings().modulePrompts[id] ?? defaultPrompt();
     editor.value = value();
     const edited = () => {
       const changed = editor.value !== value();
@@ -328,13 +334,13 @@ export function bindModules(panel) {
     };
     editor.addEventListener('input', edited);
     template.querySelector('.bam-reset-module').addEventListener('click', () => {
-      editor.value = prompt;
+      editor.value = defaultPrompt();
       edited();
     });
     save.addEventListener('click', async () => {
       if (!editor.value.trim()) { note.textContent = '提示词不能为空'; return; }
       const modulePrompts = { ...panel.getSettings().modulePrompts };
-      if (editor.value === prompt) delete modulePrompts[id];
+      if (editor.value === defaultPrompt()) delete modulePrompts[id];
       else modulePrompts[id] = editor.value;
       save.disabled = true;
       try {

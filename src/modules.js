@@ -1,9 +1,14 @@
-const imageMoments = `根据剧情自然、主动地配图，优先捕捉以下画面。
+const standardPacing='不同场景或画面变化明显的关键时刻可分别配图。避免重复相似画面，不为配图刻意改变剧情。';
+const naiPacing=`有鲜明画面的正文主动写 @image，日常里不经意的回眸、忍不住的笑也值得画，不必等到剧情高潮。
+普通回复通常不超过 3 张，按实际看点取舍，不必凑满。短对白、平淡过渡可不画。同一动作的连续细节只挑最精彩的瞬间，避免仅换角度重复画。
+同一场景里，动作和对方的反应各有看点时可分别配图。长剧情有明显转场或新的关键事件时可酌情多配，不为配图刻意改变剧情。`;
+
+const imageMoments=(pacing=standardPacing)=>`根据剧情自然、主动地配图，优先捕捉以下画面。
 - 人物登场、造型变化、关键动作、情绪转折、重要互动。
 - 能展现人物外貌、身材、气质、穿搭、神态和独特魅力的瞬间，包括日常中不经意流露的吸引力与反差感。
 - 富有氛围感、视觉冲击力或情感张力的场景，以及具有剧情意义的环境和物品。
 
-不同场景或画面变化明显的关键时刻可分别配图。避免重复相似画面，不为配图刻意改变剧情。优先遵循用户的配图要求。
+${pacing}优先遵循用户的配图要求。
 
 每张图片独占一行，紧跟对应段落。动态、帖子、新闻的配图紧跟原文，放在互动前。`;
 
@@ -20,7 +25,7 @@ export const NAI_IMAGE_PROMPT = {
   id:'imageNai', name:'NAI 剧情图片',
   chatPrompt:'聊天发图沿用剧情图片的场景和人物分组，发送者不一定出镜。格式为 @image:会话|发送者|出镜角色|中文图注 @frame:square @nai:场景提示词;人物标签',
   prompt:`[剧情图片 · NovelAI]
-${imageMoments}
+${imageMoments(naiPacing)}
 @image:出镜角色|中文图注 @frame:portrait @nai:场景提示词;人物标签
 每张图用中文简述一个可见瞬间，图注后空格接画幅，再空格接 @nai:，整条写在同一行。${naiGroups}
 
@@ -31,14 +36,26 @@ ${imageMoments}
 @appearance:陈砚|short hair, brown hair`,
 };
 
+const naiRatings=routes=>Object.keys(routes).filter(r=>routes[r].format==='novelai');
+
+export function routedPrompt(routes) {
+  const nai=routes ? naiRatings(routes) : [];
+  let pacing=standardPacing;
+  if (nai.length===2) pacing=naiPacing;
+  else if (nai.length===1) {
+    pacing+=`\n先按画面内容如实分类，不为配图改变分类。仅对 @rating:${nai[0]} 的画面采用以下节奏。\n${naiPacing}`;
+  }
+  return `[剧情图片 · 逐张分类]
+${imageMoments(pacing)}
+@image:出镜角色|中文画面描述 @frame:landscape @rating:sfw
+只列画面中的人物，按从左到右用顿号分隔，无人填 -。中文描述独立写清画面主体、衣着、动作、视线、环境和光线。画幅选 portrait、square 或 landscape。
+每张图只按本图可见内容分类，同一回复可以混用。日常、风景等普通画面用 @rating:sfw，成人私密、裸露、性暗示或血腥等不宜公开展示的画面用 @rating:nsfw。分类放在画幅之后，每图只写一个。不确定时省略分类，留给用户手动选择。`;
+}
+
 export const ROUTED_IMAGE_PROMPT={
   id:'imageRouted',name:'分类配图',
   chatPrompt:'聊天发图用 @image:会话|发送者|出镜角色|中文画面描述 @frame:square @rating:sfw，分类、画幅与追加提示词按剧情图片规则逐张选择。发送者不一定出镜。',
-  prompt:`[剧情图片 · 逐张分类]
-${imageMoments}
-@image:出镜角色|中文画面描述 @frame:landscape @rating:sfw
-只列画面中的人物，按从左到右用顿号分隔，无人填 -。中文描述独立写清画面主体、衣着、动作、视线、环境和光线。画幅选 portrait、square 或 landscape。
-每张图只按本图可见内容分类，同一回复可以混用。日常、风景等普通画面用 @rating:sfw，成人私密、裸露、性暗示或血腥等不宜公开展示的画面用 @rating:nsfw。分类放在画幅之后，每图只写一个。不确定时省略分类，留给用户手动选择。`,
+  prompt:routedPrompt(),
 };
 
 export function usesNai(config) {
@@ -46,13 +63,13 @@ export function usesNai(config) {
 }
 
 export function routedInstructions(routes) {
-  const nai=Object.keys(routes).filter(r=>routes[r].format==='novelai');
+  const nai=naiRatings(routes);
   if (!nai.length) return '';
   return '\n仅'+nai.map(r=>' @rating:'+r).join(' 和')+' 的图片在分类后同一行追加 @nai:场景提示词;人物标签。其他分类只用中文画面描述。\n'+naiGroups;
 }
 
 export function imagePrompt(config) {
-  if (config.mode!=='off' && config.routes) return ROUTED_IMAGE_PROMPT;
+  if (config.mode!=='off' && config.routes) return {...ROUTED_IMAGE_PROMPT,prompt:routedPrompt(config.routes)};
   return config.mode !== 'off' && config.api?.format === 'novelai' ? NAI_IMAGE_PROMPT : moduleFor('image');
 }
 
@@ -117,7 +134,7 @@ export const MODULES = [
     sample:'@image:-|雨后的书店门口，蓝伞靠着木门，玻璃上挂着水珠。',
     examples:[['聊天','@image:摄影社|林雪|陈砚|陈砚站在书店窗前，举着刚买的画册。']],
     prompt:`[剧情图片]
-${imageMoments}
+${imageMoments()}
 图注后用空格接画幅标记，按构图三选一：全身、穿搭用 @frame:portrait，特写、自拍用 @frame:square，多人互动、风景用 @frame:landscape。
 @image:出镜角色|画面描述 @frame:landscape
 出镜角色只填画面中实际出现且需要保持形象一致的人名，多人用顿号分隔，无人或仅展示物景填 -。

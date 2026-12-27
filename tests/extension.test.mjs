@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.11";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.11";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.40.11";
-import { imageHost } from "./image-host.js?v=2.40.11";
-import { contentId } from "../src/portrait-sources.js?v=2.40.11";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.12";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.12";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.40.12";
+import { imageHost } from "./image-host.js?v=2.40.12";
+import { contentId } from "../src/portrait-sources.js?v=2.40.12";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.11";
-import { importExplore } from "../src/nai-import.js?v=2.40.11";
-import { AvatarDB } from "../src/storage.js?v=2.40.11";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.11";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.11";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.11";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.11";
-import { createExtension } from "../src/extension.js?v=2.40.11";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.11";
+import { ImageService } from "../src/image-service.js?v=2.40.12";
+import { importExplore } from "../src/nai-import.js?v=2.40.12";
+import { AvatarDB } from "../src/storage.js?v=2.40.12";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.12";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.12";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.12";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.12";
+import { createExtension } from "../src/extension.js?v=2.40.12";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.12";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.11";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.11";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.12";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.12";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.11");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.12");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1694,6 +1694,69 @@ test('image format switches preview CPA paths without copying keys or losing uns
   } finally { host.restore(); await f.close(); }
 });
 
+test('only NAI gets the soft three-picture guidance and routed drafts stay editable on profile changes',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window;
+    const prompt=()=>f.prompts.get(PROMPT_IDS.image).text;
+    const nai={format:'novelai',styleId:'1'},random={format:'novelai',randomVersion:'v4.5'};
+    const gpt={format:'openai',model:'gpt-image-2.6-sunburst'},banana={format:'gemini',model:'gemini-nano-banana-3'};
+    Object.assign(host.settings.api,{format:'novelai',followNaiStyle:true});
+    Object.assign(host.settings,{mode:'auto',styleId:'1',model:'nai-diffusion-5-full',models:host.settings.api.formats[2].models,
+      routes:{sfw:{...nai,followStyle:true},nsfw:random}});
+    await f.app.openManager({tab:'gallery'});await tick();
+    const box=win.document.querySelector('[data-template=imageRouted]');
+    const editor=box.querySelector('textarea');
+    const save=box.querySelector('.bam-save-module');
+    const refresh=async(sfw,nsfw)=>{
+      host.settings.routes={sfw,nsfw};
+      win.dispatchEvent(new win.Event('online'));await tick();
+    };
+    const soft=/普通回复通常不超过 3 张.*不必凑满/;
+    assert.match(prompt(),soft);
+    assert.match(prompt(),/短对白、平淡过渡可不画/);
+    assert.match(prompt(),/同一场景.*反应.*分别配图.*长剧情.*酌情多配/);
+    assert.match(prompt(),/优先遵循用户的配图要求/);
+    assert.doesNotMatch(prompt(),/仅对 @rating:|至少.*张|每次.*必须/);
+    assert.ok(prompt().startsWith(editor.value));
+    await refresh(gpt,nai);
+    assert.match(prompt(),/仅对 @rating:nsfw 的画面采用以下节奏/);
+    assert.match(editor.value,soft);
+    assert.ok(prompt().startsWith(editor.value));
+    await refresh(random,banana);
+    assert.match(prompt(),/仅对 @rating:sfw 的画面采用以下节奏/);
+    assert.ok(prompt().startsWith(editor.value));
+    await refresh(gpt,banana);
+    assert.doesNotMatch(prompt(),soft);
+    assert.equal(editor.value,prompt());
+    const custom='仅按我的要求配图。';
+    editor.value=custom;
+    editor.dispatchEvent(new win.Event('input'));
+    await refresh(nai,random);
+    assert.equal(editor.value,custom);
+    assert.match(prompt(),soft);
+    save.click();await tick();
+    assert.ok(prompt().startsWith(custom));
+    assert.doesNotMatch(prompt(),soft);
+    assert.match(prompt(),/@nai:/);
+    box.querySelector('.bam-reset-module').click();
+    assert.match(editor.value,soft);
+    save.click();await tick();
+    assert.ok(prompt().startsWith(editor.value));
+    assert.deepEqual(f.context.extensionSettings.dialogue_renderer.modulePrompts,{});
+    assert.equal(host.requests.length,0);
+    // A longer reply can still request more pictures than the prompt suggests.
+    const lines=['码头','渡轮','海岛','灯塔'].map((name,i)=>
+      '@image:-|'+name+' @frame:landscape @rating:sfw @nai:no humans, '+['dock','ferry','island','lighthouse'][i]);
+    f.context.chat[0].mes=lines.join('\n');
+    win.document.querySelector('.mes_text').innerHTML=lines.map(line=>'<p>'+line+'</p>').join('');
+    for (const received of f.events.get('received')) received(0,'normal');
+    await tick();
+    assert.equal(host.requests.length,4);
+    assert.ok(host.requests.every(({body})=>body.format==='novelai' && body.automatic));
+  } finally {host.restore();await f.close();}
+});
+
 test('SFW and NSFW share a reply but route independently, and unlabeled images wait for manual selection',async()=>{
   const f=await fixture(),host=imageHost(f.context);
   try {
@@ -2377,6 +2440,7 @@ test('NAI keeps English scene prose together and binds prop and action tags to t
     const prompt=f.prompts.get(PROMPT_IDS.image).text;
     assert.match(prompt,/主动地配图/);
     assert.match(prompt,/独特魅力/);
+    assert.match(prompt,/普通回复通常不超过 3 张.*不必凑满/);
     assert.match(prompt,/source#hug.*target#hug/);
     assert.doesNotMatch(prompt,/画面描述应独立、具体/);
     assert.match(f.prompts.get(PROMPT_IDS.chat).text,/@image:会话.* @nai:场景提示词;人物标签/);

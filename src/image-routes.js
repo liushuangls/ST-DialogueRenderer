@@ -1,4 +1,4 @@
-import { naiStyleGroups } from "../server/nai-metadata.mjs?v=2.40.11";
+import { naiStyleGroups } from "../server/nai-metadata.mjs?v=2.40.12";
 
 // Each choice points to a saved API profile. URLs and credentials stay in the API editor.
 export function imageProfiles(config) {
