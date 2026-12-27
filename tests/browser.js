@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.41.5";
-import { createExtension } from "../src/extension.js?v=2.41.5";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.41.5";
-import { AvatarDB } from "../src/storage.js?v=2.41.5";
-import { buildColorConfigKey } from "../src/context.js?v=2.41.5";
+import { imageHost } from "./image-host.js?v=2.41.6";
+import { createExtension } from "../src/extension.js?v=2.41.6";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.41.6";
+import { AvatarDB } from "../src/storage.js?v=2.41.6";
+import { buildColorConfigKey } from "../src/context.js?v=2.41.6";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -895,7 +895,7 @@ try {
     await closeDesign();
     actorRow().querySelector('.bam-person-design').click();
     await until(()=>designView()?.querySelector('.bam-current-image strong').textContent==='参考专属图');
-    check(designView().querySelector('[role=switch]').checked && fits(designView().querySelector('.bam-portrait-form')),'assigned reference');
+    check(designView().querySelector('.bam-current-image [role=switch]').checked && fits(designView().querySelector('.bam-portrait-form')),'assigned reference');
     designView().querySelector('.bam-tool-gallery').click();
     await until(()=>viewer()?.querySelector('.bam-gallery-tile'));
     viewer().querySelector('.bam-gallery-types [value=avatar]').click();

@@ -1,8 +1,8 @@
-import { storyCardScope } from "./context.js?v=2.41.5";
-import { contentId } from "./portrait-sources.js?v=2.41.5";
-import { speakerName } from "./role-rules.js?v=2.41.5";
-import { frameFor } from "./appearance.js?v=2.41.5";
-import { storyConfig, storyDraft } from "./story-generation.js?v=2.41.5";
+import { storyCardScope } from "./context.js?v=2.41.6";
+import { contentId } from "./portrait-sources.js?v=2.41.6";
+import { speakerName } from "./role-rules.js?v=2.41.6";
+import { frameFor } from "./appearance.js?v=2.41.6";
+import { storyConfig, storyDraft } from "./story-generation.js?v=2.41.6";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -164,7 +164,7 @@ export class ImageService {
     return result;
   }
 
-  async generateAvatar(name,prompt,url,signal,card,avatarRoute,progress) {
+  async generateAvatar(name,prompt,url,signal,card,avatarRoute,progress,avatarAppearance) {
     if (!this.avatarEnabled) throw new Error('请先在「图库 → 剧情图片设置」开启 AI 生图');
     const api=this.config.api;
     if (avatarRoute && !api?.avatarModel) throw new Error('请更新绘境服务端后再选择头像模型');
@@ -172,7 +172,8 @@ export class ImageService {
     const ref = this.config.references && url ? await reference(url,name,requestSignal(signal),url.startsWith(prefix+'/file/')?'gallery':'portrait') : null;
     if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请重新打开形象设计。');
     return this.previewImage('avatar',{card,description:prompt.trim(),participants:[name],references:ref?[ref]:[],
-      revision:api?.avatarModel ? api.revision : undefined,avatarRoute},signal,progress,'正在生成头像…');
+      revision:api?.avatarModel ? api.revision : undefined,avatarRoute,
+      avatarAppearance:(avatarRoute?.format ?? api?.format)==='novelai' ? avatarAppearance ?? undefined : undefined},signal,progress,'正在生成头像…');
   }
 
   cancel() {
@@ -206,7 +207,7 @@ export class ImageService {
   async redraw(item,signal,edits,progress) {
     const {id,version,card,description,participants} = item;
     if (item.type === 'avatar') {
-      const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card,edits?.avatarRoute,progress);
+      const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card,edits?.avatarRoute,progress,item.avatarAppearance);
       if (!created.id) throw new Error('未确认新头像已入库，请刷新图库并检查绘境服务端版本');
       return created.id;
     }

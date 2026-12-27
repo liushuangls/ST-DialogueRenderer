@@ -1,9 +1,10 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.41.5";
-import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.41.5";
-import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.41.5";
-import { escapeText, icon } from "./panel-view.js?v=2.41.5";
-import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.41.5";
-import { openAppearanceTool } from "./appearance-tool.js?v=2.41.5";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.41.6";
+import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.41.6";
+import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.41.6";
+import { escapeText, icon } from "./panel-view.js?v=2.41.6";
+import { appearanceBook, appearanceFor, appearanceScope } from "./appearance.js?v=2.41.6";
+import { editableProfile } from "./portrait-tags.js?v=2.41.6";
+import { openAppearanceTool } from "./appearance-tool.js?v=2.41.6";
 
 export async function assignFromGroup(db, scope, group, names, useGlobal, progress) {
   if (!group?.items.length) throw new Error('这个分组没有可用头像');
@@ -61,10 +62,6 @@ export function bindRoles(panel) {
       return;
     }
     const destination=scope;
-    const current=()=>appearanceFor(getRules()[area],role);
-    const inherited=()=>area!==GLOBAL_CHAR_ID && !current()
-      ? appearanceBook(getCurrentContext(),getRules(),fallback).lookup(role) : null;
-    let saved=current();
     const check=()=>{
       if (!root.isConnected || scope!==destination || panel._getActiveCharId()!==destination ||
           (area!==GLOBAL_CHAR_ID && appearanceScope(getCurrentContext())!==area)) {
@@ -73,15 +70,7 @@ export function bindRoles(panel) {
     };
     close();
     openAppearanceTool(panel,{name:role,scope,scopeLabel:area===GLOBAL_CHAR_ID?'全局':area.startsWith('group:')?'本群':'本卡',
-      initial,check,existing:saved?.tags || inherited()?.tags || '',locked:!!saved?.locked,local:!!saved,
-      async apply(tags,locked) {
-        check();
-        if (saved?.tags!==current()?.tags || saved?.locked!==current()?.locked) throw new Error('档案已变更，请重新打开角色设置。');
-        await persist(area,withAppearance(getRules()[area],role,tags,locked));
-        saved=current();
-        await panel._refreshList();
-        return saved?.tags || inherited()?.tags || '';
-      },
+      initial,check,tagProfile:editableProfile(panel,area,role),
     });
   }
   function aliases(name) {

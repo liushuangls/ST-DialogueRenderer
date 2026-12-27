@@ -1,11 +1,12 @@
-import { chosenProfile } from "./ai-connection.js?v=2.41.5";
-import { getCurrentContext } from "./context.js?v=2.41.5";
-import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.41.5";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.41.5";
-import { bindPortraitTool } from "./portrait-tool.js?v=2.41.5";
-import { icon } from "./panel-view.js?v=2.41.5";
+import { chosenProfile } from "./ai-connection.js?v=2.41.6";
+import { getCurrentContext } from "./context.js?v=2.41.6";
+import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.41.6";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.41.6";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.41.6";
+import { icon } from "./panel-view.js?v=2.41.6";
 
-export function openAppearanceTool(panel,{name,scope,scopeLabel,initial,existing,locked,local,check:checkRole,apply}) {
+export function openAppearanceTool(panel,{name,scope,scopeLabel,initial,tagProfile,check:checkRole}) {
+  let {tags:existing,locked,local}=tagProfile.current;
   const doc=panel.document;
   let busy=false,saving=false,proposal,trial;
   const view=panel.gallery.overlay('形象设计',()=>{
@@ -81,7 +82,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,initial,existing
   box.value=existing;
   lock.checked=locked;
   const tagsChanged=()=>box.value.trim()!==existing || lock.checked!==locked;
-  const portrait=bindPortraitTool(panel,view,{name,scope,check,perform,message,tags:()=>existing,showCurrent(url){
+  const portrait=bindPortraitTool(panel,view,{name,scope,check,perform,message,tagProfile,tagsChanged,applyTags,showCurrent(url){
     photo.disabled=!url;
     current.hidden=!url;
     photo.querySelector('svg').style.display=url?'none':'';
@@ -199,16 +200,20 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,initial,existing
     update();
   }
   find('.bam-design-reset').onclick=reset;
+  async function applyTags(tags,nextLock=false) {
+    check();
+    existing=await tagProfile.save(tags,nextLock);
+    check();
+    ({local,locked}=tagProfile.current);
+    reset();
+  }
   function save(remove) {
     return perform(async()=>{
       const tags=remove?'':box.value.trim().replace(/[\r\n，]+/g,', ');
       if (!remove && (!tags || tags.length>600 || /[|;；<>@]|\p{Script=Han}/u.test(tags))) throw new Error('请在上方用中文描述要求，让 AI 生成英文标签。');
       if (remove && !doc.defaultView.confirm('删除「'+name+'」的外貌档案？下次出镜时可以重新建立。')) return;
-      existing=await apply(tags,lock.checked);
-      check();
-      local=!remove;
-      locked=!remove && lock.checked;
-      reset();
+      await applyTags(tags,lock.checked);
+      await panel._refreshList();
       message(remove?'已删除档案。':'已保存 NAI 英文标签。');
     },true);
   }

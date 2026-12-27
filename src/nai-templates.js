@@ -1,9 +1,9 @@
-import { bindStyleReview } from "./nai-review.js?v=2.41.5";
-import { exploreURL, importExplore, importTemplate } from "./nai-import.js?v=2.41.5";
-import { imageErrorMessage } from "./image-service.js?v=2.41.5";
-import { defaultNegative, defaultSampling, negativeLimit, newStyleChoices, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.5";
+import { bindStyleReview } from "./nai-review.js?v=2.41.6";
+import { exploreURL, importExplore, importTemplate } from "./nai-import.js?v=2.41.6";
+import { imageErrorMessage } from "./image-service.js?v=2.41.6";
+import { defaultNegative, defaultSampling, negativeLimit, newStyleChoices, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.6";
 
-import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.5";
+import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.6";
 export {label as naiModelLabel};
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
 

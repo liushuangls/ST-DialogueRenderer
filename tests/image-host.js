@@ -106,7 +106,8 @@ export function imageHost(context,generate) {
       const imageId=version.padStart(64,'0');
       portraits.set(imageId,blob);
       pictures.set(imageId,{id:imageId,type:'avatar',version,fileSize:blob.size,card:body.card,time:Date.now(),model:settings.model,
-        description:body.description,participants:body.participants,prompt:body.description});
+        description:body.description,participants:body.participants,prompt:body.description,
+        format:body.avatarRoute?.format ?? settings.api.format,avatarAppearance:body.avatarAppearance});
       return new Response(blob,{headers:{'X-Huijing-Image-Id':imageId,'X-Huijing-Image-Version':version}});
     }
     if (url.endsWith('/favorite')) {

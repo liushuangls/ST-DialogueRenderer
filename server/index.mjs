@@ -1,5 +1,6 @@
 import { registerTemplates } from './nai-templates.mjs';
 import { defaultNegative, negativeLimit } from './nai-metadata.mjs';
+import { validAvatarAppearance } from './nai-guidance.mjs';
 import { cardScope, galleryItem, picturePath, registerGallery, result, savePicture } from './gallery.mjs';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -201,6 +202,13 @@ export function registerImages(router,readSecret,options={}) {
     if (state.mode === 'off') throw new RequestError(409,'请先开启 AI 生图');
     const input = parseInput(req.body || {},state.references);
     if (input.participants.length !== 1 || input.references.length > 1) throw new RequestError(400,'头像只支持单人');
+    // Null distinguishes a known absence of stable traits from older gallery records.
+    let avatarAppearance=format==='novelai' ? null : undefined;
+    if (req.body.avatarAppearance!==undefined) {
+      if (format!=='novelai' || !validAvatarAppearance(req.body.avatarAppearance)) throw new RequestError(400,'头像外貌标签无效');
+      const {tags,summary}=req.body.avatarAppearance;
+      avatarAppearance={tags,summary};
+    }
     const card = req.body.card === 'global' ? 'global' : cardScope(req.body.card);
     const {description} = input;
     const id = randomBytes(32).toString('hex');
@@ -209,7 +217,7 @@ export function registerImages(router,readSecret,options={}) {
     if (!connection.style) input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
     const path=picturePath(scope.dir,id);
     const job=enqueue(scope.dir,connection,async()=>{
-      const bytes=await renderAndSave(path,provider,connection,input,{type:'avatar',card,format,description});
+      const bytes=await renderAndSave(path,provider,connection,input,{type:'avatar',card,format,description,avatarAppearance});
       return {bytes,id,version:(await result(path)).version};
     },{type:'avatar',card,participants:input.participants});
     return deliver(scope.dir,job,req.body.poll,res);

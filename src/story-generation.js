@@ -1,7 +1,7 @@
-import { storyCardScope } from "./context.js?v=2.41.5";
-import { appearanceBook, mergeAppearance } from "./appearance.js?v=2.41.5";
-import { SETTINGS_KEY } from "./settings.js?v=2.41.5";
-import { usesNai } from "./modules.js?v=2.41.5";
+import { storyCardScope } from "./context.js?v=2.41.6";
+import { appearanceBook, mergeAppearance } from "./appearance.js?v=2.41.6";
+import { SETTINGS_KEY } from "./settings.js?v=2.41.6";
+import { usesNai } from "./modules.js?v=2.41.6";
 
 // Keep the account connection untouched. Only story requests can have a card override.
 export function storyConfig(config,card) {

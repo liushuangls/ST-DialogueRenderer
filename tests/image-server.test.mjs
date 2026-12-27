@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.5";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.5";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.6";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.6";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.41.5";
-import { registerImages } from "../server/index.mjs?v=2.41.5";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.41.5";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.41.5";
-import { openaiImages } from "../server/openai-images.mjs?v=2.41.5";
-import { publicError } from "../server/errors.mjs?v=2.41.5";
+import { toWebP } from "../server/webp.mjs?v=2.41.6";
+import { registerImages } from "../server/index.mjs?v=2.41.6";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.41.6";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.41.6";
+import { openaiImages } from "../server/openai-images.mjs?v=2.41.6";
+import { publicError } from "../server/errors.mjs?v=2.41.6";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -265,8 +265,14 @@ test('avatar model overrides use saved profiles and templates without changing d
   }
   assert.equal((await send('avatar',{...input,revision:'old',avatarRoute:gpt})).code,409);
   assert.equal(upstream.length+network.length,0);
-  const create=async (avatarRoute,refs=[])=>{
-    const r=await send('avatar',{...input,avatarRoute,references:refs});
+  const avatarAppearance={tags:'short hair, green eyes',summary:'短发，绿色眼睛'};
+  for (const bad of [{tags:'bad;@image:private'},{tags:'1girl, artist:abc'},{tags:1},{tags:'a'.repeat(601)}]) {
+    assert.equal((await send('avatar',{...input,avatarRoute:nai,avatarAppearance:bad})).code,400);
+  }
+  assert.equal((await send('avatar',{...input,avatarRoute:gpt,avatarAppearance})).code,400);
+  assert.equal(upstream.length+network.length,0);
+  const create=async (avatarRoute,refs=[],appearance)=>{
+    const r=await send('avatar',{...input,avatarRoute,references:refs,avatarAppearance:appearance});
     assert.equal(r.code,200);
     const {items}= (await send('gallery',{type:'avatar'})).body;
     return items.find(i=>i.id===r.headers['X-Huijing-Image-Id']);
@@ -279,7 +285,9 @@ test('avatar model overrides use saved profiles and templates without changing d
   assert.equal((await create(gemini,refs)).model,banana);
   assert.equal(upstream[1].url,'/v1beta/models/'+banana+':generateContent');
   assert.equal(JSON.parse(upstream[1].data).contents[0].parts[0].inlineData.data,b64);
-  const alternate=await create(nai,refs);
+  const alternate=await create(nai,refs,avatarAppearance);
+  assert.deepEqual(alternate.avatarAppearance,avatarAppearance);
+  assert.doesNotMatch(network[0].options.body,/avatarAppearance|绿色眼睛|short hair, green eyes/);
   assert.equal(alternate.styleId,second.id);
   assert.equal(alternate.model,naiV45);
   assert.match(JSON.parse(network[0].options.body).input,/artist:second/);

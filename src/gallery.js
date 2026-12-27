@@ -1,15 +1,16 @@
-import { openImageTasks } from "./image-tasks.js?v=2.41.5";
-import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.41.5";
-import { portraitCopy } from "./image-utils.js?v=2.41.5";
-import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.41.5";
-import { editImage } from "./image-editor.js?v=2.41.5";
-import { naiModelLabel } from "./nai-templates.js?v=2.41.5";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.41.5";
-import { canonicalName } from "./role-rules.js?v=2.41.5";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.5";
-import { icon } from "./panel-view.js?v=2.41.5";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.5";
-import { icon as storyIcon } from "./story-cards.js?v=2.41.5";
+import { openImageTasks } from "./image-tasks.js?v=2.41.6";
+import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.41.6";
+import { portraitCopy } from "./image-utils.js?v=2.41.6";
+import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.41.6";
+import { editImage } from "./image-editor.js?v=2.41.6";
+import { naiModelLabel } from "./nai-templates.js?v=2.41.6";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.41.6";
+import { canonicalName } from "./role-rules.js?v=2.41.6";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.6";
+import { bindPortraitTags, editableProfile, galleryAppearance } from "./portrait-tags.js?v=2.41.6";
+import { icon } from "./panel-view.js?v=2.41.6";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.6";
+import { icon as storyIcon } from "./story-cards.js?v=2.41.6";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -440,6 +441,7 @@ export function bindGallery(panel) {
           <select aria-label="指定范围"></select>
           <input type="text" list="bam-gallery-names" placeholder="填写角色名" aria-label="指定角色名">
           <datalist id="bam-gallery-names"></datalist>
+          <div class="bam-portrait-tags" hidden></div>
           <button class="bam-primary" type="button">确认</button>
         </div>
         <small class="bam-gallery-note" role="status"></small>
@@ -453,6 +455,7 @@ export function bindGallery(panel) {
     const input = target.querySelector('input');
     const scope = target.querySelector('select');
     const accept = target.querySelector('button');
+    const review = bindPortraitTags(target.querySelector('.bam-portrait-tags'));
     const actions = find('.bam-gallery-actions');
     const redraw = find('[data-action=redraw]');
     const star=favoriteButton(doc);
@@ -560,6 +563,16 @@ export function bindGallery(panel) {
       if (current !== nameRevision) return;
       selectOptions(find('datalist'),rows.map(r=>[r.displayName,r.displayName]));
     }
+    let tagTarget;
+    const targetName=()=>canonicalName(panel.getSettings().portraitRules?.[scope.value],input.value.trim());
+    function compareTags() {
+      const name=targetName();
+      const item=items[index];
+      const candidate=intent==='avatar' && name ? galleryAppearance(item) : undefined;
+      const profile=editableProfile(panel,scope.value,name);
+      tagTarget={name,area:scope.value,profile,item};
+      review.update(candidate,profile);
+    }
     function assign(kind,item) {
       intent = kind;
       const local = getCurrentCharId();
@@ -572,14 +585,25 @@ export function bindGallery(panel) {
       target.hidden = false;
       accept.textContent = kind==='avatar' ? '确认设为头像' : '确认设为参考图';
       input.placeholder = kind==='avatar' ? '输入或选择角色名' : '请选择已指定头像的角色';
+      compareTags();
       void names().catch(error=>{note.textContent=error.message;});
       target.scrollIntoView?.({block:'nearest'});
     }
-    scope.onchange = ()=>void names().catch(error=>{note.textContent=error.message;});
+    input.oninput=compareTags;
+    scope.onchange = ()=>{
+      compareTags();
+      void names().catch(error=>{note.textContent=error.message;});
+    };
     accept.onclick = ()=>perform(async item=>{
       const area = scope.value;
-      const name = canonicalName(panel.getSettings().portraitRules?.[area],input.value.trim());
+      const name = targetName();
       if (!name) throw new Error('请填写角色名');
+      const tags=intent==='avatar' && review.selected();
+      if (tags && (tagTarget.name!==name || tagTarget.area!==area || tagTarget.item!==item)) {
+        compareTags();
+        throw new Error('头像或角色已变化，请重新核对外貌标签。');
+      }
+      const profile=tagTarget.profile;
       const existing = await panel.db.get(area,name);
       if (!existing && intent==='reference') throw new Error('请先为该角色指定头像');
       if (existing && intent==='avatar' && !doc.defaultView.confirm('替换「'+name+'」的头像？')) return;
@@ -593,12 +617,17 @@ export function bindGallery(panel) {
         throw new Error('已切换角色卡，请重新打开');
       }
       meta.fileName=name+'.webp';
+      if (tags) profile.check();
       if (intent==='reference') await panel.db.addMoodAvatar(area,name,IMAGE_REFERENCE,blob,meta);
       else if (existing) await panel.db.update(area,name,blob,meta);
       else await panel.db.add(area,name,blob,meta);
       panel._requestAvatarAssetPreviewRefresh();
       target.hidden=true;
-      note.textContent='已为「'+name+'」设置'+(intent==='avatar'?'头像':'生图参考图');
+      if (tags) {
+        try { await profile.save(tags,false); }
+        catch (error) { throw new Error('头像已更新，标签保存未确认。'+error.message); }
+      }
+      note.textContent='已为「'+name+'」设置'+(tags?'头像和 NAI 外貌标签':intent==='avatar'?'头像':'生图参考图');
       if (picker) {
         view.close(); picker.view.close();
         panel.roles.close();

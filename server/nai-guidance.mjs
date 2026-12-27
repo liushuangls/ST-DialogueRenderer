@@ -16,6 +16,24 @@ function trait(tag) {
   if (/^(tall|short|petite)$/.test(tag)) return 'height';
 }
 
+// A gallery suggestion is metadata only. Never pass it as a character prompt.
+export function validAvatarAppearance(value) {
+  const {tags,summary}=value || {};
+  return typeof tags==='string' && tags.length<=600 && /[a-z]/i.test(tags)
+    && !/[|;；<>@\r\n\x60]|\p{Script=Han}/u.test(tags) && !/\b(?:artist|rating|pos)\s*:|\b\d+(?:girls?|boys?|others?)\b/i.test(tags)
+    && (summary===undefined || (typeof summary==='string' && summary.length<=180 && !/[<>\r\n]/.test(summary)));
+}
+
+// For hand-written English prompts, only take explicit, recognizable traits.
+// Stop at the first sentence to avoid pulling in poses or negative instructions.
+export function explicitAvatarAppearance(prompt) {
+  const parts=prompt.split(/[.!?;\n]/,1)[0].split(/[,，]/).map(key).flatMap(components);
+  const tags=[...new Set(parts.filter(tag=>/^[a-z -]+$/.test(tag) &&
+    (['length','texture'].includes(trait(tag)) || (color.exec(tag)?.[0]===tag)
+      || ['freckles','heterochromia','pointy ears','bangs','blunt bangs','bob cut'].includes(tag))))].join(', ');
+  return tags && validAvatarAppearance({tags}) ? {tags} : undefined;
+}
+
 export function mergeAppearance(dynamic,fixed) {
   if (!fixed) return dynamic;
   const current=dynamic.split(/[,，]/).map(key).flatMap(components);
