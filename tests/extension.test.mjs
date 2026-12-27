@@ -1,23 +1,23 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.6";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.6";
-import { imageHost } from "./image-host.js?v=2.40.6";
-import { contentId } from "../src/portrait-sources.js?v=2.40.6";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.7";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.7";
+import { imageHost } from "./image-host.js?v=2.40.7";
+import { contentId } from "../src/portrait-sources.js?v=2.40.7";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.6";
-import { importExplore } from "../src/nai-import.js?v=2.40.6";
-import { AvatarDB } from "../src/storage.js?v=2.40.6";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.6";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.6";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.6";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.6";
-import { createExtension } from "../src/extension.js?v=2.40.6";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.6";
+import { ImageService } from "../src/image-service.js?v=2.40.7";
+import { importExplore } from "../src/nai-import.js?v=2.40.7";
+import { AvatarDB } from "../src/storage.js?v=2.40.7";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.7";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.7";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.7";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.7";
+import { createExtension } from "../src/extension.js?v=2.40.7";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.7";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.6";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.6";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.7";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.7";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -860,7 +860,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.6");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.7");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1714,6 +1714,95 @@ test('a temporary length or color replaces only that part of a compound hair tag
   assert.equal(mergeAppearance('black hair','long blonde hair'),'black hair, long hair');
   assert.equal(mergeAppearance('short black hair','long wavy brown hair, blue eyes'),'short black hair, wavy hair, blue eyes');
   assert.equal(mergeAppearance('smile','long blonde hair, freckles'),'smile, long blonde hair, freckles');
+});
+
+test('world book prompt drafts follow each selected model, use the configured connection and never auto-generate',async()=>{
+  const f=await fixture(),host=imageHost(f.context,()=>new Response(new Blob(['portrait'],{type:'image/webp'})));
+  try {
+    const win=f.dom.window,doc=win.document,ctx=f.context,calls=[];
+    ctx.characters[0].data={extensions:{world:'小镇'}};
+    ctx.loadWorldInfo=async()=>({entries:[{key:['小雪'],content:'外貌：黑色长发，绿眼睛。\n性格：不会发送'}]});
+    ctx.extensionSettings.connectionManager={selectedProfile:'main',profiles:[
+      {id:'main',name:'主聊天',mode:'cc'},{id:'draft',name:'头像助手',mode:'cc'}]};
+    let reply='';
+    ctx.ConnectionManagerRequestService={sendRequest:async(id,messages,_,options)=>{
+      assert.equal(id,'draft');
+      assert.equal(messages.length,2);
+      assert.equal(options.includePreset,false);
+      assert.equal(options.includeInstruct,false);
+      const request=JSON.parse(messages[1].content);
+      assert.deepEqual(request,{角色:'林雪',别名:['小雪'],外貌片段:['外貌：黑色长发，绿眼睛。'],补充要求:'微微侧头'});
+      calls.push(messages[0].content);
+      return {content:JSON.stringify({prompt:reply})};
+    }};
+    await f.app.setSettings({aiProfileId:'draft',portraitRules:{[getCurrentCharId()]:{aliases:[{name:'林雪',aliases:['小雪']}]}}});
+    Object.assign(host.settings.api,{avatarModel:true,format:'novelai'});
+    Object.assign(host.settings,{mode:'manual',models:host.settings.api.formats[2].models,
+      styleId:'1',styleName:'酒吧暖光',model:'nai-diffusion-5-full'});
+    await f.app.controller.imageService.refresh();
+    const panel=await f.app.openManager({speaker:'林雪'});await tick();
+    panel._getImageMeta=async()=>({width:200,height:200});
+    const find=s=>doc.querySelector('.bam-design '+s);
+    const model=find('.bam-avatar-model'),goal=find('#bam-avatar-goal'),from=find('.bam-from-lore');
+    const make=async (which,output,match)=>{
+      if (which) {
+        model.value=[...model.options].find(o=>o.textContent.includes(which)).value;
+        model.dispatchEvent(new win.Event('change'));
+      }
+      const n=calls.length;
+      reply=output;
+      from.click();from.click();await tick();
+      assert.equal(calls.length,n+1);
+      assert.match(calls.at(-1),match);
+      assert.equal(goal.value,reply);
+      assert.match(find('.bam-lore-note').textContent,/小镇/);
+      assert.equal(host.requests.length,0);
+    };
+    goal.value='微微侧头';goal.dispatchEvent(new win.Event('input'));
+    await make('','black hair, green eyes. She tilts her head.',/NAI V5[\s\S]*自然英文/);
+    find('.bam-lore-undo').click();
+    assert.equal(goal.value,'微微侧头');
+    await make('sunburst','黑色长发，微微侧头，绿眼睛。',/GPT Image[\s\S]*五官比例/);
+    await make('OpenAI · gemini','人物略侧头，发丝自然垂落。',/Nano Banana[\s\S]*光线/);
+    await make('Gemini ·','人物侧头，绿眼睛。',/Nano Banana/);
+    await make('V4.5','long hair, black hair, green eyes, head tilt',/NAI V4.5[\s\S]*Danbooru/);
+    assert.equal(host.pictures.size,0);
+    find('.bam-tool-start').click();await tick();
+    assert.equal(calls.length,5,'an English NAI prompt should not be translated again');
+    assert.equal(host.requests[0].body.description,reply);
+    assert.equal(host.requests[0].body.avatarRoute.styleId,'6');
+  } finally {host.restore();await f.close();}
+});
+
+test('missing or stale world book data and invalid AI replies preserve the current portrait draft',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const ctx=f.context,doc=f.dom.window.document;
+    await f.app.controller.imageService.refresh({mode:'manual'});
+    let calls=0;
+    ctx.extensionSettings.connectionManager={selectedProfile:'main',profiles:[{id:'main',name:'连接',mode:'cc'}]};
+    ctx.ConnectionManagerRequestService={sendRequest:async()=>{calls++;return {content:'{}'};}};
+    await f.app.openManager({speaker:'林雪'});await tick();
+    const goal=doc.querySelector('#bam-avatar-goal');
+    goal.value='保留这段描述';
+    const request=async pattern=>{
+      doc.querySelector('.bam-from-lore').click();await tick();
+      assert.match(doc.querySelector('.bam-tool-status').textContent,pattern);
+      assert.equal(goal.value,'保留这段描述');
+    };
+    await request(/没有关联/);
+    ctx.chatMetadata={world_info:'测试'};
+    ctx.loadWorldInfo=async()=>({entries:[{key:['阿青'],content:'蓝色眼睛'}]});
+    await request(/未找到/);
+    assert.equal(calls,0);
+    const book={entries:[{key:['林雪'],content:'黑发，绿眼睛'}]};
+    ctx.loadWorldInfo=async()=>book;
+    await request(/格式不正确/);
+    ctx.loadWorldInfo=async()=>{ctx.chatId='next';return book;};
+    await request(/会话已切换/);
+    assert.equal(calls,1);
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
 });
 
 test('portrait model applies only to the open designer and selects the matching prompt and template',async()=>{

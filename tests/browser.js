@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.6";
-import { createExtension } from "../src/extension.js?v=2.40.6";
-import { MODULES } from "../src/modules.js?v=2.40.6";
-import { AvatarDB } from "../src/storage.js?v=2.40.6";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.6";
+import { imageHost } from "./image-host.js?v=2.40.7";
+import { createExtension } from "../src/extension.js?v=2.40.7";
+import { MODULES } from "../src/modules.js?v=2.40.7";
+import { AvatarDB } from "../src/storage.js?v=2.40.7";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.7";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -945,6 +945,10 @@ try {
     modal.querySelector('.bd-redraw-submit').click();
     await until(()=>requests.at(-1).body.frame==='square' && !newScene.querySelector('[aria-busy=true]'));
     check(requests.at(-1).body.keepOriginal && requests.at(-1).body.seed===123,'edit dropped seed or backup');
+    context.characters[0].data={extensions:{world:'小镇'}};
+    context.loadWorldInfo=async()=>({entries:[{key:['林雪'],content:'外貌：栗色短发，绿色眼睛。'}]});
+    context.extensionSettings.connectionManager={selectedProfile:'draft',profiles:[{mode:'cc',name:'头像助手',id:'draft'}]};
+    context.ConnectionManagerRequestService={sendRequest:async()=>({content:'{"prompt":"栗色短发，绿色眼睛，穿米白针织衫。"}'})};
     await app.openManager({speaker:'林雪'});
     await until(()=>designView()&&!designView().querySelector('.bam-design-open').disabled);
     const portraitModel=designView().querySelector('.bam-avatar-model');
@@ -961,6 +965,17 @@ try {
     switchPortrait('sunburst');
     check(portraitStyle.parentElement.hidden && images.settings.styleId==='1','avatar model changed global style');
     passes.push('PASS 头像模型选择、NAI 画风按版本过滤及窄屏布局');
+    const lorePrompt=designView().querySelector('#bam-avatar-goal');
+    const loreStart=designView().querySelector('.bam-from-lore');
+    const priorCalls=requests.length;
+    lorePrompt.value='米白针织衫';
+    loreStart.click();
+    await until(()=>lorePrompt.value.includes('栗色短发'));
+    check(fits(loreStart) && fits(designView().querySelector('.bam-avatar-prompt')) &&
+      designView().querySelector('.bam-lore-note').textContent.includes('小镇'),'world book prompt layout or source');
+    designView().querySelector('.bam-lore-undo').click();
+    check(lorePrompt.value==='米白针织衫' && requests.length===priorCalls,'prompt restore or premature image generation');
+    passes.push('PASS 按所选头像模型从世界书生成提示词、显示来源及撤销');
     designView().querySelector('.bam-design-open').click();
     check(fits(designView()) && designView().querySelector('.bam-tag-content').value.includes('green eyes'),'appearance editor');
     manager.close();

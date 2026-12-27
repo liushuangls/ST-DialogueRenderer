@@ -92,6 +92,10 @@
 #bam-panel .bam-design-heading .bam-design-state { display:block; margin-top:3px }
 #bam-panel .bam-design-heading .bam-design-photo { height:54px; width:54px }
 #bam-panel .bam-design .bam-portrait-ai { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }
+#bam-panel .bam-avatar-prompt { display:grid; grid-template-columns:minmax(0,1fr); gap:7px }
+#bam-panel .bam-avatar-prompt button { font-size:13px; padding:0 10px; min-height:36px; border:none; color:var(--accent); background:var(--tint) }
+#bam-panel .bam-avatar-prompt .bam-lore-undo { background:none; padding:0 4px }
+#bam-panel .bam-avatar-prompt button svg { width:16px; height:16px }
 #bam-panel .bam-portrait-draft .bam-line { margin-top:6px }
 #bam-panel .bam-design .bam-reference .bam-line { flex-wrap:wrap; margin-top:10px; gap:6px }
 #bam-panel .bam-design .bam-reference button { font-size:12px; padding-inline:8px }
