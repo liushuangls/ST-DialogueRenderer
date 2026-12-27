@@ -102,3 +102,27 @@
 @media(max-width:390px) {
   #bam-panel .bam-gallery-batch button { padding-inline:6px }
 }
+
+#bam-panel .bam-redraw-model { display:grid;gap:6px;margin-bottom:12px;font-size:13px;font-weight:600 }
+#bam-panel .bam-redraw-model select { text-overflow:ellipsis }
+#bam-panel .bam-gallery-changes { background:var(--tint);color:var(--accent);width:100%;margin-bottom:10px }
+#bam-panel .bam-gallery-browser .bam-task-open { padding-inline:8px;color:var(--accent);background:var(--tint);border-color:transparent }
+#bam-panel .bam-task-list { margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px }
+#bam-panel .bam-task { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow-wrap:anywhere }
+#bam-panel .bam-task small { grid-column:1/-1 }
+#bam-panel .bam-task button { grid-column:2;padding-inline:10px }
+#bam-panel .bam-task b { color:var(--accent);font-size:13px }
+#bam-panel .bam-task[data-state=failed] :is(b,small:last-child) { color:var(--danger) }
+#bam-panel .bam-task-center [role=status]:not(:empty) { padding:9px 0;color:var(--accent) }
+@media(max-width:410px) {
+  #bam-panel .bam-gallery-browser .bam-list-head { gap:5px;flex-wrap:wrap }
+  #bam-panel .bam-gallery-browser .bam-list-head button { padding-inline:6px;min-height:40px }
+  #bam-panel .bam-gallery-browser .bam-gallery-reload svg { display:none }
+}
+
+#bam-panel .bam-gen-details dl { display:grid;grid-template-columns:minmax(5em,22%) minmax(0,1fr);gap:10px 12px;line-height:1.55;padding:12px;border-radius:12px;background:var(--surface);font-size:13px }
+#bam-panel .bam-gen-details dt { color:var(--muted) }
+#bam-panel .bam-gen-details dd { margin:0;white-space:pre-wrap;user-select:text }
+
+#bam-panel .bam-gen-details dd button { margin-left:8px;min-height:36px;padding:0 10px;color:var(--accent);background:var(--tint) }
+#bam-panel .bam-gallery-tile .bam-tile-error { padding:8px;font-size:12px;color:var(--muted) }

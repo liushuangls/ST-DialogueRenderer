@@ -1,15 +1,15 @@
-import { ImageService } from "./image-service.js?v=2.40.15";
-import { appearanceBook } from "./appearance.js?v=2.40.15";
-import { AvatarDB } from "./storage.js?v=2.40.15";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.40.15";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.40.15";
-import { buildInjectionPrompt } from "./protocol.js?v=2.40.15";
-import { RenderAssets } from "./assets.js?v=2.40.15";
-import { DialogueController } from "./controller.js?v=2.40.15";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.40.15";
+import { ImageService } from "./image-service.js?v=2.41.0";
+import { appearanceBook } from "./appearance.js?v=2.41.0";
+import { AvatarDB } from "./storage.js?v=2.41.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.41.0";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.41.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.41.0";
+import { RenderAssets } from "./assets.js?v=2.41.0";
+import { DialogueController } from "./controller.js?v=2.41.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.41.0";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.40.15";
-import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.40.15";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.41.0";
+import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.41.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -62,15 +62,16 @@ export function createExtension({ getContext, document = globalThis.document,
     const stickers = settings.masterEnabled && settings.onlineEnabled && !settings.modulePrompts.chat
       ? (await db.list(STICKER_SCOPE)).map(item => item.displayName) : [];
     if (disposed || revision !== promptRevision) return;
-    const imageTemplate = imagePrompt(imageService.config,settings.imagePacing);
+    const effective=imageService.storyConfig();
+    const imageTemplate = imagePrompt(effective,settings.imagePacing);
     // Use the original joint template verbatim until the user splits the two modules.
     for (const module of MODULES) {
       let text = '';
       if (moduleEnabled(settings,module)) {
         const template = module.id === 'image' ? imageTemplate : module;
         text = settings.modulePrompts[template.id] ?? template.prompt;
-        if (template.id==='imageRouted') text+=routedInstructions(imageService.config.routes);
-        if (module.id==='image' && imageService.config.mode!=='off' && usesNai(imageService.config) &&
+        if (template.id==='imageRouted') text+=routedInstructions(effective.routes);
+        if (module.id==='image' && imageService.config.mode!=='off' && usesNai(effective) &&
             (template.id==='imageRouted' || !settings.modulePrompts[template.id])) {
           const book=appearanceBook(getContext(),settings.portraitRules,assets.settings.style_globalAvatarFallback);
           if (book.names.length) text+='\n当前已建外貌档案，通常无需重复输出：'+book.names.join('、')+'。';
@@ -115,7 +116,7 @@ export function createExtension({ getContext, document = globalThis.document,
   }
 
   function imagesChanged(changed) {
-    controller.refreshImages(changed);
+    controller.refreshImages(changed && imageService.rebuildViews);
     if (changed) {
       panel?.modules?.updateImagePrompt();
       syncPrompt().catch(report);
@@ -129,8 +130,9 @@ export function createExtension({ getContext, document = globalThis.document,
     if (!disposed) {
       imagesChanged(changed);
       if (panel?.isOpen) {
+        panel.modules?.syncImages();
         panel.design?.refresh();
-        if (panel.currentTab === 'gallery' && !panel.gallery?.viewing()) await panel.gallery?.refresh();
+        if (panel.currentTab === 'gallery' && !panel.gallery?.viewing()) await panel.gallery?.refresh(true);
       }
     }
   }
@@ -139,7 +141,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.40.15").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.41.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:imagesChanged,

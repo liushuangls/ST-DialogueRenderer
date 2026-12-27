@@ -34,8 +34,8 @@ export async function readActiveTemplate(scope,id) {
   return row;
 }
 
-const summary=({id,name,artists,style='',model,negative,sampling,revision,created,disabled=false})=>
-  ({id,name,artists,style,model,negative,sampling,revision,created,disabled});
+const summary=({id,name,artists,style='',model,negative,sampling,revision,created,disabled=false,randomEligible=true})=>
+  ({id,name,artists,style,model,negative,sampling,revision,created,disabled,randomEligible});
 
 async function templateIds(scope) {
   try {
@@ -60,19 +60,21 @@ export async function versionTemplate(scope,version,models,{draw=false,exclude}=
     ids.pop();
     if (id===exclude) continue;
     const item=await readTemplate(scope,id);
-    if (!item.disabled && group.models.includes(item.model) && models.includes(item.model)) return item;
+    if (!item.disabled && item.randomEligible!==false && group.models.includes(item.model) && models.includes(item.model)) return item;
   }
   throw new RequestError(409,exclude ? group.name+'正在使用，请保留至少一个可用模板或先切换画风'
     : group.name+'没有可用模板，请先启用或导入对应版本的画风');
 }
 
-async function protectChoice(scope,config,item,nextModel) {
+async function protectChoice(scope,config,item,nextModel,poolOnly=false) {
   if (item.disabled) return;
-  if (!nextModel && (config.styleId===item.id || Object.values(config.routes || {}).some(route=>route.styleId===item.id))) {
+  const routes=[...Object.values(config.routes || {}),...Object.values(config.api.cardRoutes || {}).flatMap(r=>Object.values(r))];
+  if (!poolOnly && !nextModel && (config.styleId===item.id || routes.some(route=>route.styleId===item.id))) {
     throw new RequestError(409,'该画风正在使用，请先切换默认画风或固定分流并保存设置');
   }
+  if (item.randomEligible===false) return;
   const profile=config.api.format==='novelai' ? config : config.api.formats.find(p=>p.id==='novelai');
-  const versions=new Set(Object.values(config.routes || {}).map(r=>r.randomVersion));
+  const versions=new Set(routes.map(r=>r.randomVersion));
   for (const version of versions) {
     const group=naiStyleGroup(version);
     if (!group?.models.includes(item.model) || !profile.models.includes(item.model)) continue;
@@ -93,7 +95,7 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
       for (const item of items) item.imageCount=styles.get(item.id)?.count ?? 0;
       items.sort((a,b)=>b.imageCount-a.imageCount || a.created-b.created || a.id.localeCompare(b.id));
     }
-    res.json({items,separateStyle:true,advancedSettings:true,canDisable:true});
+    res.json({items,separateStyle:true,advancedSettings:true,canDisable:true,canPool:true});
   });
   route('get','/nai-preview/:id',async(scope,req,res)=>{
     const {preview}=await readTemplate(scope,req.params.id);
@@ -139,19 +141,24 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
     }
     const template={id:previous?.id ?? randomUUID(),model,name:name.trim(),artists:artists.trim(),style:style.trim(),
       preview:cover,negative,sampling,revision:randomUUID(),created:previous?.created ?? Date.now()};
+    if (previous?.randomEligible===false) template.randomEligible=false;
     if (previous?.disabled) template.disabled=true;
     await mkdir(directory(scope),{recursive:true,mode:0o700});
     await atomicWrite(pathOf(scope,template.id),JSON.stringify(template));
     res.json(summary(template));
   }));
   route('post','/nai-status',async(scope,req,res)=>connections.edit(scope,async()=>{
-    const {id,revision,disabled}=req.body || {};
-    if (typeof disabled!=='boolean') throw new RequestError(400,'画风状态无效');
+    const {id,revision,disabled,inPool:randomEligible}=req.body || {};
+    const pool=randomEligible!==undefined;
+    if (pool ? typeof randomEligible!=='boolean' || disabled!==undefined : typeof disabled!=='boolean') {
+      throw new RequestError(400,'画风状态无效');
+    }
     const item=await readTemplate(scope,id);
     if (item.revision!==revision) throw new RequestError(409,'模板已变更，请刷新');
-    if (!!item.disabled!==disabled) {
-      if (disabled) await protectChoice(scope,(await connections.load(scope)).public,item);
-      item.disabled=disabled;
+    if (pool ? (item.randomEligible!==false)!==randomEligible : !!item.disabled!==disabled) {
+      if (disabled || randomEligible===false) await protectChoice(scope,(await connections.load(scope)).public,item,undefined,pool);
+      if (pool) item.randomEligible=randomEligible;
+      else item.disabled=disabled;
       item.revision=randomUUID();
       await atomicWrite(pathOf(scope,id),JSON.stringify(item));
     }

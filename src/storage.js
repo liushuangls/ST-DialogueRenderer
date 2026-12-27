@@ -1,13 +1,13 @@
-import { SOURCE_STORE, PORTRAIT_STORES, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, dropPortraitSource, pruneUnusedSource } from "./portrait-sources.js?v=2.40.15";
-import { builtinPortraitByFile, builtinPortraitUrl } from "./avatar-pool.js?v=2.40.15";
-import { readingSettings, STYLE_DEFAULTS, STYLE_CONFIG_KEYS, normalizeMoodConfig, writeStyleSnapshot, clearStyleSnapshot } from "./config.js?v=2.40.15";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, buildColorConfigKey, extractDisplayName, getAvatarSyncScopeForCharId, getCurrentCharName } from "./context.js?v=2.40.15";
-import { FONT_EXT_FORMAT_MAP, FONT_EXT_MIME_MAP } from "./fonts.js?v=2.40.15";
-import { zipCreate, zipExtract, mimeToExt, extToMime, safeFileName } from "./zip.js?v=2.40.15";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.40.15";
-import { PROTOCOL_VERSION, PROMPT_TEMPLATE_KEY, loadPromptSettings, validatePromptTemplate } from "./protocol.js?v=2.40.15";
+import { SOURCE_STORE, PORTRAIT_STORES, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, dropPortraitSource, pruneUnusedSource } from "./portrait-sources.js?v=2.41.0";
+import { builtinPortraitByFile, builtinPortraitUrl } from "./avatar-pool.js?v=2.41.0";
+import { readingSettings, STYLE_DEFAULTS, STYLE_CONFIG_KEYS, normalizeMoodConfig, writeStyleSnapshot, clearStyleSnapshot } from "./config.js?v=2.41.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, buildColorConfigKey, extractDisplayName, getAvatarSyncScopeForCharId, getCurrentCharName } from "./context.js?v=2.41.0";
+import { FONT_EXT_FORMAT_MAP, FONT_EXT_MIME_MAP } from "./fonts.js?v=2.41.0";
+import { zipCreate, zipExtract, mimeToExt, extToMime, safeFileName } from "./zip.js?v=2.41.0";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.41.0";
+import { PROTOCOL_VERSION, PROMPT_TEMPLATE_KEY, loadPromptSettings, validatePromptTemplate } from "./protocol.js?v=2.41.0";
 
-import { POOL_LAYOUT_KEY, poolSettingNewer, validatePoolSetting } from "./pool-groups.js?v=2.40.15";
+import { POOL_LAYOUT_KEY, poolSettingNewer, validatePoolSetting } from "./pool-groups.js?v=2.41.0";
 
 const DB_NAME = 'BubbleDialogueAvatarsV8';
 const DB_VERSION = 3;
@@ -224,6 +224,13 @@ class AvatarDB {
       return url;
     }
     return record.syncedUrl || null;
+  }
+
+  async portraitSourceUrl(id) {
+    await this._ensureDB();
+    const source=await this._getByKey(SOURCE_STORE,id);
+    if (!source || source.deletedAt) return null;
+    return this._recordUrl('source:'+id,source);
   }
 
   async getBlobUrl(charId, name) {

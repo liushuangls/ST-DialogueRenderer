@@ -84,6 +84,22 @@ function storyRoutes(value) {
   }));
 }
 
+function cardRule(card,routes) {
+  if (!/^(card|group):[^\r\n]{1,512}$/.test(card)) throw new RequestError(400,'请先选择角色卡或群聊');
+  if (routes==null) return null;
+  if (!routes.default) return storyRoutes(routes);
+  if (routes.sfw || routes.nsfw || routes.default.randomVersion!==undefined) throw new RequestError(400,'请在分类分流中选择随机画风');
+  return {default:imageRoute(routes.default)};
+}
+
+function cardRules(value={}) {
+  return Object.fromEntries(Object.entries(value).map(([card,rules])=>[card,cardRule(card,rules)]));
+}
+
+function allRoutes(routes,cards) {
+  return [...Object.values(routes || {}),...Object.values(cards).flatMap(group=>Object.values(group))];
+}
+
 function routeStyleId(route, currentStyleId) {
   if (!route.followStyle) return route.styleId;
   if (!currentStyleId) throw new RequestError(400,'请先为 NovelAI 选择并保存画风模板');
@@ -138,12 +154,13 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       return {id,label:item.label,base:chosen?.base ?? item.base,models:chosen?.models ?? item.defaults,
         host:!!host && !stored?.binding,hasKey:!!stored?.binding,model:stored?.model,styleId:stored?.styleId};
     });
-    const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,
+    const cards=cardRules(saved?.cardRoutes);
+    const api = {format,formats,base,cardRoutes:cards,imageTasks:true,thumbnails:true,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,
       revision,followNaiStyle:true,randomNaiStyle:true,avatarModel:true,imageFavorites:true};
     const routes=storyRoutes(saved?.routes);
     // Expose the effective template for redraw, previews and deletion checks. Only the choice is stored.
     const currentStyleId=format==='novelai' ? prefs.styleId : saved?.profiles?.novelai?.styleId;
-    for (const route of Object.values(routes || {})) {
+    for (const route of allRoutes(routes,cards)) {
       if (route.followStyle) route.styleId=routeStyleId(route,currentStyleId);
     }
     return {provider,original,presets,saved,key,style,scope,public:{...prefs,provider:provider.label,models,api,routes}};
@@ -184,7 +201,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
   function save(scope,input) {
     return edit(scope,async()=>{
       const state = await load(scope);
-      if (input.api || input.restore || input.revision || input.styleId || input.routes!==undefined || state.public.routes) checkRevision(state,input.revision);
+      if (input.api || input.restore || input.revision || input.styleId || input.routes!==undefined || input.cardRouting!==undefined || state.public.routes) checkRevision(state,input.revision);
       let api = state.saved?.api;
       const profiles={...state.saved?.profiles};
       const previous=state.public.api.format;
@@ -223,7 +240,15 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       if (style) input={...input,model:style.model};
       const prefs=preferences(input,models,style,state.public);
       const routes=input.restore ? null : storyRoutes(input.routes===undefined ? state.public.routes : input.routes);
-      for (const route of Object.values(routes || {})) {
+      const cards=input.restore ? {} : cardRules(state.saved?.cardRoutes);
+      if (!input.restore && input.cardRouting!==undefined) {
+        const {card,selection}=input.cardRouting || {};
+        if (typeof card!=='string' || selection===undefined) throw new RequestError(400,'本卡生图配置无效');
+        const rule=cardRule(card,selection);
+        if (rule) cards[card]=rule;
+        else delete cards[card];
+      }
+      for (const route of allRoutes(routes,cards)) {
         const active=route.format===format;
         const profile=profiles[route.format] ?? state.presets.get(route.format);
         if (!active) {
@@ -238,7 +263,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       const secrets=(fresh || discard.size) && vault(scope.directories);
       if (fresh) api.binding=secrets.writeSecret(secretKey,fresh,'绘境生图 · '+providerOf(format).label);
       try {
-        await atomicWrite(join(scope.dir,'settings.json'),JSON.stringify({...prefs,api,routes:routes ?? undefined,profiles:Object.keys(profiles).length?profiles:undefined}));
+        await atomicWrite(join(scope.dir,'settings.json'),JSON.stringify({...prefs,api,routes:routes ?? undefined,cardRoutes:Object.keys(cards).length?cards:undefined,profiles:Object.keys(profiles).length?profiles:undefined}));
       } catch (error) {
         if (fresh) secrets.deleteSecret(secretKey,api.binding);
         throw error;
@@ -274,7 +299,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const model=style?.model ?? route.model;
     if (!profile.models.includes(model)) throw new RequestError(409,'模型已变更，请刷新生图设置');
     const {naiStrength,naiSameOutfit}=state.public;
-    return {provider,public:state.public,connection:{base,key,model,style,prepareReference,request,naiStrength,naiSameOutfit}};
+    return {provider,format:route.format,public:state.public,connection:{base,key,model,style,prepareReference,request,naiStrength,naiSameOutfit}};
   }
 
   async function portraitConnection(scope,revision,route) {
@@ -301,12 +326,15 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
 
   async function generation(scope,story) {
     const state = await load(scope);
-    const {routes}=state.public;
+    const local=story?.card && Object.hasOwn(state.public.api.cardRoutes,story.card) ? state.public.api.cardRoutes[story.card] : null;
+    const routes=local || state.public.routes;
+    if (story && (local || story.revision!=null)) checkRevision(state,story.revision);
     if (story && routes) {
       const {rating,revision}=story;
-      if (rating!=='sfw' && rating!=='nsfw') throw new RequestError(409,'请先选择图片分类 SFW 或 NSFW');
+      if (routes.default && rating!=null) throw new RequestError(409,'本卡分流已关闭，请刷新');
+      if (!routes.default && rating!=='sfw' && rating!=='nsfw') throw new RequestError(409,'请先选择图片分类 SFW 或 NSFW');
       checkRevision(state,revision);
-      const route=routes[rating];
+      const route=routes.default ?? routes[rating];
       // Resolve an explicit one-off redraw before drawing a random template.
       if (route.format==='novelai' && story.styleId!==undefined) {
         return routedConnection(state,imageRoute({format:route.format,styleId:story.styleId}));
@@ -320,7 +348,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const {naiStrength,naiSameOutfit}=state.public;
     const style=state.style && story?.styleId!==undefined ? await readActiveTemplate(scope,story.styleId) : state.style;
     if (style && !models.includes(style.model)) throw new RequestError(409,'模型已变更，请刷新生图设置');
-    return {provider:state.provider,public:state.public,connection:{base,key:state.key,model:style?.model ?? model,style,prepareReference,naiStrength,naiSameOutfit,request:requestFor(state,format,base)}};
+    return {provider:state.provider,format,public:state.public,connection:{base,key:state.key,model:style?.model ?? model,style,prepareReference,naiStrength,naiSameOutfit,request:requestFor(state,format,base)}};
   }
 
   return {load,save,test,generation,avatar,appearancePreview,edit};

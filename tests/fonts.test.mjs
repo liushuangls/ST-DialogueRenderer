@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { FontCatalog } from "../src/fonts.js?v=2.40.15";
-import { RenderAssets } from "../src/assets.js?v=2.40.15";
+import { FontCatalog } from "../src/fonts.js?v=2.41.0";
+import { RenderAssets } from "../src/assets.js?v=2.41.0";
 
 test('remote font catalogue coalesces requests, caches successes and supports explicit refresh', async () => {
   const original = globalThis.fetch;

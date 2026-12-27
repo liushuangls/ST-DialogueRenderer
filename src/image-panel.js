@@ -1,5 +1,6 @@
-import { bindTemplates } from "./nai-templates.js?v=2.40.15";
-import { bindImageRoutes } from "./image-routes.js?v=2.40.15";
+import { storyCardScope } from "./context.js?v=2.41.0";
+import { bindTemplates } from "./nai-templates.js?v=2.41.0";
+import { bindImageRoutes } from "./image-routes.js?v=2.41.0";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -133,7 +134,7 @@ export function bindImagePanel(root,panel,onDirty) {
     status.textContent = service.error || (changed ? '未保存' : config.api?.hasKey === false ? '请先配置生图 API' : config.provider+' · 服务端已连接');
     onDirty();
   }
-  function populate() {
+  function populate(background=false) {
     config = service.config;
     for (const radio of root.querySelectorAll('[type=radio]')) radio.checked = radio.value === config.mode;
     drafts.clear();
@@ -156,7 +157,7 @@ export function bindImagePanel(root,panel,onDirty) {
     reset.hidden = !config.api?.canRestore;
     if (config.api && !config.api.hasKey) api.open = true;
     routes.show(config);
-    templates.show(selected(),config.styleId);
+    templates.show(selected(),config.styleId,background);
     note.textContent = '';
     update();
   }
@@ -235,11 +236,26 @@ export function bindImagePanel(root,panel,onDirty) {
   save.addEventListener('click',()=>{
     const prefs = {mode:mode(),model:model.value,references:references.checked,revision:config.api?.revision};
     if (config.routes!==undefined) prefs.routes=routes.read();
+    const cardRouting=routes.cardRouting();
+    if (cardRouting) {
+      if (cardRouting.card!==storyCardScope(service.getContext())) {status.textContent='角色卡已切换，请刷新后再修改。';return;}
+      prefs.cardRouting=cardRouting;
+    }
     if (config.naiStrength!==undefined) Object.assign(prefs,{naiStrength:strength.value,naiSameOutfit:outfit.checked});
     if (isNAI()) prefs.styleId=templates.active()?.id;
     if (apiChanged()) prefs.api = {...draft(),models:list()};
     void commit(prefs);
   });
   populate();
-  return {updateTemplateCounts:templates.updateCounts};
+  function syncImages() {
+    if (busy || !root.isConnected || service.error) return;
+    if (root.classList.contains('bam-dirty') || templates.pending || templates.editing) {
+      if (service.config.api?.revision!==config.api?.revision) {
+        status.textContent='其他设备已更新生图设置，草稿已保留。请刷新后再修改。';
+      }
+      return;
+    }
+    populate(true);
+  }
+  return {updateTemplateCounts:templates.updateCounts,syncImages};
 }

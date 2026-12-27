@@ -1,28 +1,75 @@
 import { randomUUID } from 'node:crypto';
 import { publicError, RequestError } from './errors.mjs';
 
-// Connections have already been resolved, including per-image template overrides.
-// Only the gate is shared with the next job, never its output, error or credentials.
+// Each lane owns its pending work. Only the head may start or contact a provider.
+// Keep compact task summaries separate from inputs, references and credentials.
 export function createImageQueue() {
-  const queues=new Map();
-  function enqueue(dir,{base,model},run) {
-    const key=JSON.stringify([dir,base,model]);
-    let queue=queues.get(key);
-    if (!queue) {
-      queue={tail:Promise.resolve(),submitted:0,finished:0};
-      queues.set(key,queue);
-    }
-    const turn=queue.submitted++;
-    const previous=queue.tail;
-    let release;
-    queue.tail=new Promise(resolve=>{release=resolve;});
-    const done=previous.then(run).finally(()=>{
-      if (++queue.finished===queue.submitted) queues.delete(key);
-      release();
-    });
-    return {done,get ahead(){return Math.max(0,turn-queue.finished);}};
+  const lanes=new Map(),history=new Map();
+  function record(job,state,error) {
+    const {dir,info}=job;
+    const past=history.get(dir) || [];
+    past.unshift({...info,state,error,finished:Date.now()});
+    history.set(dir,past.slice(0,30));
+    if (history.size>64) history.delete(history.keys().next().value);
   }
+  async function drain(key,lane) {
+    while (lane.length) {
+      const job=lane[0];
+      try {
+        const result=await job.run();
+        record(job,'done');
+        job.resolve(result);
+      } catch (error) {
+        record(job,'failed',publicError(error).message);
+        job.reject(error);
+      }
+      lane.shift();
+    }
+    lanes.delete(key);
+  }
+  function enqueue(dir,{base,model,style},run,{type,card,participants}={}) {
+    const key=JSON.stringify([dir,base,model]);
+    const lane=lanes.get(key) || [];
+    const info={id:randomUUID(),model,styleName:style?.name,type,card,participants,time:Date.now()};
+    const job={dir,info,run,get ahead(){return Math.max(0,lane.indexOf(job));}};
+    const done=new Promise((resolve,reject)=>Object.assign(job,{resolve,reject}));
+    lane.push(job);
+    if (lane.length===1) {
+      lanes.set(key,lane);
+      queueMicrotask(()=>drain(key,lane));
+    }
+    return {done,get ahead(){return job.ahead;}};
+  }
+  enqueue.list=dir=>{
+    const active=[];
+    for (const lane of lanes.values()) {
+      if (lane[0].dir!==dir) continue;
+      lane.forEach(({info},ahead)=>active.push({...info,state:ahead?'queued':'running',ahead}));
+    }
+    return active.sort((a,b)=>a.ahead-b.ahead || a.time-b.time)
+      .concat((history.get(dir) || []).filter(t=>t.finished>Date.now()-1800000));
+  };
+  enqueue.cancel=(dir,id)=>{
+    for (const lane of lanes.values()) {
+      if (lane[0].dir!==dir) continue;
+      const index=lane.findIndex(job=>job.info.id===id);
+      if (index<1) continue;
+      const [job]=lane.splice(index,1);
+      record(job,'cancelled');
+      job.reject(new RequestError(409,'已取消排队，未向生图接口发送请求'));
+      return;
+    }
+    throw new RequestError(409,'任务已开始或已经结束，无法取消');
+  };
   return enqueue;
+}
+
+export function registerImageTasks(route,enqueue) {
+  route('post','/tasks',async({dir},req,res)=>res.json({items:enqueue.list(dir)}));
+  route('post','/cancel-task',async({dir},req,res)=>{
+    enqueue.cancel(dir,req.body?.id);
+    res.json({cancelled:true});
+  });
 }
 
 function sendImage(res,{bytes,id,version}) {

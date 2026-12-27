@@ -1,5 +1,6 @@
-import { link, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { galleryThumbnail, webpDimensions } from './webp.mjs';
+import { link, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { RequestError } from './errors.mjs';
 import { readTemplate } from './nai-templates.mjs';
@@ -23,6 +24,21 @@ export function cardScope(card) {
   if (card == null || card === '') return '';
   if (typeof card !== 'string' || !/^(card|group):[^\r\n]{1,512}$/.test(card)) throw new RequestError(400,'无效的角色卡标识');
   return card;
+}
+
+const thumbnailPath=(path,version)=>join(dirname(path),'..','thumbnails',basename(path)+'.'+version+'.webp');
+async function thumbnailCleanup(path,version) {
+  try { await remove(thumbnailPath(path,version)); }
+  catch (error) { console.warn('[绘境] 无法清理旧缩略图',error.code); }
+}
+
+async function legacyDimensions(path) {
+  const file=await open(path,'r');
+  try {
+    const bytes=Buffer.alloc(30);
+    await file.read(bytes,0,bytes.length,0);
+    return webpDimensions(bytes);
+  } finally { await file.close(); }
 }
 
 const sidecar = (path,version)=>path+'.'+version+'.json';
@@ -59,7 +75,7 @@ export async function savePicture(path,bytes,details,{importing=false,keepOrigin
     await writeFile(tmp,bytes,{mode:0o600,flag:'wx'});
     const {version} = await result(tmp);
     const record = sidecar(path,version);
-    await writeFile(record,JSON.stringify(details),{mode:0o600,flag:'wx'});
+    await writeFile(record,JSON.stringify({...details,...webpDimensions(bytes)}),{mode:0o600,flag:'wx'});
     let undo;
     try {
       if (old.version && (keepOriginal || (await metadata(path,old.version)).favorite===true)) {
@@ -73,22 +89,28 @@ export async function savePicture(path,bytes,details,{importing=false,keepOrigin
       if (importing && error.code === 'EEXIST') return (await readFile(path)).equals(bytes);
       throw error;
     }
-    if (old.version) await remove(sidecar(path,old.version));
+    if (old.version) {
+      await remove(sidecar(path,old.version));
+      await thumbnailCleanup(path,old.version);
+    }
     return true;
   } finally { await remove(tmp); }
 }
 
 export async function galleryItem(dir,id) {
   const path = picturePath(dir,id);
-  return readItem(path,id,await result(path));
+  const item=await readItem(path,id,await result(path));
+  if (item && !item.width) Object.assign(item,await legacyDimensions(path));
+  return item;
 }
 
 async function readItem(path,id,{version,fileSize}) {
   if (!version) return null;
   const data=await metadata(path,version);
   // Pictures created before types were recorded were all story illustrations.
-  return {id,version,fileSize,favorite:data.favorite===true,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
-    participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || '',styleName:data.styleName,naiTags:data.naiTags,
+  return {id,version,fileSize,width:data.width,height:data.height,favorite:data.favorite===true,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
+    participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || '',styleName:data.styleName,naiTags:data.naiTags,sourceTags:data.sourceTags,
+    format:data.format,references:data.references,naiSettings:data.naiSettings,styleRevision:data.styleRevision,
     frame:data.frame,styleId:data.styleId,negative:data.negative,seed:data.seed,edited:data.edited,rating:data.rating};
 }
 
@@ -177,6 +199,41 @@ function selectPage(rows,{type,card,actor,model,styleId,favorite,cursor,limit}) 
 
 export function registerGallery(route,running,failures,atomicWrite) {
   const indexes = new Map();
+  // Queue paths rather than full-size buffers. Concurrent readers share one conversion.
+  const loading=new Map();
+  let thumbnails=Promise.resolve();
+  route('get','/thumbnail/:id',async({dir},req,res)=>{
+    const path=picturePath(dir,req.params.id);
+    const version=req.query?.v;
+    if (typeof version!=='string' || !/^\d{1,20}$/.test(version)) throw new RequestError(400,'缩略图版本无效');
+    const target=thumbnailPath(path,version);
+    const verify=async()=>{
+      if ((await result(path)).version!==version) throw new RequestError(409,'原图已变化，请刷新图库');
+    };
+    await verify();
+    let bytes;
+    try { bytes=await readFile(target); }
+    catch (error) {
+      if (error.code!=='ENOENT') throw error;
+      if (!loading.has(target)) {
+        const job=thumbnails.then(async()=>{
+          await verify();
+          const preview=await galleryThumbnail(await readFile(path));
+          await verify();
+          await mkdir(dirname(target),{recursive:true,mode:0o700});
+          await atomicWrite(target,preview);
+          try { await verify(); }
+          catch (error) { await thumbnailCleanup(path,version);throw error; }
+          return preview;
+        }).finally(()=>loading.delete(target));
+        thumbnails=job.then(()=>{},()=>{});
+        loading.set(target,job);
+      }
+      bytes=await loading.get(target);
+    }
+    res.set('X-Content-Type-Options','nosniff');
+    res.type('image/webp').send(bytes);
+  });
   async function indexFor(dir) {
     // Atomic publishes and deletes change the directory timestamp. Share concurrent scans.
     let stamp;
@@ -250,6 +307,7 @@ export function registerGallery(route,running,failures,atomicWrite) {
       failures.delete(path);
       indexes.delete(dir);
       await remove(sidecar(path,current.version));
+      await thumbnailCleanup(path,current.version);
       return 'deleted';
     } finally { running.delete(path); }
   }

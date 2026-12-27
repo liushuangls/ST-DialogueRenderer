@@ -1,8 +1,8 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.40.15";
-import { imageErrorMessage } from "./image-service.js?v=2.40.15";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.15";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.41.0";
+import { imageErrorMessage } from "./image-service.js?v=2.41.0";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.0";
 
-import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.40.15";
+import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.0";
 export {label as naiModelLabel};
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
 
@@ -236,22 +236,27 @@ export function bindTemplates(root,panel,changed) {
   const advanced=bindSampling(find('.bam-nai-advanced'),version);
   const duplicate=find('.bam-nai-duplicate'),similar=find('.bam-nai-similar');
   const savedValues=new WeakMap();
-  let rows=[],selected,editing,pending=false,seq=0,advancedSettings=false,canDisable=false,view;
+  let rows=[],selected,editing,pending=false,seq=0,advancedSettings=false,canDisable=false,canPool=false,view;
   const enabled=()=>rows.filter(item=>!item.disabled);
   const active=()=>rows.find(item=>!item.disabled && item.id===selected);
   const clearNote=()=>{note.textContent='';note.classList.remove('is-warning');};
-  const browser=bindStyleBrowser(browse,panel,{edit,toggle,clearNote,use(row){
+  const browser=bindStyleBrowser(browse,panel,{edit,toggle,togglePool,clearNote,use(row){
     if (row.disabled || pending) return;
     selected=row.id;
     view.close();
     draw();
     summary.textContent=selected===service.config.styleId?'':'已选择「'+row.name+'」，点「保存设置」生效。';
   }});
+  const draftKey=()=>JSON.stringify([...editor.querySelectorAll('input,textarea,select')].map(field=>field.value));
+  let originalDraft;
   launcher.onclick=()=>{
     if (view || pending) return;
     view=panel.gallery.overlay('画风库',()=>{
       if (pending) return false;
-      if (editing) {find('.bam-nai-cancel').click();return false;}
+      if (editing) {
+        if (draftKey()===originalDraft || doc.defaultView.confirm('画风修改尚未保存，确定放弃？')) find('.bam-nai-cancel').click();
+        return false;
+      }
       if (!explore.hidden) {link.click();return false;}
       return true;
     });
@@ -264,7 +269,7 @@ export function bindTemplates(root,panel,changed) {
       view=null;
     },{once:true});
     clearNote();
-    browser.show(rows,selected,canDisable,active());
+    browser.show(rows,selected,canDisable,active(),canPool);
   };
   const parameters=(sampling=advanced.current())=>({model:version.value,artists:artists.value.trim(),style:style.value.trim(),
     negative:negative.value,sampling});
@@ -300,7 +305,7 @@ export function bindTemplates(root,panel,changed) {
     const count=enabled().length;
     launcher.querySelector('small').textContent=(row?label(row.model)+' · ':'')+count+' 个已启用'+
       (count<rows.length?' · '+(rows.length-count)+' 个已停用':'');
-    if (view && !browse.hidden) browser.show(rows,selected,canDisable,revealRow);
+    if (view && !browse.hidden) browser.show(rows,selected,canDisable,revealRow,canPool);
     changed();
   }
   function showLink(open) {
@@ -354,6 +359,7 @@ export function bindTemplates(root,panel,changed) {
     }
     negative.value=row.negative ?? defaultNegative;
     advanced.show(row);
+    originalDraft=draftKey();
     checkTemplates();
     find('.bam-nai-delete').hidden=!row.id || !row.disabled;
     const warning={
@@ -472,12 +478,24 @@ export function bindTemplates(root,panel,changed) {
       };
     });
   };
+  function togglePool(row) {
+    if (!row || row.disabled || !canPool || pending) return;
+    const randomEligible=row.randomEligible===false;
+    void run('',async()=>{
+      const item=await post('status',{id:row.id,revision:row.revision,inPool:randomEligible});
+      return ()=>{
+        rows=rows.map(old=>old.id===item.id?{...item,imageCount:old.imageCount}:old);
+        draw();
+        note.textContent='「'+item.name+'」'+(randomEligible?'已加入对应版本的随机池。':'已移出随机池，仍可手动选用。');
+      };
+    });
+  }
   function toggle(row) {
     if (!row || !canDisable || pending) return;
     const disabled=!row.disabled;
-    if (disabled && (row.id===service.config.styleId || Object.values(service.config.routes || {}).some(route=>route.styleId===row.id))) {
+    if (disabled && (row.id===service.config.styleId || [...Object.values(service.config.routes || {}),...Object.values(service.config.api.cardRoutes || {}).flatMap(r=>Object.values(r))].some(route=>route.styleId===row.id))) {
       note.classList.add('is-warning');
-      note.textContent='「'+row.name+'」正在使用。请先切换默认画风或固定分流，点「保存设置」后再停用。';
+      note.textContent='「'+row.name+'」正在使用。请先切换默认画风或相关角色卡的分流，点「保存设置」后再停用。';
       return;
     }
     void run('',async()=>{
@@ -508,15 +526,17 @@ export function bindTemplates(root,panel,changed) {
       };
     });
   };
-  function show(preset,choice){
+  function show(preset,choice,background=false){
     seq++;
     pending=workspace.inert=header.inert=false;
-    view?.close();
+    if (!background || preset?.id!=='novelai') view?.close();
     closeEditor();
     root.hidden=preset?.id!=='novelai';
-    advancedSettings=false;
-    rows=[];
-    selected=undefined;
+    if (!background || root.hidden) {
+      advancedSettings=false;
+      rows=[];
+      selected=undefined;
+    }
     summary.textContent='';
     if (root.hidden) return;
     version.replaceChildren();
@@ -526,13 +546,14 @@ export function bindTemplates(root,panel,changed) {
       option.textContent=model?label(model):'请选择版本';
       version.append(option);
     }
-    void run('正在读取模板…',async()=>{
+    void run(background?'':'正在读取模板…',async()=>{
       const response=await post('templates',{includeDisabled:true});
       return ()=>{
         advancedSettings=response.advancedSettings===true;
         rows=response.items;
         canDisable=response.canDisable===true;
-        selected=enabled().find(item=>item.id===choice)?.id ?? enabled()[0]?.id;
+        canPool=response.canPool===true;
+        selected=enabled().find(item=>item.id===choice)?.id ?? (service.config.api.format==='novelai'?undefined:enabled()[0]?.id);
         draw();
       };
     });

@@ -1,13 +1,15 @@
-import { portraitCopy } from "./image-utils.js?v=2.40.15";
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.15";
-import { editImage } from "./image-editor.js?v=2.40.15";
-import { naiModelLabel } from "./nai-templates.js?v=2.40.15";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.15";
-import { canonicalName } from "./role-rules.js?v=2.40.15";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.15";
-import { icon } from "./panel-view.js?v=2.40.15";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.15";
-import { icon as storyIcon } from "./story-cards.js?v=2.40.15";
+import { openImageTasks } from "./image-tasks.js?v=2.41.0";
+import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.41.0";
+import { portraitCopy } from "./image-utils.js?v=2.41.0";
+import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.41.0";
+import { editImage } from "./image-editor.js?v=2.41.0";
+import { naiModelLabel } from "./nai-templates.js?v=2.41.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.41.0";
+import { canonicalName } from "./role-rules.js?v=2.41.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.0";
+import { icon } from "./panel-view.js?v=2.41.0";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.0";
+import { icon as storyIcon } from "./story-cards.js?v=2.41.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -96,12 +98,14 @@ export function bindGallery(panel) {
     return view;
   }
 
-  function browser(root,picker=null) {
+  function browser(root,picker=null,onlyStyle=null) {
     root.innerHTML = `<div class="bam-list-head">
       <strong>生成记录</strong><small class="bam-gallery-count bam-grow"></small>
       ${picker?'':'<button type="button" class="bam-gallery-select" disabled>多选</button>'}
-      <button type="button" class="bam-gallery-reload" aria-label="刷新图库">${icon('sync')}刷新</button>
+      ${picker || onlyStyle?'':'<button type="button" class="bam-task-open" hidden>任务</button>'}
+      <button type="button" class="bam-gallery-reload"  aria-label="刷新图库">${icon('sync')}刷新</button>
       </div>
+      <button type="button" class="bam-gallery-changes" hidden></button>
       <div class="bam-gallery-switches">
         <div class="bam-gallery-types" role="group" aria-label="按类型筛选">
           <button type="button" value="all" aria-pressed="true">全部</button>
@@ -124,6 +128,10 @@ export function bindGallery(panel) {
       <div class="bam-gallery-grid"></div><button class="bam-gallery-more" hidden>显示更多</button>`;
     const [cards,actors,models,styles] = root.querySelectorAll('.bam-gallery-filters select');
     let styleList=[];
+    if (onlyStyle) {
+      styles.hidden=true;
+      root.querySelector('.bam-list-head strong').textContent='画风成图';
+    }
     function showStyles() {
       const options=styleList.filter(s=>!models.value || s.models.includes(models.value));
       const names=options.map(styleName);
@@ -138,6 +146,10 @@ export function bindGallery(panel) {
     grid.classList.toggle('bam-masonry',!!layout);
     const more = root.querySelector('.bam-gallery-more');
     const reload = root.querySelector('.bam-gallery-reload');
+    const tasks=root.querySelector('.bam-task-open');
+    if (tasks) tasks.onclick=()=>openImageTasks(panel,cardName,modelName);
+    const changes=root.querySelector('.bam-gallery-changes');
+    changes.onclick=()=>load();
     const caption = root.querySelector('.bam-gallery-count');
     const types = root.querySelectorAll('.bam-gallery-types button');
     const favorites=root.querySelector('.bam-gallery-favorites');
@@ -152,6 +164,7 @@ export function bindGallery(panel) {
     const selected=new Map();
     let selecting=false,deleting=false;
     const album = {items:[],total:0,nextCursor:null,load,toggleFavorite,
+      onlyStyle,
       revealNewImage(){ favorites.setAttribute('aria-pressed','false'); },
     };
     function mark(tile,item) {
@@ -259,7 +272,13 @@ export function bindGallery(panel) {
         image.alt = item.description || people(item) || typeName(item);
         image.loading = 'lazy';
         image.decoding = 'async';
-        image.src = pictureUrl(item);
+        if (item.width && item.height) image.style.aspectRatio=item.width+' / '+item.height;
+        image.src = service.config.api?.thumbnails && item.width && Math.max(item.width,item.height)>416
+          ? thumbnailUrl(item) : pictureUrl(item);
+        image.onerror=()=>{
+          image.alt='预览加载失败，点开查看原图';
+          image.classList.add('bam-tile-error');
+        };
         const label = doc.createElement('span');
         label.textContent = people(item) || cardName(item.card);
         if (type==='all' && item.type==='avatar') label.className = 'bam-gallery-avatar';
@@ -294,17 +313,34 @@ export function bindGallery(panel) {
         layout?.observe(cell);
       }
     }
-    async function load(append=false,revealId) {
+    async function load(append=false,revealId,background=false) {
       if (deleting || !root.isConnected || (append && (!album.nextCursor || more.disabled))) return false;
+      if (background && (selecting || reload.disabled)) return false;
       if (selecting && !append) setSelecting(false);
-      if (choose) choose.disabled=toolbar.inert=true;
-      const current = ++revision;
+      const current = background ? revision : ++revision;
       const query = {type,card:cards.value,actor:actors.value,limit:24,cursor:append ? album.nextCursor : null};
       if (models.value) query.model=models.value;
-      if (styles.value) query.styleId=styles.value;
+      if (onlyStyle || styles.value) query.styleId=onlyStyle?.id || styles.value;
+      if (tasks) tasks.hidden=!service.config.api?.imageTasks;
       favorites.hidden=!service.config.api?.imageFavorites;
       if (favorites.hidden) favorites.setAttribute('aria-pressed','false');
       if (favoritesOnly()) query.favorite=true;
+      // Keep the loaded pages and reading position until the reader asks for new results.
+      if (background) {
+        try {
+          const data=await api('gallery',query);
+          if (current!==revision || !root.isConnected || selecting) return false;
+          if (data.styles) panel.modules.updateTemplateCounts(data.styles);
+          changes.hidden=data.total===album.total && data.items.every(({id,version,favorite},i)=>
+            id===album.items[i]?.id && version===album.items[i].version && !!favorite===!!album.items[i].favorite);
+          changes.textContent='图库有更新，点此刷新';
+        } catch (error) {
+          if (current===revision) status.textContent='检查图库更新失败，'+error.message;
+        }
+        return true;
+      }
+      if (choose) choose.disabled=toolbar.inert=true;
+      if (!append) changes.hidden=true;
       reload.disabled = more.disabled = grid.inert = true;
       status.textContent = append ? '' : '正在加载图库…';
       if (append) more.textContent = '加载中…';
@@ -326,15 +362,16 @@ export function bindGallery(panel) {
           selectOptions(actors,[['','全部人物'],...data.actors.sort((a,b)=>a.localeCompare(b,'zh')).map(n=>[n,n])],query.actor);
           models.hidden=styles.hidden=!Array.isArray(data.models) || !Array.isArray(data.styles);
           selectOptions(models,[['','全部生图模型'],...(data.models || []).map(id=>[id,modelName(id)])],query.model);
+          if (onlyStyle) styles.hidden=true;
           styleList=data.styles || [];
           showStyles();
           if (!styles.hidden) panel.modules.updateTemplateCounts(styleList);
           // A redraw can switch both model and style. Keep compatible filters in place.
-          if (revealId && (query.model || query.styleId) && !data.items.some(item=>item.id===revealId)) {
+          if (!onlyStyle && revealId && (query.model || query.styleId) && !data.items.some(item=>item.id===revealId)) {
             models.value=styles.value='';
           }
           if (cards.value!==query.card || actors.value!==query.actor ||
-              models.value!==(query.model || '') || styles.value!==(query.styleId || '')) return load();
+              models.value!==(query.model || '') || (!onlyStyle && styles.value!==(query.styleId || ''))) return load();
           album.items = [];
         }
         album.items.push(...data.items);
@@ -373,7 +410,7 @@ export function bindGallery(panel) {
     };
     more.onclick = ()=>load(true);
     // A foreground refresh must not discard selections or change their versions.
-    return ()=>selecting ? true : load();
+    return (background=false)=>selecting ? true : load(false,undefined,background && album.items.length>0);
   }
 
   function viewer(id,album,picker) {
@@ -390,7 +427,9 @@ export function bindGallery(panel) {
         <div class="bam-gallery-info">
           <strong></strong><small class="bam-gallery-size"></small><small class="bam-gallery-source"></small>
           <details class="bam-options" open><summary>生成提示词</summary><div class="bam-gallery-prompt"></div></details>
+          <details class="bam-options bam-gen-details"><summary>生成参数</summary><dl></dl></details>
         </div>
+        <label class="bam-redraw-model" hidden>再次生成头像<select></select></label>
         <div class="bam-gallery-actions">
           ${picker ? '<button class="bam-primary" data-action="pick">选用此图</button>' : `
           <button data-action="avatar">设为头像</button><button data-action="reference">设为参考图</button>
@@ -418,6 +457,8 @@ export function bindGallery(panel) {
     const redraw = find('[data-action=redraw]');
     const star=favoriteButton(doc);
     if (!picker && service.config.api?.imageFavorites) find('.bam-tool-head').append(star);
+    const avatarChoice=find('.bam-redraw-model select');
+    const {avatarOptions,avatarRedraw}=bindAvatarRedraw(avatarChoice,service,note,modelName);
     let items = album.items;
     let index = items.findIndex(i=>i.id===id);
     let busy = false;
@@ -439,6 +480,12 @@ export function bindGallery(panel) {
       image.src = pictureUrl(item);
       find('.bam-gallery-info strong').textContent = [cardName(item.card),people(item)].filter(Boolean).join(' · ');
       find('.bam-gallery-source').textContent = new Date(item.time).toLocaleString('zh-CN')+' · '+(item.model || '模型未记录')+(item.styleName?' · '+item.styleName:'')+(item.rating?' · '+item.rating.toUpperCase():'');
+      showParameters(find('.bam-gen-details dl'),item,ref=>perform(async()=>{
+        const blob=await service.readReference(ref,view.signal);
+        if (!root.isConnected) return;
+        const url=URL.createObjectURL(blob);
+        panel._openImagePreview(url,ref.name+' · 生成参考图',()=>URL.revokeObjectURL(url));
+      },imageErrorMessage));
       find('.bam-gallery-info summary').textContent = item.prompt ? '生成提示词' : '画面描述';
       find('.bam-gallery-prompt').textContent = item.prompt || item.description || '未记录';
       target.hidden = true;
@@ -446,9 +493,11 @@ export function bindGallery(panel) {
       prev.disabled = index===0;
       next.disabled = index===items.length-1 && !album.nextCursor;
       if (redraw) {
+        avatarOptions(item);
+        redraw.hidden=!!album.onlyStyle;
         redraw.textContent = item.type==='avatar' ? '再生成一张' : '重新生成';
         redraw.disabled = !service.avatarEnabled || !item.description;
-        find('[data-action=edit]').hidden=item.type==='avatar';
+        find('[data-action=edit]').hidden=!!album.onlyStyle || item.type==='avatar';
         find('[data-action=edit]').disabled=redraw.disabled;
         if (!item.description) note.textContent = '缺少画面描述，无法重新生成。';
         else if (!service.avatarEnabled) note.textContent = '开启 AI 生图后可重新生成。';
@@ -458,14 +507,14 @@ export function bindGallery(panel) {
     async function perform(fn,formatError=error=>error.message) {
       if (busy) return;
       busy = true;
-      star.disabled=actions.inert = target.inert = true;
+      avatarChoice.disabled=star.disabled=actions.inert = target.inert = true;
       note.textContent = '';
       try { await fn(items[index]); }
       catch (error) {
         note.textContent = formatError(error);
         note.scrollIntoView?.({block:'nearest'});
       }
-      finally { busy = star.disabled=actions.inert = target.inert = false; }
+      finally { busy = avatarChoice.disabled=star.disabled=actions.inert = target.inert = false; }
     }
     star.onclick=()=>perform(async item=>{
       await album.toggleFavorite(item);
@@ -581,19 +630,20 @@ export function bindGallery(panel) {
             const warning = avatar ? '从所有设备的图库删除这张头像？' : '从所有设备删除这张图？原消息将只显示描述。';
             if (!doc.defaultView.confirm(warning+'已设置的头像和参考图会保留。')) return;
             await api('delete',{id:item.id,version:item.version});
-          } else if (action==='edit' || (!avatar && service.config.routes && !item.rating)) {
+          } else if (action==='edit' || (!avatar && service.storyConfig(item.card).routes && !item.rating)) {
             const edits=await editImage(doc,service,item,view.signal);
             if (!edits || !root.isConnected) return;
             note.textContent='生成中…';
             nextId=await service.redraw(item,view.signal,edits,progress);
           } else {
             const noRef = item.participants.length && service.config.references && (!item.card || item.card!==storyCardScope());
+            const choice=avatar ? await avatarRedraw(item) : undefined;
             const warning = avatar
-              ? (service.config.references ? '以这张头像为参考，' : '仅使用原提示词，')+'再生成一张头像？原图会保留，角色头像不变。'
+              ? avatarChoice.selectedOptions[0].textContent+'。'+(service.config.references ? '以这张头像为参考，' : '仅使用原提示词，')+'再生成一张头像？原图会保留，角色头像不变。'
               : (noRef ? '当前角色卡与原图不匹配，仅使用文字描述。' : '')+'使用当前生图设置重新生成？原图会保留在图库。';
             if (!doc.defaultView.confirm(warning+'这会消耗额度。')) return;
             note.textContent='生成中…';
-            nextId = await service.redraw(item,view.signal,undefined,progress);
+            nextId = await service.redraw(item,view.signal,choice,progress);
           }
           if (!avatar) panel.onImagesChanged(false);
           if (action==='delete') view.close();
@@ -616,6 +666,14 @@ export function bindGallery(panel) {
     stack.at(-1).back();
     return true;
   },dispose(){layout?.disconnect();while (stack.length) stack.at(-1).close();},
+  byStyle(row){
+    const view=overlay(row.name+' · 成图');
+    const section=doc.createElement('div');
+    section.className='bam-scroll bam-gallery-browser';
+    view.root.append(section);
+    void browser(section,null,row)();
+    view.signal.addEventListener('abort',()=>{void refresh(true);},{once:true});
+  },
   pick(title,options){
     const view = overlay(title);
     const section = doc.createElement('div');

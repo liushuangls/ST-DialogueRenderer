@@ -1,12 +1,13 @@
-import { storyCardScope } from "./context.js?v=2.40.15";
-import { contentId } from "./portrait-sources.js?v=2.40.15";
-import { speakerName } from "./role-rules.js?v=2.40.15";
-import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.40.15";
-import { SETTINGS_KEY } from "./settings.js?v=2.40.15";
-import { usesNai } from "./modules.js?v=2.40.15";
+import { storyCardScope } from "./context.js?v=2.41.0";
+import { contentId } from "./portrait-sources.js?v=2.41.0";
+import { speakerName } from "./role-rules.js?v=2.41.0";
+import { frameFor } from "./appearance.js?v=2.41.0";
+import { storyConfig, storyDraft } from "./story-generation.js?v=2.41.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
+
+export const thumbnailUrl = item=>prefix+'/thumbnail/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
 
 const off = {mode:'off',references:true,model:'',models:[],provider:''};
 const offline = '未连接绘境服务端，当前仅显示图片描述';
@@ -45,11 +46,12 @@ async function encode(blob) {
   return btoa(parts.join(''));
 }
 
-async function reference(url,name,signal) {
+async function reference(url,name,signal,source) {
   if (!url) return null;
   const response = await fetch(url,{signal});
   if (!response.ok) throw new Error('读取「'+name+'」的参考图失败');
-  return {name,data:await encode(await response.blob())};
+  const galleryId=source==='gallery' ? url.slice((prefix+'/file/').length).split('?')[0] : undefined;
+  return {name,source,galleryId,data:await encode(await response.blob())};
 }
 
 export class ImageService {
@@ -97,6 +99,10 @@ export class ImageService {
     return data;
   }
 
+  storyConfig(card=storyCardScope(this.getContext())) {
+    return storyConfig(this.config,card);
+  }
+
   async refresh(save) {
     const revision = ++this.revision;
     let next;
@@ -113,8 +119,10 @@ export class ImageService {
     }
     if (revision !== this.revision) return false;
     this.error = '';
-    const changed = this.config.mode !== next.mode || this.config.api?.format !== next.api?.format
-      || JSON.stringify(this.config.routes)!==JSON.stringify(next.routes);
+    const previous=this.storyConfig(),current=storyConfig(next,storyCardScope(this.getContext()));
+    this.rebuildViews=(previous.mode==='off')!==(current.mode==='off') || !!previous.routes!==!!current.routes;
+    const changed = previous.mode!==current.mode || previous.api?.format!==current.api?.format
+      || JSON.stringify(previous.routes)!==JSON.stringify(current.routes);
     this.config = next;
     if (next.mode === 'off') this.cancel();
     return changed;
@@ -122,6 +130,22 @@ export class ImageService {
 
   get avatarEnabled() {
     return !this.error && this.config.mode !== 'off' && this.config.api?.hasKey !== false;
+  }
+
+  // The gallery records the reference identity, never an extra copy. Don't show
+  // a replacement portrait under a historical picture's reference label.
+  async readReference(ref,signal) {
+    if (!/^[a-f0-9]{64}$/.test(ref.digest)) throw new Error('未记录参考图来源');
+    let url;
+    if (ref.galleryId) url=pictureUrl({id:ref.galleryId,version:ref.digest});
+    else url=await this.db.portraitSourceUrl(ref.digest) || (await this.assets.resolveReference(ref.name))?.url;
+    const missing='找不到生成时使用的原始参考图，图片可能已替换或移除。';
+    if (!url) throw new Error(missing);
+    const res=await fetch(url,{signal:requestSignal(signal,15000)});
+    if (!res.ok) throw new Error(missing);
+    const blob=await res.blob();
+    if (await contentId(blob)!==ref.digest) throw new Error(missing);
+    return blob;
   }
 
   async toggleFavorite(item) {
@@ -145,7 +169,7 @@ export class ImageService {
     const api=this.config.api;
     if (avatarRoute && !api?.avatarModel) throw new Error('请更新绘境服务端后再选择头像模型');
     if (!prompt.trim()) throw new Error('请输入头像提示词');
-    const ref = this.config.references && url ? await reference(url,name,requestSignal(signal)) : null;
+    const ref = this.config.references && url ? await reference(url,name,requestSignal(signal),url.startsWith(prefix+'/file/')?'gallery':'portrait') : null;
     if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请重新打开形象设计。');
     return this.previewImage('avatar',{card,description:prompt.trim(),participants:[name],references:ref?[ref]:[],
       revision:api?.avatarModel ? api.revision : undefined,avatarRoute},signal,progress,'正在生成头像…');
@@ -158,7 +182,7 @@ export class ImageService {
 
   async submit(input,isCurrent,signal,useReferences=true) {
     if (!isCurrent()) throw new Error('已切换会话，请重试');
-    const {routes,api}=this.config;
+    const {routes,api}=this.storyConfig(input.card);
     const rating=routes ? input.rating : undefined;
     if (routes && rating!=='sfw' && rating!=='nsfw') throw new Error('请先选择图片分类 SFW 或 NSFW');
     const format=routes ? routes[rating].format : api?.format;
@@ -167,12 +191,12 @@ export class ImageService {
     const references = !multiNAI && useReferences && this.config.references
       ? (await Promise.all(input.participants.map(async name=>{
           const source = await this.assets.resolveReference(name);
-          return reference(source?.url,name,signal);
+          return reference(source?.url,name,signal,source?.custom?'custom':'avatar');
         }))).filter(Boolean) : [];
     if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
     if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请刷新后重试');
     return this.post('generate',{keepOriginal:!!input.replace,...input,references,format,rating,
-      revision:routes ? api.revision : undefined,naiTags:format==='novelai'?input.naiTags:undefined},signal);
+      revision:routes || api?.cardRoutes ? api.revision : undefined,naiTags:format==='novelai'?input.naiTags:undefined},signal);
   }
 
   waitForImage(id,state,signal,progress) {
@@ -180,16 +204,15 @@ export class ImageService {
   }
 
   async redraw(item,signal,edits,progress) {
-    const {id,version,card,description,participants,naiTags} = item;
+    const {id,version,card,description,participants} = item;
     if (item.type === 'avatar') {
-      const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card,undefined,progress);
+      const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card,edits?.avatarRoute,progress);
       if (!created.id) throw new Error('未确认新头像已入库，请刷新图库并检查绘境服务端版本');
       return created.id;
     }
     const active = storyCardScope(this.getContext());
     const sameCard = !!card && card === active;
-    const job = await this.submit({id,replace:version,card,description,participants,naiTags,frame:item.frame,rating:item.rating,
-      edited:item.edited,automatic:false,...edits},
+    const job = await this.submit({id,replace:version,...storyDraft(this,item),automatic:false,...edits},
       ()=>storyCardScope(this.getContext()) === active,requestSignal(signal),sameCard);
     const state = await this.waitForImage(id,job,signal,progress);
     if (state.error || state.state !== 'ready') throw new Error(state.error || '图片未生成，请刷新图库');
@@ -206,20 +229,8 @@ export class ImageService {
     if (entry.rating) identity.push(entry.rating);
     const key = JSON.stringify(identity);
     const hash = contentId(new Blob([key]));
-    const draft=()=>{
-      const input={description:entry.text,participants,naiTags:entry.naiTags,frame:frameFor(entry),card,rating:entry.rating};
-      if (usesNai(this.config) && participants.length) {
-        const context=this.getContext();
-        const book=appearanceBook(context,context.extensionSettings?.[SETTINGS_KEY]?.portraitRules,
-          this.assets.settings?.style_globalAvatarFallback);
-        const profiles=participants.map(name=>book.lookup(name)?.tags);
-        if (profiles.some(Boolean)) {
-          const [scene,...actors]=entry.naiTags || [entry.text];
-          input.naiTags=[scene,...profiles.map((tags,i)=>mergeAppearance(actors[i] || '',tags) || 'other')];
-        }
-      }
-      return input;
-    };
+    const draft=()=>storyDraft(this,{description:entry.text,participants,naiTags:entry.naiTags,
+      sourceTags:entry.naiTags || [],frame:frameFor(entry),card,rating:entry.rating});
     const read = async (id,signal) => {
       let state = await this.post('status',{id,details:true},signal);
       if (state.state === 'empty' && this.legacyAccount != null && !state.error) {
@@ -238,14 +249,11 @@ export class ImageService {
       let state = await read(id,initial);
       if (edits && (state.state==='pending' || state.version!==replace)) throw new Error('图片已变化，请刷新后再编辑');
       if (generate && state.state !== 'pending' && (state.state === 'empty' || state.version === replace)) {
-        const input=draft();
-        if (state.item?.edited) {
-          const {description,frame,naiTags,rating}=state.item;
-          Object.assign(input,{description,frame,naiTags,rating:rating ?? entry.rating,edited:true});
-        }
+        const saved=state.item;
+        const input=saved?.description ? storyDraft(this,{...saved,rating:saved.rating ?? entry.rating}) : draft();
         state = await this.submit({id,replace,automatic,...input,...edits},isCurrent,initial);
         // A concurrent device can finish first. Its saved rating takes precedence over our draft.
-        if ((this.config.routes || this.config.api?.imageFavorites) && state.state==='ready' && !state.item) state=await read(id,initial);
+        if ((this.storyConfig(card).routes || this.config.api?.imageFavorites) && state.state==='ready' && !state.item) state=await read(id,initial);
       }
       state = await this.waitForImage(id,state,signal,progress);
       if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);

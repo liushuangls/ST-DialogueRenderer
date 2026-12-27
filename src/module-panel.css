@@ -265,3 +265,22 @@
   #bam-panel .bam-nai-grid { gap:7px;grid-template-columns:repeat(2,minmax(0,1fr)) }
   #bam-panel .bam-nai-grid img { aspect-ratio:1.16 }
 }
+
+#bam-panel .bam-card-routes { margin-top:10px;padding:3px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface) }
+#bam-panel .bam-card-routes summary small { color:var(--accent) }
+#bam-panel .bam-route-fields,#bam-panel .bam-route-fields label { display:grid;gap:8px;grid-template-columns:minmax(0,1fr);font-size:13px;overflow-wrap:anywhere }
+#bam-panel .bam-route-fields { padding:4px 0 10px }
+#bam-panel :is(.bam-route-fields,.bam-route-choices) select { text-overflow:ellipsis }
+
+#bam-panel .bam-nai-extras { display:flex;align-items:center;justify-content:space-between;padding:3px var(--pad);background:var(--surface);border-top:1px solid var(--line) }
+#bam-panel .bam-nai-results { color:var(--accent);padding:0 6px;border:0 }
+#bam-panel .bam-nai-extras label { font-size:13px;gap:8px }
+#bam-panel .bam-nai-tabs button { white-space:nowrap }
+@media(max-width:465px) {
+  #bam-panel .bam-nai-tabs button { font-size:12px;gap:2px }
+  #bam-panel .bam-nai-tabs span { display:none }
+}
+@media(max-height:540px) {
+  #bam-panel .bam-nai-extras { padding-block:0 }
+  #bam-panel .bam-nai-tools { padding-block:4px;gap:4px }
+}

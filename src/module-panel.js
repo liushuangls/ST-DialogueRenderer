@@ -1,11 +1,11 @@
-import { bindImagePanel } from "./image-panel.js?v=2.40.15";
-import { connectionProfiles } from "./appearance-ai.js?v=2.40.15";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.15";
-import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.40.15";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.15";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.15";
-import { decorateMessage } from "./dom-renderer.js?v=2.40.15";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.15";
+import { bindImagePanel } from "./image-panel.js?v=2.41.0";
+import { connectionProfiles } from "./appearance-ai.js?v=2.41.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.41.0";
+import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.41.0";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.41.0";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.41.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.41.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.41.0";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -224,7 +224,7 @@ export function bindModules(panel) {
     }
   });
   function updateImagePrompt() {
-    const config=panel.imageService.config;
+    const config=panel.imageService.storyConfig();
     const {imagePacing,modulePrompts}=panel.getSettings();
     const active=imagePrompt(config,imagePacing);
     for (const radio of pacing.querySelectorAll('input')) radio.checked=radio.value===imagePacing;
@@ -270,7 +270,7 @@ export function bindModules(panel) {
     panel.document.getElementById('bam-nav-modules')?.classList.toggle('bam-dirty',!!root.querySelector('.bam-dirty'));
     panel.document.getElementById('bam-nav-gallery')?.classList.toggle('bam-dirty',!!gallery.querySelector('.bam-dirty'));
   };
-  const {updateTemplateCounts}=bindImagePanel(gallery.querySelector('.bam-image-settings'),panel,markDirty);
+  const {updateTemplateCounts,syncImages}=bindImagePanel(gallery.querySelector('.bam-image-settings'),panel,markDirty);
   for (const module of MODULES) {
     const card = cardFor(module);
     const toggle = card.querySelector(':scope > .bam-line > [role=switch]');
@@ -380,6 +380,6 @@ export function bindModules(panel) {
   bindStickers(root.querySelector('#bam-stickers'),panel);
   updateImagePrompt();
   update();
-  return { dirty, update, updateImagePrompt, markDirty, updateTemplateCounts,
+  return { dirty, update, updateImagePrompt, markDirty, updateTemplateCounts,syncImages,
     dispose() { for (const view of previews.values()) view.dispose(); } };
 }

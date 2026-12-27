@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.15";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.15";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.0";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.40.15";
-import { registerImages } from "../server/index.mjs?v=2.40.15";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.40.15";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.40.15";
-import { openaiImages } from "../server/openai-images.mjs?v=2.40.15";
-import { publicError } from "../server/errors.mjs?v=2.40.15";
+import { toWebP } from "../server/webp.mjs?v=2.41.0";
+import { registerImages } from "../server/index.mjs?v=2.41.0";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.41.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.41.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.41.0";
+import { publicError } from "../server/errors.mjs?v=2.41.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -80,7 +80,7 @@ async function fixture(t,output=b64,onNovelRequest) {
       },
     });
     return async (account,route,body={})=>{
-      const req={user:account?{directories:{root:join(dir,account)}}:null,params:{id:body.id},body};
+      const req={user:account?{directories:{root:join(dir,account)}}:null,params:{id:body.id},query:{v:body.version},body};
       const res={code:200,headers:{},set(key,value){this.headers[key]=value;},status(code){this.code=code;return this;},type(mime){this.mime=mime;return this;},
         send(bytes){this.body=bytes;},json(data){this.body=data;}};
       await routes.get('/'+route)(req,res);
@@ -1666,4 +1666,105 @@ test('random routes use only the NAI profile and follow the saved version even w
   assert.equal((await result('d'.repeat(64))).state,'ready');
   assert.equal(JSON.parse(upstream.at(-1).data).model,prefs.model);
   assert.equal(network.length,2);
+});
+
+test('card overrides constrain only that card and preserve manual access outside the random pool',async t=>{
+  const {send,network,result,mount,upstream}=await fixture(t);
+  const preset=(await send('settings')).body;
+  const create=async name=>(await send('nai-save',{name,model:naiV5,artists:'artist:'+name,preview:webp.toString('base64')})).body;
+  const a=await create('a'),b=await create('b');
+  const route={format:'novelai',styleId:a.id},card='card:A.png';
+  const selection={sfw:{format:'novelai',randomVersion:'v5'},nsfw:{format:'novelai',followStyle:true}};
+  const enabled=(await send('settings',{save:{...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'test-nai'},
+    revision:preset.api.revision,styleId:b.id,cardRouting:{card,selection}}})).body;
+  assert.equal(enabled.api.cardRoutes[card].nsfw.styleId,b.id);
+  const change={...prefs,revision:enabled.api.revision,api:{format:'openai',base:preset.api.base,models:preset.models},
+    cardRouting:{card:'group:B',selection:{default:route}}};
+  const cfg=(await send('settings',{save:change})).body;
+  assert.deepEqual(cfg.api.cardRoutes['group:B'],{default:route});
+  assert.equal(cfg.routes,null);
+  assert.deepEqual((await mount()('one','settings')).body.api.cardRoutes,cfg.api.cardRoutes);
+  assert.deepEqual((await mount()('two','settings')).body.api.cardRoutes,{});
+  assert.equal((await send('nai-status',{...a,disabled:true})).code,409);
+  assert.equal((await send('nai-status',{...b,disabled:true})).code,409);
+  const paused=(await send('nai-status',{id:a.id,revision:a.revision,inPool:false})).body;
+  assert.equal(paused.randomEligible,false);
+  assert.equal((await send('nai-status',{id:b.id,revision:b.revision,inPool:false})).code,409);
+  const edited=(await send('nai-save',{...paused,name:'Manual'})).body;
+  assert.equal(edited.randomEligible,false);
+  const request={...payload,format:'novelai',revision:cfg.api.revision};
+  assert.equal((await send('generate',{...request,card})).code,409);
+  assert.equal((await send('generate',{...request,card,rating:'sfw',revision:'stale'})).code,409);
+  for (const [key,scope,rating,styleId] of [['1',card,'sfw',b.id],['2',card,'nsfw',b.id],['3','group:B',undefined,a.id]]) {
+    const id=key.repeat(64);
+    assert.equal((await send('generate',{...request,id,card:scope,rating,sourceTags:['landscape']})).code,202);
+    await result(id);
+    const item=(await send('status',{id,details:true})).body.item;
+    assert.equal(item.styleId,styleId);
+    assert.equal(item.format,'novelai');
+    assert.deepEqual(item.sourceTags,['landscape']);
+    assert.equal(item.naiSettings.seed,JSON.parse(network.at(-1).options.body).parameters.seed);
+    assert.equal(item.naiSettings.steps,28);
+    assert.deepEqual(item.references,[]);
+    assert.doesNotMatch(JSON.stringify(item),/test-nai|https:|base64/);
+  }
+  assert.equal((await send('generate',{...payload,card:'card:C.png'})).code,202);
+  await result();
+  assert.equal(upstream.length,1);
+  const reset=(await send('settings',{save:{...prefs,revision:cfg.api.revision,cardRouting:{card,selection:null}}})).body;
+  assert.equal(reset.api.cardRoutes[card],undefined);
+  assert.deepEqual(reset.api.cardRoutes['group:B'],{default:route});
+});
+
+test('task center keeps queues private, cancels only waiters and never calls their provider',async t=>{
+  let release;
+  const pause=new Promise(resolve=>{release=resolve;});
+  t.after(()=>release());
+  const {send,api,result,upstream}=await fixture(t,async res=>{await pause;res.end(JSON.stringify({data:[{b64_json:b64}]}));});
+  await send('settings',{save:prefs});
+  await send('generate',{...payload,description:'private words'});
+  const next='b'.repeat(64);
+  await send('generate',{...payload,id:next});
+  const jobs=(await send('tasks')).body.items;
+  assert.deepEqual(jobs.map(j=>j.state),['running','queued']);
+  assert.doesNotMatch(JSON.stringify(jobs),/private words|private-token|127\.0\.0\.1/);
+  assert.deepEqual((await api('two','tasks')).body.items,[]);
+  assert.equal((await api('two','cancel-task',{id:jobs[1].id})).code,409);
+  assert.equal((await send('cancel-task',{id:jobs[0].id})).code,409);
+  assert.equal((await send('cancel-task',{id:jobs[1].id})).code,200);
+  assert.match((await result(next)).error,/取消排队/);
+  release();
+  assert.equal((await result()).state,'ready');
+  assert.equal(upstream.length,1);
+  assert.deepEqual((await send('tasks')).body.items.map(j=>j.state),['done','cancelled']);
+});
+
+test('gallery generates a private, versioned WebP thumbnail on demand and cleans it up',async t=>{
+  const large=new PNG({width:832,height:1216});
+  large.data.fill(255,large.data.length/2);
+  const bytes=PNG.sync.write(large);
+  const {send,api,dir,mount}=await fixture(t);
+  const imported=await send('import',{id,data:bytes.toString('base64')});
+  assert.equal(imported.code,200);
+  const original=(await send('file/:id',{id})).body;
+  const item=(await send('gallery')).body.items[0];
+  const file=join(dir,'one','huijing-images','thumbnails',id+'.webp.'+item.version+'.webp');
+  assert.deepEqual([item.width,item.height],[832,1216]);
+  await assert.rejects(readFile(file),{code:'ENOENT'});
+  assert.equal((await api('two','thumbnail/:id',item)).code,409);
+  assert.equal((await send('thumbnail/:id',{id,version:'../invalid'})).code,400);
+  const [a,b]=await Promise.all([send('thumbnail/:id',item),send('thumbnail/:id',item)]);
+  assert.equal(a.mime,'image/webp');
+  assert.deepEqual(a.body,b.body);
+  assert.deepEqual(await readFile(file),a.body);
+  await init(await WebAssembly.compile(await readFile(new URL(import.meta.resolve('@jsquash/webp/codec/dec/webp_dec.wasm')))));
+  const decoded=await decodeWebP(new Uint8Array(a.body).buffer);
+  assert.deepEqual([decoded.width,decoded.height],[285,416]);
+  assert.equal(decoded.data[3],0);
+  assert.equal(decoded.data.at(-1),255);
+  assert.deepEqual((await mount()('one','thumbnail/:id',item)).body,a.body);
+  assert.deepEqual((await send('file/:id',{id})).body,original);
+  assert.equal((await send('delete',item)).code,200);
+  await assert.rejects(readFile(file),{code:'ENOENT'});
+  assert.equal((await send('thumbnail/:id',item)).code,409);
 });

@@ -1,7 +1,8 @@
-import { defaultNegative, negativeLimit, naiStyleGroup } from "../server/nai-metadata.mjs?v=2.40.15";
-import { frameFor } from "./appearance.js?v=2.40.15";
-import { storyCardScope } from "./context.js?v=2.40.15";
-import { usesNai } from "./modules.js?v=2.40.15";
+import { defaultNegative, negativeLimit, naiStyleGroup } from "../server/nai-metadata.mjs?v=2.41.0";
+import { storyDraft } from "./story-generation.js?v=2.41.0";
+import { frameFor } from "./appearance.js?v=2.41.0";
+import { storyCardScope } from "./context.js?v=2.41.0";
+import { usesNai } from "./modules.js?v=2.41.0";
 
 const frames=[
   ['portrait','竖图','832 × 1216','2:3'],
@@ -11,8 +12,9 @@ const frames=[
 
 // Work on a private draft. Returning null never posts a generation job or edits chat text.
 export async function editImage(doc,service,item,signal) {
-  const {api,styleId,references,routes}=service.config;
-  const hasNai=usesNai(service.config);
+  const config=service.storyConfig(item.card);
+  const {api,styleId,references,routes}=config;
+  const hasNai=usesNai(config);
   const templates=hasNai ? (await service.post('nai-templates',{},AbortSignal.timeout(15000))).items : [];
   if (signal.aborted) return null;
   if (hasNai && !templates.length) throw new Error('请先在图库保存画风模板');
@@ -28,6 +30,7 @@ export async function editImage(doc,service,item,signal) {
       <fieldset><legend>画幅</legend><div class="bd-frames"></div></fieldset>
       <div class="bd-redraw-nai">
         <label>画风模板<select></select></label>
+        <label class="bd-redraw-appearance" hidden>人物外貌<select><option value="latest">最新外貌档案</option><option value="saved">沿用原图外貌</option></select></label>
         <div class="bd-redraw-tags"></div>
         <small>场景用构图标签和英文短句，人物用标签写外貌、衣着和关键动作。已填场景提示词时，只改中文图注不会改变画面。</small>
         <label>负面提示词（UC）<textarea class="bd-redraw-negative" rows="3"></textarea></label>
@@ -105,13 +108,26 @@ export async function editImage(doc,service,item,signal) {
       negative.value=drafts.get(active) ?? (select.value ? templates.find(t=>t.id===active)?.negative ?? defaultNegative : '');
     };
     select.onchange();
+    const latest=storyDraft(service,item).naiTags;
+    const appearance=find('.bd-redraw-appearance');
+    if (item.version && !item.edited && JSON.stringify(latest)!==JSON.stringify(item.naiTags)) {
+      appearance.hidden=false;
+      const pick=appearance.querySelector('select');
+      const versions={latest,saved:item.naiTags};
+      let current='latest';
+      pick.onchange=()=>{
+        versions[current]=tagInputs.map(field=>field.value);
+        current=pick.value;
+        tagInputs.forEach((field,i)=>{if (i) field.value=versions[current]?.[i] || '';});
+      };
+    }
     for (const [i,name] of ['场景',...item.participants].entries()) {
       const label=doc.createElement('label');
       label.textContent=i===0?'场景提示词':name+'标签';
       const field=doc.createElement('textarea');
       field.rows=i===0?4:2;
       field.spellcheck=false;
-      field.value=item.naiTags?.[i] || '';
+      field.value=latest?.[i] || '';
       label.append(field);
       find('.bd-redraw-tags').append(label);
       tagInputs.push(field);
@@ -188,6 +204,7 @@ export async function editImage(doc,service,item,signal) {
           status.textContent='Seed 应为 0 至 4294967295 的整数';return;
         }
         result.naiTags=tags.length?tags:undefined;
+        result.sourceTags=undefined;
         if (select.value) result.styleId=select.value;
         if (select.value || negative.value.trim()) result.negative=negative.value;
         if (number) result.seed=Number(number);

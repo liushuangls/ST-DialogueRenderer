@@ -123,6 +123,13 @@ export const novelaiImages={
       params.director_reference_strength_values=[strength[naiStrength]];
       params.director_reference_secondary_strength_values=[0];
     }
+    // Archive only the actual generation parameters. Never persist the request or reference bytes.
+    input.naiSettings={
+      seed:params.seed,negative:params.negative_prompt,size:params.width+' × '+params.height,
+      sampler:params.sampler,schedule:params.noise_schedule,steps:params.steps,cfg:params.scale,rescale:params.cfg_rescale,
+      strength:params.director_reference_strength_values?.[0],outfit:params.director_reference_descriptions?.[0].caption.base_caption,
+      coordinates:cast.useCoords,
+    };
     const body=JSON.stringify({action:'generate',input:positive,model,parameters:params});
     const headers={Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/zip'};
     return imageResponse(request,base+'/ai/generate-image',{headers,body,signal},!!params.director_reference_images,decode);

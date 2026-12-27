@@ -1,11 +1,11 @@
-import { icon } from "./panel-view.js?v=2.40.15";
-import { naiStyleGroup } from "../server/nai-metadata.mjs?v=2.40.15";
+import { icon } from "./panel-view.js?v=2.41.0";
+import { naiStyleGroup } from "../server/nai-metadata.mjs?v=2.41.0";
 
 export const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 export const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
 
 // Looking at a card must never change the generation settings.
-export function bindStyleBrowser(root,panel,{edit,toggle,use,clearNote}) {
+export function bindStyleBrowser(root,panel,{edit,toggle,togglePool,use,clearNote}) {
   const doc=root.ownerDocument;
   root.innerHTML=`
     <div class="bam-nai-tools">
@@ -16,6 +16,7 @@ export function bindStyleBrowser(root,panel,{edit,toggle,use,clearNote}) {
       <div class="bam-nai-tabs" role="group" aria-label="画风状态">
         <button type="button" value="active">已启用<span></span></button>
         <button type="button" value="unused">未使用<span></span></button>
+        <button type="button" value="pool">随机池<span></span></button>
         <button type="button" value="disabled">已停用<span></span></button>
       </div>
       <select class="bam-nai-filter" aria-label="筛选版本">
@@ -25,6 +26,10 @@ export function bindStyleBrowser(root,panel,{edit,toggle,use,clearNote}) {
     <div class="bam-scroll">
       <div class="bam-nai-grid" role="group" aria-label="浏览画风模板"></div>
       <div class="bam-no-results" hidden></div>
+    </div>
+    <div class="bam-nai-extras" hidden>
+      <button type="button" class="bam-nai-results">查看成图</button>
+      <label class="bam-toggle">参与随机<input type="checkbox" role="switch"></label>
     </div>
     <div class="bam-nai-actions" hidden>
       <div class="bam-grow" role="status"><strong></strong><small></small></div>
@@ -39,13 +44,21 @@ export function bindStyleBrowser(root,panel,{edit,toggle,use,clearNote}) {
   const tabs=[...root.querySelectorAll('.bam-nai-tabs button')];
   const grid=find('.bam-nai-grid'),scroller=find('.bam-scroll'),empty=find('.bam-no-results');
   const actions=find('.bam-nai-actions'),status=find('.bam-nai-toggle'),apply=find('.bam-nai-use');
-  let rows=[],selected,focused,mode='active',canDisable;
-  const matches=(item,value)=>value==='disabled' ? item.disabled : !item.disabled && (value!=='unused' || item.imageCount===0);
+  const extras=find('.bam-nai-extras'),photos=find('.bam-nai-results'),pool=extras.querySelector('input');
+  let rows=[],selected,focused,mode='active',canDisable,canPool;
+  photos.onclick=()=>panel.gallery.byStyle(focused);
+  pool.onclick=event=>{event.preventDefault();togglePool(focused);};
+  const matches=(item,value)=>value==='disabled' ? item.disabled : !item.disabled && (value!=='pool' || item.randomEligible!==false) && (value!=='unused' || item.imageCount===0);
   const undo=find('.bam-nai-undo');
   function focus(row,justMoved=false) {
     focused=row;
     actions.hidden=!row;
+    extras.hidden=!row || justMoved;
     if (!row) return;
+    pool.parentElement.hidden=!!row.disabled || !canPool;
+    pool.checked=row.randomEligible!==false;
+    photos.textContent='查看成图 · '+(row.imageCount || 0)+' 张';
+    photos.disabled=!row.imageCount;
     for (const button of grid.children) button.setAttribute('aria-pressed',String(button.value===row.id));
     actions.querySelector('strong').textContent=row.name;
     actions.querySelector('small').textContent=justMoved ? (row.disabled?'已停用，可在「已停用」中恢复':'已恢复，可重新选用')
@@ -103,7 +116,7 @@ export function bindStyleBrowser(root,panel,{edit,toggle,use,clearNote}) {
     }
     grid.replaceChildren(cards);
     empty.hidden=!!items.length;
-    empty.textContent=search.value.trim() || version.value?'没有匹配的画风，试试调整搜索或版本。':mode==='disabled'?'停用的画风会保留在这里，可随时恢复。':
+    empty.textContent=mode==='pool'?'暂无符合条件的画风。可在「已启用」中打开「参与随机」。':search.value.trim() || version.value?'没有匹配的画风，试试调整搜索或版本。':mode==='disabled'?'停用的画风会保留在这里，可随时恢复。':
       mode==='unused'?'没有图片数为零的画风。':rows.length?'暂无启用的画风，可在「已停用」中恢复。':'从图片或 Explore 链接导入第一个画风。';
     focus(items.find(item=>item.id===target) ?? items[0]);
   }
@@ -119,16 +132,19 @@ export function bindStyleBrowser(root,panel,{edit,toggle,use,clearNote}) {
   status.onclick=undo.onclick=()=>toggle(focused);
   apply.onclick=()=>use(focused);
   return {
-    show(items,choice,allowed,reveal) {
+    show(items,choice,allowed,reveal,poolAvailable) {
+      const trackCurrent=focused && focused.id===selected && choice!==selected;
       rows=items;
       selected=choice;
       canDisable=allowed;
+      canPool=poolAvailable;
+      find('.bam-nai-tabs [value=pool]').hidden=!canPool;
       if (reveal && (!matches(reveal,mode) || !matchesSearch(reveal))) {
         mode=reveal.disabled?'disabled':'active';
         search.value=version.value='';
         scroller.scrollTop=0;
       }
-      draw(reveal?.id);
+      draw(reveal?.id ?? (trackCurrent ? choice : focused?.id));
       if (reveal) grid.querySelector('[aria-pressed=true]')?.scrollIntoView?.({block:'nearest'});
     },
     moved(row) {

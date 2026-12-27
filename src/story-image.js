@@ -1,7 +1,8 @@
-import { button, icon, node } from "./story-cards.js?v=2.40.15";
-import { imageErrorMessage } from "./image-service.js?v=2.40.15";
-import { editImage } from "./image-editor.js?v=2.40.15";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.15";
+import { storyConfig } from "./story-generation.js?v=2.41.0";
+import { button, icon, node } from "./story-cards.js?v=2.41.0";
+import { imageErrorMessage } from "./image-service.js?v=2.41.0";
+import { editImage } from "./image-editor.js?v=2.41.0";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.0";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');
@@ -24,11 +25,11 @@ export function storyImage(doc,entry,content,options,isAlive) {
   function showRating(value) {
     rating=value;
     classification.textContent=rating?.toUpperCase() || '待分类';
-    const title=service.config.routes && !rating ? '选择分类' : version?'重新生成':'生成图片';
+    const title=storyConfig(service.config,options.imageScope?.[0]).routes && !rating ? '选择分类' : version?'重新生成':'生成图片';
     action.textContent=title;
     action.setAttribute('aria-label',title);
   }
-  if (service.config.routes) {
+  if (storyConfig(service.config,options.imageScope?.[0]).routes) {
     footer.prepend(classification);
     showRating(entry.rating);
   }
@@ -121,7 +122,7 @@ export function storyImage(doc,entry,content,options,isAlive) {
   }
   async function generate(automatic,editing=false) {
     if (!isAlive() || busy || (automatic && version)) return;
-    if (service.config.routes && !rating) {
+    if (storyConfig(service.config,options.imageScope?.[0]).routes && !rating) {
       if (automatic) return;
       editing=true;
     }

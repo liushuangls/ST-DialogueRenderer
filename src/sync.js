@@ -1,11 +1,11 @@
-import { SOURCE_STORE, PORTRAIT_STORES, bindingTombstone, dropPortraitSource, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, pruneUnusedSource } from "./portrait-sources.js?v=2.40.15";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.40.15";
-import { STYLE_DEFAULTS, STYLE_CONFIG_KEYS, writeStyleSnapshot } from "./config.js?v=2.40.15";
-import { BANNER_SCOPE, STICKER_SCOPE, AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, storageCharIdFromSyncScope, getCurrentCharacterSyncScope, getAvatarSyncScopeForCharId, getCurrentContext } from "./context.js?v=2.40.15";
-import { STORE_AVATARS, STORE_CONFIG, STORE_MOOD_AVATARS, STORE_LOCAL_FONTS } from "./storage.js?v=2.40.15";
-import { LOCAL_FONT_MAX_SIZE } from "./fonts.js?v=2.40.15";
+import { SOURCE_STORE, PORTRAIT_STORES, bindingTombstone, dropPortraitSource, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, pruneUnusedSource } from "./portrait-sources.js?v=2.41.0";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.41.0";
+import { STYLE_DEFAULTS, STYLE_CONFIG_KEYS, writeStyleSnapshot } from "./config.js?v=2.41.0";
+import { BANNER_SCOPE, STICKER_SCOPE, AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, storageCharIdFromSyncScope, getCurrentCharacterSyncScope, getAvatarSyncScopeForCharId, getCurrentContext } from "./context.js?v=2.41.0";
+import { STORE_AVATARS, STORE_CONFIG, STORE_MOOD_AVATARS, STORE_LOCAL_FONTS } from "./storage.js?v=2.41.0";
+import { LOCAL_FONT_MAX_SIZE } from "./fonts.js?v=2.41.0";
 
-import { POOL_LAYOUT_KEY, poolSettingNewer } from "./pool-groups.js?v=2.40.15";
+import { POOL_LAYOUT_KEY, poolSettingNewer } from "./pool-groups.js?v=2.41.0";
 
 const AVATAR_SYNC_SCHEMA = 'bubble-dialogue-avatar-v8';
 const AVATAR_SYNC_PREFIX = 'bdv8';
@@ -635,11 +635,12 @@ class AvatarSync {
     }
   }
 
-  async _queueNewerLocalRecords(scope, manifest) {
-    if (scope === AVATAR_POOL_SCOPE) {
+  async _queueNewerLocalRecords(manifests) {
+    const layoutManifest=manifests.get(AVATAR_POOL_SCOPE);
+    if (layoutManifest) {
       const layout = await this.db.getConfig(POOL_LAYOUT_KEY, {});
       for (const entry of Object.values(layout)) {
-        if (poolSettingNewer(entry, manifest.entries[entry.id])) this._queue(scope, { ...entry, kind: 'pool-setting' });
+        if (poolSettingNewer(entry, layoutManifest.entries[entry.id])) this._queue(AVATAR_POOL_SCOPE, { ...entry, kind: 'pool-setting' });
       }
     }
     const records = [
@@ -649,14 +650,15 @@ class AvatarSync {
     for (const [storeName, record] of records) {
       const identity = this._recordIdentity(storeName, record);
       const recordScope = record.syncScope || this._scopeFromRecord(storeName, record);
-      if (recordScope !== scope) continue;
+      const manifest=manifests.get(recordScope);
+      if (!manifest) continue;
       const kind = storeName === STORE_MOOD_AVATARS ? 'mood' : 'avatar';
       const id = this._logicalId(kind, identity.name, identity.moodId);
       const remote = manifest.entries[id];
       const localTime = Number(record.updatedAt) || 0;
       const remoteTime = Number(remote?.updatedAt) || 0;
       if (!remote || localTime > remoteTime || (record.deleted && !remote.deleted && localTime === remoteTime)) {
-        this._queueUpsert(storeName, { ...record, syncScope: scope });
+        this._queueUpsert(storeName, { ...record, syncScope: recordScope });
       }
     }
   }
@@ -666,17 +668,26 @@ class AvatarSync {
     if (this.refreshPromise && !force) return this.refreshPromise;
     const run = async () => {
       await this.db.init();
-      const scopes = [AVATAR_POOL_SCOPE, STICKER_SCOPE, BANNER_SCOPE, 'global', getCurrentCharacterSyncScope()].filter(Boolean);
-      const uniqueScopes = [...new Set(scopes)];
       this._setStatus('syncing', '正在读取头像同步清单…');
-      for (const scope of uniqueScopes) {
-        const manifest = await this._fetchManifest(scope, true);
-        await this._applyManifest(scope, manifest);
-        if (scope === AVATAR_POOL_SCOPE) await this._purgeRemovedFiles(manifest);
-        if (publishLocal) await this._queueNewerLocalRecords(scope, manifest);
-      }
-      if (this.pendingByScope.size) await this.flushNow();
-      else this._setStatus('synced', '头像同步目录已是最新');
+      const scopes=[AVATAR_POOL_SCOPE,STICKER_SCOPE,BANNER_SCOPE,'global'];
+      // A chat switch can arrive while a different card's manifest is in flight.
+      // Share the global reads, then catch up with the current card before resolving.
+      let card;
+      do {
+        const manifests=new Map();
+        card=getCurrentCharacterSyncScope();
+        if (card) scopes.push(card);
+        for (const scope of scopes) {
+          const manifest=await this._fetchManifest(scope,true);
+          await this._applyManifest(scope,manifest);
+          if (scope===AVATAR_POOL_SCOPE) await this._purgeRemovedFiles(manifest);
+          manifests.set(scope,manifest);
+        }
+        scopes.length=0;
+        if (publishLocal && manifests.size) await this._queueNewerLocalRecords(manifests);
+        if (this.pendingByScope.size) await this.flushNow();
+      } while (!this.destroyed && card!==getCurrentCharacterSyncScope());
+      if (!this.destroyed && !this.pendingByScope.size) this._setStatus('synced', '头像同步目录已是最新');
     };
     const previous = force && this.refreshPromise ? this.refreshPromise.catch(() => {}) : Promise.resolve();
     const promise = previous.then(run).catch((error) => {

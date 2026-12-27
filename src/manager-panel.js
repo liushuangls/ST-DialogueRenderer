@@ -1,17 +1,17 @@
-import { bindGallery } from "./gallery.js?v=2.40.15";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.15";
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.40.15";
-import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.40.15";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.40.15";
-import { STORE_AVATARS } from "./storage.js?v=2.40.15";
-import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.40.15";
-import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.40.15";
-import { bindPoolManager } from "./pool-picker.js?v=2.40.15";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.40.15";
+import { bindGallery } from "./gallery.js?v=2.41.0";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.0";
+import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.41.0";
+import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.41.0";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.41.0";
+import { STORE_AVATARS } from "./storage.js?v=2.41.0";
+import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.41.0";
+import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.41.0";
+import { bindPoolManager } from "./pool-picker.js?v=2.41.0";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.41.0";
 
-import { bindModules } from "./module-panel.js?v=2.40.15";
-import { bindRoles } from "./role-panel.js?v=2.40.15";
-import { combinedPrompt } from "./modules.js?v=2.40.15";
+import { bindModules } from "./module-panel.js?v=2.41.0";
+import { bindRoles } from "./role-panel.js?v=2.41.0";
+import { combinedPrompt } from "./modules.js?v=2.41.0";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 
@@ -69,9 +69,9 @@ class AvatarManagerPanel {
     });
   }
 
-  _openImagePreview(src, title = '') {
+  _openImagePreview(src, title = '', release) {
     const doc = this._getMainDocument();
-    doc.getElementById('bam-image-preview')?.remove();
+    doc.getElementById('bam-image-preview')?.click();
     const previousFocus = doc.activeElement;
     const overlay = doc.createElement('button');
     overlay.type = 'button';
@@ -85,7 +85,7 @@ class AvatarManagerPanel {
     overlay.append(img, caption);
     const panel = doc.getElementById('bam-panel');
     panel.inert = true;
-    const close = () => { panel.inert = false; overlay.remove(); if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true}); };
+    const close = () => { panel.inert = false; release?.(); overlay.remove(); if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true}); };
     overlay.addEventListener('click', close);
     overlay.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } });
     doc.getElementById('bam-container').append(overlay);
@@ -439,7 +439,7 @@ class AvatarManagerPanel {
     this.modules = null;
     this.roles = null;
     this._renderPoolManager = null;
-    doc.getElementById('bam-image-preview')?.remove();
+    doc.getElementById('bam-image-preview')?.click();
     const el = doc.getElementById('bam-container');
     el?.close?.();
     el?.remove();

@@ -852,3 +852,27 @@ test('a dedicated generation reference syncs and renames with its role, then fal
     assert.match(restored.url,/\.webp$/);
   } finally {a.stop();b.stop();}
 });
+
+test('a chat switch during avatar refresh fetches the new card and shares full-table reads',async()=>{
+  const d=await device('switch');
+  try {
+    const chat={characterId:0,characters:[{avatar:'a.png'},{avatar:'b.png'}]};
+    d.context.window.SillyTavern={getContext:()=>chat};
+    const seen=[];
+    let next,reads=0;
+    const list=d.transport._listAll.bind(d.transport);
+    d.transport._listAll=async s=>{reads++;return list(s);};
+    d.transport._fetchManifest=async scope=>{
+      seen.push(scope);
+      if (seen.length===1) {chat.characterId=1;next=d.transport.refreshCurrentScope();}
+      return {scope,entries:{}};
+    };
+    await d.transport.refreshCurrentScope();
+    await next;
+    assert.equal(seen.at(-1),'character-avatar:b.png');
+    assert.equal(d.transport.getStatus().state,'synced');
+    reads=0;
+    await d.transport.refreshCurrentScope();
+    assert.equal(reads,2);
+  } finally {d.stop();}
+});

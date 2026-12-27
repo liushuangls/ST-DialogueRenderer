@@ -4,11 +4,11 @@ import { cardScope, galleryItem, picturePath, registerGallery, result, savePictu
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { toWebP } from './webp.mjs';
 import { imageConnections } from './connection.mjs';
 import { publicError, RequestError } from './errors.mjs';
-import { createImageQueue, registerImageResults } from './image-queue.mjs';
+import { createImageQueue, registerImageTasks, registerImageResults } from './image-queue.mjs';
 
 const WEBP_QUALITY = {story:95,avatar:98};
 
@@ -51,14 +51,21 @@ function parseInput(body,allowReferences) {
     }
     const bytes = Buffer.from(ref.data,'base64');
     if (bytes.length > 2097152) throw new RequestError(413,'参考图请控制在 2 MB 以内');
-    return {name:ref.name,bytes,mime:mime(bytes)};
+    const source=['avatar','portrait','gallery','custom'].includes(ref.source)?ref.source:'image';
+    const galleryId=source==='gallery' && typeof ref.galleryId==='string' && /^[a-f0-9]{64}$/.test(ref.galleryId) ? ref.galleryId : undefined;
+    return {name:ref.name,bytes,mime:mime(bytes),source,galleryId};
   });
   const {naiTags}=body;
   if (naiTags!=null && (!Array.isArray(naiTags) || !naiTags.length || naiTags.length>participants.length+1
       || naiTags.some(s=>typeof s!=='string' || !s.trim()) || naiTags.join('').length>8000)) {
     throw new RequestError(400,'NAI 标签格式无效，请检查场景与角色标签');
   }
-  return {description,participants,references:images,naiTags};
+  const sourceTags=body.edited ? undefined : body.sourceTags;
+  if (sourceTags!==undefined && (!Array.isArray(sourceTags) || sourceTags.length>participants.length+1 ||
+      sourceTags.some(s=>typeof s!=='string' || !s.trim()) || sourceTags.join('').length>8000)) {
+    throw new RequestError(400,'原始场景标签无效，请检查剧情图片');
+  }
+  return {description,participants,references:images,naiTags,sourceTags};
 }
 
 function storyOptions(body,input,connection) {
@@ -98,6 +105,7 @@ export function registerImages(router,readSecret,options={}) {
     });
   }
   const enqueue=createImageQueue();
+  registerImageTasks(route,enqueue);
   const deliver=registerImageResults(route);
   const pendingState=path=>({state:'pending',ahead:running.get(path)?.ahead ?? 0});
   const galleryStyles=registerGallery(route,running,failures,atomicWrite);
@@ -164,7 +172,7 @@ export function registerImages(router,readSecret,options={}) {
       count+', portrait, head and shoulders, front view, centered, plain background, soft daylight',
       subject+', '+tags.trim()+', neutral expression, looking at viewer, plain crew neck shirt',
     ]};
-    const job=enqueue(scope.dir,connection,async()=>({bytes:await render(provider,connection,input,'avatar')}));
+    const job=enqueue(scope.dir,connection,async()=>({bytes:await render(provider,connection,input,'avatar')}),{type:'trial'});
     return deliver(scope.dir,job,req.body.poll,res);
   });
 
@@ -173,10 +181,14 @@ export function registerImages(router,readSecret,options={}) {
     catch (error) { throw publicError(error,'无法创建酒馆图库目录'); }
     const output=await render(provider,connection,input,details.type);
     try {
+      const refs=connection.style && !input.naiSettings?.strength ? [] : input.references;
       await savePicture(path,output,{...details,participants:input.participants,
+        references:refs.map(({name,source,bytes,galleryId})=>({name,source,galleryId,
+          digest:createHash('sha256').update(bytes).digest('hex')})),
+        naiSettings:input.naiSettings,styleRevision:connection.style?.revision,
         model:connection.model,prompt:provider.prompt(input,connection.style),
-        styleName:connection.style?.name,styleId:connection.style?.id,naiTags:input.naiTags,
-        frame:input.frame,negative:input.negative,seed:input.seed},{keepOriginal});
+        styleName:connection.style?.name,styleId:connection.style?.id,naiTags:input.naiTags,sourceTags:input.sourceTags,
+        frame:input.frame,negative:input.naiSettings?.negative ?? input.negative,seed:input.naiSettings?.seed ?? input.seed},{keepOriginal});
     } catch (error) {
       throw publicError(error,'图片已生成，但写入酒馆图库失败');
     }
@@ -185,7 +197,7 @@ export function registerImages(router,readSecret,options={}) {
 
   // A preview is a complete gallery image even if the client never adopts it.
   route('post','/avatar',async(scope,req,res)=>{
-    const {provider,connection,public:state} = await connections.avatar(scope,req.body || {});
+    const {provider,connection,public:state,format} = await connections.avatar(scope,req.body || {});
     if (state.mode === 'off') throw new RequestError(409,'请先开启 AI 生图');
     const input = parseInput(req.body || {},state.references);
     if (input.participants.length !== 1 || input.references.length > 1) throw new RequestError(400,'头像只支持单人');
@@ -197,9 +209,9 @@ export function registerImages(router,readSecret,options={}) {
     if (!connection.style) input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
     const path=picturePath(scope.dir,id);
     const job=enqueue(scope.dir,connection,async()=>{
-      const bytes=await renderAndSave(path,provider,connection,input,{type:'avatar',card,description});
+      const bytes=await renderAndSave(path,provider,connection,input,{type:'avatar',card,format,description});
       return {bytes,id,version:(await result(path)).version};
-    });
+    },{type:'avatar',card,participants:input.participants});
     return deliver(scope.dir,job,req.body.poll,res);
   });
 
@@ -222,12 +234,11 @@ export function registerImages(router,readSecret,options={}) {
       return res.status(202).json(pendingState(path));
     };
     if (running.has(path)) return pending();
-    const {provider,connection,public:state} = await connections.generation(scope,{rating:body.rating,revision:body.revision,styleId:body.styleId});
+    const card = cardScope(body.card);
+    const {provider,connection,public:state,format} = await connections.generation(scope,{card,rating:body.rating,revision:body.revision,styleId:body.styleId});
     if (state.mode === 'off' || (body.automatic && state.mode !== 'auto')) throw new RequestError(409,'生图模式已变更，请刷新');
     const input = parseInput(body,state.references);
-    const card = cardScope(body.card);
-    const format=state.routes ? state.routes[body.rating].format : state.api.format;
-    if ((state.routes || body.format) && body.format!==format) throw new RequestError(409,'生图接口已切换，请刷新后再试');
+    if ((state.routes || state.api.cardRoutes[card] || body.format) && body.format!==format) throw new RequestError(409,'生图接口已切换，请刷新后再试');
     storyOptions(body,input,connection);
     if (body.replace && (await galleryItem(scope.dir,body.id))?.type === 'avatar') {
       throw new RequestError(409,'无法用剧情配图覆盖头像，请更新绘境后重新生成');
@@ -241,9 +252,9 @@ export function registerImages(router,readSecret,options={}) {
       return res.json(current);
     }
     const job=enqueue(scope.dir,connection,async()=>{
-      await renderAndSave(path,provider,connection,input,{type:'story',card,description:input.description,
+      await renderAndSave(path,provider,connection,input,{type:'story',card,format,description:input.description,
         rating:body.rating,edited:body.edited===true},body.keepOriginal===true);
-    });
+    },{type:'story',card,participants:input.participants});
     void work(path,job);
     res.status(202).json(pendingState(path));
   });

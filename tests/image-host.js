@@ -1,6 +1,6 @@
 // Mock the private, same-origin host route. Test connections without using a real server credential.
 export function imageHost(context,generate) {
-  const requests=[];
+  const requests=[],tasks=[];
   const pictures=new Map();
   const portraits=new Map();
   const checks=[];
@@ -36,13 +36,14 @@ export function imageHost(context,generate) {
     if (url.endsWith('/nai-templates')) {
       const items=styles.filter(s=>body.includeDisabled || !s.disabled)
         .map(s=>({...s,imageCount:[...pictures.values()].filter(i=>styleKey(i)===s.id).length}));
-      return Response.json({items:items.sort((a,b)=>b.imageCount-a.imageCount),separateStyle:true,advancedSettings:true,canDisable:true});
+      return Response.json({items:items.sort((a,b)=>b.imageCount-a.imageCount),separateStyle:true,advancedSettings:true,canDisable:true,canPool:true});
     }
     if (url.endsWith('/nai-status')) {
       templateRequests.push({url,body});
       const row=styles.find(s=>s.id===id);
       if (!row || row.revision!==body.revision) return Response.json({error:'模板已变更，请刷新'},{status:409});
-      row.disabled=body.disabled;
+      if (body.inPool!==undefined) row.randomEligible=body.inPool;
+      else row.disabled=body.disabled;
       row.revision+='1';
       return Response.json(row);
     }
@@ -51,13 +52,20 @@ export function imageHost(context,generate) {
       const item={...body,id:body.id || String(styles.length+1)};
       const i=styles.findIndex(row=>row.id===item.id);
       if (i<0) styles.push(item);
-      else { item.disabled=styles[i].disabled; styles[i]=item; }
+      else { item.disabled=styles[i].disabled; item.randomEligible=styles[i].randomEligible; styles[i]=item; }
       return Response.json(item);
     }
     if (url.endsWith('/nai-delete')) {
       templateRequests.push({url,body});
       styles.splice(styles.findIndex(row=>row.id===body.id),1);
       return Response.json({deleted:true});
+    }
+    if (url.endsWith('/tasks')) return Response.json({items:tasks});
+    if (url.endsWith('/cancel-task')) {
+      const row=tasks.find(t=>t.id===id && t.state==='queued');
+      if (!row) return Response.json({error:'任务已开始'},{status:409});
+      row.state='cancelled';row.ahead=0;
+      return Response.json({cancelled:true});
     }
     if (url.endsWith('/test')) {
       checks.push(body);
@@ -66,13 +74,19 @@ export function imageHost(context,generate) {
       return Response.json({models:['gpt-image-2.6-sunburst','gpt-image-2.6-flare']});
     }
     if (url.endsWith('/settings')) {
-      const {api,restore,revision,...prefs}=body.save || {};
+      const {api,restore,revision,cardRouting,...prefs}=body.save || {};
       if (api) {
         settings.models=api.models;
         settings.provider=formats.find(f=>f.id===api.format).label;
         settings.api={formats,format:api.format,base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true,randomNaiStyle:true};
       }
       if (restore) settings.api={...preset};
+      if (cardRouting) {
+        const {card,selection}=cardRouting;
+        settings.api.cardRoutes ||= {};
+        if (selection) settings.api.cardRoutes[card]=selection;
+        else delete settings.api.cardRoutes[card];
+      }
       Object.assign(settings,prefs);
       for (const route of Object.values(settings.routes || {})) {
         if (route.followStyle) route.styleId=settings.api.format==='novelai' ? settings.styleId : formats[2].styleId;
@@ -147,11 +161,11 @@ export function imageHost(context,generate) {
       if (error) return error;
       const ready={state:'ready',type:'story',version:String(requests.length),fileSize:requests.length*524288,id,card:body.card || '',time:Date.now(),model:settings.model,
         description:body.description,participants:body.participants,prompt:body.description,styleId:body.styleId||settings.styleId,
-        frame:body.frame,seed:body.seed??123,negative:body.negative,edited:body.edited,naiTags:body.naiTags,rating:body.rating};
+        frame:body.frame,seed:body.seed??123,negative:body.negative,edited:body.edited,naiTags:body.naiTags,sourceTags:body.edited ? undefined : body.sourceTags,rating:body.rating};
       pictures.set(id,ready);
       return Response.json({...ready,imported:url.endsWith('/import')});
     }
     throw new Error('unknown image route');
   };
-  return {requests,checks,settings,pictures,galleryRequests,templateRequests,batchRequests,restore:()=>{globalThis.fetch=previous;}};
+  return {requests,tasks,checks,settings,pictures,galleryRequests,templateRequests,batchRequests,restore:()=>{globalThis.fetch=previous;}};
 }

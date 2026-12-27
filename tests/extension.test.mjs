@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.15";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.15";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.40.15";
-import { imageHost } from "./image-host.js?v=2.40.15";
-import { contentId } from "../src/portrait-sources.js?v=2.40.15";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.0";
+import { mergeAppearance } from "../src/appearance.js?v=2.41.0";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.41.0";
+import { imageHost } from "./image-host.js?v=2.41.0";
+import { contentId } from "../src/portrait-sources.js?v=2.41.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.15";
-import { importExplore } from "../src/nai-import.js?v=2.40.15";
-import { AvatarDB } from "../src/storage.js?v=2.40.15";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.15";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.15";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.15";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.15";
-import { createExtension } from "../src/extension.js?v=2.40.15";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.15";
+import { ImageService } from "../src/image-service.js?v=2.41.0";
+import { importExplore } from "../src/nai-import.js?v=2.41.0";
+import { AvatarDB } from "../src/storage.js?v=2.41.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.41.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.0";
+import { createExtension } from "../src/extension.js?v=2.41.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.15";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.15";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.15");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -3205,4 +3205,174 @@ test('gallery multi-select survives pagination, confirms only visible versions a
     panel.gallery.pick('选择图片',{selected:()=>{}});
     assert.equal(f.dom.window.document.querySelector('.bam-gallery-overlay .bam-gallery-select'),null);
   } finally {host.restore(); await f.close();}
+});
+
+test('foreground updates NAI selection and keeps the loaded gallery, settings drafts and library edits',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window,doc=win.document,q=s=>doc.querySelector(s);
+    host.settings.api.format='novelai';
+    host.settings.api.followNaiStyle=true;
+    host.settings.api.cardRoutes={};
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:host.settings.api.formats[2].models,styleId:'1',
+      routes:{sfw:{format:'novelai',randomVersion:'v5'},nsfw:{format:'novelai',followStyle:true,styleId:'1'}}});
+    const add=i=>{
+      const id=String(i).padStart(64,'0');
+      host.pictures.set(id,{id,version:String(i),time:i,styleId:'2',participants:[],model:host.settings.model});
+    };
+    for(let i=1;i<=38;i++)add(i);
+    await f.app.openManager({tab:'gallery'});await tick();
+    q('.bam-gallery-more').click();await tick();
+    const tile=q('.bam-gallery-tile');
+    const resume=async()=>{doc.dispatchEvent(new win.Event('visibilitychange'));await tick();};
+    add(39);
+    host.settings.styleId='2';
+    host.settings.routes.nsfw.styleId='2';
+    host.settings.api.revision='updated';
+    await resume();
+    assert.equal(q('.bam-gallery-tile'),tile);
+    assert.equal(doc.querySelectorAll('.bam-gallery-tile').length,38);
+    assert.ok(!q('.bam-gallery-changes').hidden);
+    assert.equal(q('.bam-nai-open strong').textContent,'东京街拍');
+    assert.match(q('.bam-route-choices [role=status]').textContent,/东京街拍/);
+    q('.bam-gallery-changes').click();await tick();
+    assert.equal(q('.bam-gallery-count').textContent,'39 张');
+    q('.bam-nai-open').click();
+    q('.bam-nai-results').click();await tick();
+    assert.equal(host.galleryRequests.at(-1).styleId,'2');
+    assert.equal(doc.querySelectorAll('.bam-gallery-overlay').length,2);
+    doc.querySelectorAll('.bam-gallery-overlay .bam-back')[1].click();await tick();
+    const pool=q('.bam-nai-extras input');
+    pool.click();await tick();
+    assert.equal(pool.checked,false);
+    assert.match(q('.bam-route-choices [role=status]').textContent,/4 个模板/);
+    assert.match(q('.bam-route-choices').textContent,/东京街拍/);
+    q('.bam-nai-edit').click();
+    q('.bam-nai-name').value='草稿';
+    win.confirm=()=>false;
+    q('.bam-gallery-overlay .bam-back').click();
+    await resume();
+    assert.equal(q('.bam-nai-name').value,'草稿');
+    assert.equal(q('.bam-nai-editor').hidden,false);
+    win.confirm=()=>true;
+    q('.bam-gallery-overlay .bam-back').click();
+    q('.bam-gallery-overlay .bam-back').click();
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
+});
+
+test('both redraw entry points merge new appearances, keeping explicit overrides and legacy tags',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window,q=s=>win.document.querySelector(s);
+    host.settings.api.format='novelai';
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:host.settings.api.formats[2].models,styleId:'1'});
+    const service=f.app.controller.imageService;
+    await service.refresh();
+    const set=tags=>f.app.setSettings({portraitRules:{_global_:{appearances:[{name:'林雪',tags,locked:true}]}}});
+    await set('black hair, green eyes');
+    const data={text:'读书',participants:['林雪'],naiTags:['1girl, library','girl, reading']};
+    const picture=service.picture(['card:card.png','chat',123],data,'我');
+    const original=await picture.generate(undefined,false);
+    const item=host.pictures.get(original.id);
+    assert.equal(item.naiTags[1],'girl, reading, black hair, green eyes');
+    await set('brown hair, blue eyes');
+    await service.redraw(item,new AbortController().signal);
+    assert.equal(host.requests.at(-1).body.naiTags[1],'girl, reading, brown hair, blue eyes');
+    await set('white hair, brown eyes');
+    await picture.generate(host.pictures.get(original.id).version,false);
+    assert.equal(host.requests.at(-1).body.naiTags[1],'girl, reading, white hair, brown eyes');
+    await set('pink hair');
+    await f.app.openManager({tab:'gallery'});await tick();
+    q('.bam-gallery-tile').click();q('[data-action=edit]').click();await tick();
+    const appearance=q('.bd-redraw-appearance select');
+    const actor=q('.bd-redraw-tags label:nth-child(2) textarea');
+    assert.match(actor.value,/pink hair/);
+    appearance.value='saved';appearance.dispatchEvent(new win.Event('change'));
+    assert.match(actor.value,/white hair/);
+    actor.value='girl, reading, red hair';
+    q('.bd-redraw-submit').click();await tick();
+    await picture.generate(host.pictures.get(original.id).version,false);
+    assert.equal(host.requests.at(-1).body.naiTags[1],'girl, reading, red hair');
+    await service.redraw({...item,sourceTags:undefined},new AbortController().signal);
+    assert.equal(host.requests.at(-1).body.naiTags[1],item.naiTags[1]);
+  } finally {host.restore();await f.close();}
+});
+
+test('card-specific choices leave global settings and prompts for other cards alone',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window,q=s=>win.document.querySelector(s);
+    host.settings.api.cardRoutes={};
+    host.settings.api.formats[2].hasKey=true;
+    host.settings.mode='manual';
+    host.settings.routes=null;
+    await f.app.openManager({tab:'gallery'});await tick();
+    const choose=(selector,value)=>{
+      const field=q(selector);
+      field.value=value;
+      field.dispatchEvent(new win.Event('change',{bubbles:true}));
+    };
+    choose('.bam-route-mode','single');await tick();
+    choose('[name=card-default]',JSON.stringify({format:'novelai',styleId:'1'}));
+    q('.bam-image-settings .bam-primary').click();await tick();
+    assert.equal(host.settings.api.cardRoutes['card:card.png'].default.styleId,'1');
+    assert.equal(host.settings.api.format,'openai');
+    assert.match(f.prompts.get(PROMPT_IDS.image).text,/@nai:/);
+    const service=f.app.controller.imageService;
+    assert.equal(service.storyConfig('card:different.png').api.format,'openai');
+    assert.equal(service.storyConfig().api.format,'novelai');
+    choose('.bam-route-mode','inherit');
+    q('.bam-image-settings .bam-primary').click();await tick();
+    assert.equal(service.storyConfig().api.format,'openai');
+    assert.doesNotMatch(f.prompts.get(PROMPT_IDS.image).text,/@nai:/);
+  } finally {host.restore();await f.close();}
+});
+
+test('gallery uses thumbnails, presents original avatar model and cancels only queued jobs',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window,doc=win.document,q=s=>doc.querySelector(s);
+    Object.assign(host.settings.api,{format:'novelai',avatarModel:true,imageTasks:true,thumbnails:true});
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:host.settings.api.formats[2].models,
+      styleId:'1',styleName:'酒吧暖光'});
+    const id='b'.repeat(64);
+    host.pictures.set(id,{id,version:'1',time:1,participants:['甲'],type:'avatar',description:'绿色衬衫',format:'openai',
+      model:'gpt-image-2.6-sunburst',width:1024,height:1024,references:[{name:'甲',source:'avatar'}]});
+    for (const state of ['running','queued']) host.tasks.push({id:state,state,type:'story',time:1,model:'nai-diffusion-5-full',ahead:state==='queued'?1:0});
+    await f.app.openManager({tab:'gallery'});await tick();
+    const confirmations=[];
+    win.confirm=message=>{confirmations.push(message);return true;};
+    assert.match(q('.bam-gallery-tile img').src,/thumbnail\//);
+    q('.bam-task-open').click();await tick();
+    assert.equal(doc.querySelectorAll('.bam-task button').length,1);
+    q('.bam-task button').click();await tick();
+    assert.equal(host.tasks[1].state,'cancelled');
+    q('.bam-back').click();await tick();
+    q('.bam-gallery-tile').click();await tick();
+    assert.match(q('.bam-gallery-stage img').src,/file\//);
+    assert.match(q('.bam-gen-details').textContent,/甲 · 角色头像/);
+    const select=q('.bam-redraw-model select');
+    assert.equal(select.value,'original');
+    assert.equal(select.options.length,2);
+    assert.match(select.options[1].textContent,/酒吧暖光/);
+    win.confirm=message=>{confirmations.push(message);return false;};
+    q('[data-action=redraw]').click();await tick();
+    assert.match(confirmations.at(-1),/原模型.*GPT Image.*参考/);
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
+});
+
+test('historical reference preview resolves identical bytes and rejects a replaced portrait',async()=>{
+  const f=await fixture();
+  try {
+    const blob=new Blob(['original'],{type:'image/png'});
+    const ref={name:'林雪',source:'avatar',digest:await contentId(blob)};
+    const scope=getCurrentCharId(),service=f.app.controller.imageService;
+    await f.db.add(scope,ref.name,blob);
+    const signal=new AbortController().signal;
+    assert.equal(await (await service.readReference(ref,signal)).text(),'original');
+    await f.db.update(scope,ref.name,new Blob(['replacement'],{type:'image/png'}));
+    await assert.rejects(service.readReference(ref,signal),/原始参考图/);
+  } finally {await f.close();}
 });
