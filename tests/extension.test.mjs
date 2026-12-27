@@ -1,24 +1,25 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.6";
-import { mergeAppearance } from "../src/appearance.js?v=2.41.6";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.41.6";
-import { imageHost } from "./image-host.js?v=2.41.6";
-import { contentId } from "../src/portrait-sources.js?v=2.41.6";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.7";
+import { mergeAppearance } from "../src/appearance.js?v=2.41.7";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.41.7";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.41.7";
+import { imageHost } from "./image-host.js?v=2.41.7";
+import { contentId } from "../src/portrait-sources.js?v=2.41.7";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.41.6";
-import { importExplore } from "../src/nai-import.js?v=2.41.6";
-import { AvatarDB } from "../src/storage.js?v=2.41.6";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.6";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.6";
-import { parseDialogueLine } from "../src/protocol.js?v=2.41.6";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.6";
-import { createExtension } from "../src/extension.js?v=2.41.6";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.6";
+import { ImageService } from "../src/image-service.js?v=2.41.7";
+import { importExplore } from "../src/nai-import.js?v=2.41.7";
+import { AvatarDB } from "../src/storage.js?v=2.41.7";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.7";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.7";
+import { parseDialogueLine } from "../src/protocol.js?v=2.41.7";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.7";
+import { createExtension } from "../src/extension.js?v=2.41.7";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.7";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.6";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.6";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.7";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.7";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -1089,7 +1090,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.6");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.7");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -2412,6 +2413,70 @@ test('portrait model applies only to the open designer and selects the matching 
     panel.roles.open('林雪');await tick();
     assert.equal(find('.bam-avatar-model').value,'');
     assert.equal(await f.db.get(getCurrentCharId(),'林雪'),null);
+  } finally {host.restore();await f.close();}
+});
+
+test('NAI gallery fallback reads explicit traits from the description even when the server stored null',()=>{
+  const item={type:'avatar',format:'novelai',description:'1girl, long straight hair, black hair, eyebrow-length bangs, coat, smiling. Bright light.',
+    prompt:'artist:example, green eyes, blue hair'};
+  const expected={tags:'long hair, straight hair, black hair, eyebrow-length bangs'};
+  assert.deepEqual(galleryAppearance(item),expected);
+  assert.deepEqual(galleryAppearance({...item,avatarAppearance:null}),expected);
+  const saved={tags:'wavy hair, grey eyes',summary:'灰眼睛，卷发'};
+  assert.deepEqual(galleryAppearance({...item,avatarAppearance:saved}),saved);
+  assert.equal(galleryAppearance({...item,description:'solo, coat, smiling'}),null);
+  assert.equal(galleryAppearance({...item,description:undefined}),null);
+  assert.equal(galleryAppearance({...item,type:'story'}),undefined);
+  assert.equal(galleryAppearance({...item,format:'openai'}),undefined);
+});
+
+test('picked NAI portraits show a suggestion or a disabled reason in both adoption paths without extra requests',async()=>{
+  const f=await fixture(),host=imageHost(f.context,()=>new Response(new Blob(['portrait'],{type:'image/webp'})));
+  try {
+    host.settings.api.format='novelai';
+    const service=f.app.controller.imageService;
+    await service.refresh({mode:'manual',styleId:'1'});
+    const generated=await service.generateAvatar('甲','black hair, long straight hair, jacket',null,undefined,'card:card.png');
+    const item=host.pictures.get(generated.id);
+    item.avatarAppearance=null;
+    const panel=await f.app.openManager({speaker:'甲'});await tick();
+    panel._getImageMeta=async()=>({width:200,height:200});
+    const get=s=>f.dom.window.document.querySelector(s),click=async s=>{get(s).click();await tick();};
+    const pick=async()=>{
+      await click('.bam-tool-gallery');
+      await click('.bam-gallery-overlay:last-child .bam-gallery-tile');
+      await click('[data-action=pick]');
+    };
+    const root='.bam-design .bam-portrait-tags';
+    await pick();
+    assert.equal(get(root).hidden,false);
+    assert.equal(get(root+' input').checked,false);
+    assert.equal(get(root+' input').disabled,false);
+    assert.equal(get(root+' .bam-tags-new').textContent,'black hair, long hair, straight hair');
+    get(root+' input').click();
+    await click('.bam-tool-save');
+    assert.equal(get('.bam-tag-content').value,'black hair, long hair, straight hair');
+    await pick();
+    assert.equal(get(root).hidden,false);
+    assert.equal(get(root+' input').checked,false);
+    assert.equal(get(root+' input').disabled,true);
+    assert.match(get(root+' .bam-tags-note').textContent,/相同/);
+    await click('.bam-discard');
+    item.description='solo, head and shoulders, smile';
+    await pick();
+    assert.equal(get(root).hidden,false);
+    assert.equal(get(root+' input').disabled,true);
+    assert.match(get(root+' .bam-tags-note').textContent,/没有可提取/);
+    await click('.bam-discard');
+    await click('.bam-design .bam-back');
+    item.description='short hair, green eyes, hat';
+    await panel._switchTab('gallery');
+    await click('#bam-tab-gallery .bam-gallery-tile');
+    assert.match(get('.bam-gen-details').textContent,/short hair, green eyes/);
+    await click('[data-action=avatar]');
+    assert.equal(get('.bam-gallery-target .bam-portrait-tags').hidden,false);
+    assert.equal(get('.bam-gallery-target .bam-tags-new').textContent,'short hair, green eyes');
+    assert.equal(host.requests.length,1);
   } finally {host.restore();await f.close();}
 });
 

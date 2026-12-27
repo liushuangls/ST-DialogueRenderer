@@ -27,10 +27,15 @@ export function validAvatarAppearance(value) {
 // For hand-written English prompts, only take explicit, recognizable traits.
 // Stop at the first sentence to avoid pulling in poses or negative instructions.
 export function explicitAvatarAppearance(prompt) {
-  const parts=prompt.split(/[.!?;\n]/,1)[0].split(/[,，]/).map(key).flatMap(components);
+  if (typeof prompt!=='string') return;
+  const parts=prompt.split(/[.!?;\n]/,1)[0].split(/[,，]/).map(key).flatMap(tag=>{
+    const hair=/^((?:very )?(?:long|short|medium)|shoulder-length) (curly|straight|wavy) hair$/.exec(tag);
+    return hair ? [hair[1]+' hair',hair[2]+' hair'] : components(tag);
+  });
   const tags=[...new Set(parts.filter(tag=>/^[a-z -]+$/.test(tag) &&
     (['length','texture'].includes(trait(tag)) || (color.exec(tag)?.[0]===tag)
-      || ['freckles','heterochromia','pointy ears','bangs','blunt bangs','bob cut'].includes(tag))))].join(', ');
+      || ['freckles','heterochromia','pointy ears','bangs','blunt bangs','eyebrow-length bangs',
+        'bob cut','sidelocks','ahoge','baby face','long eyelashes','tareme','tsurime'].includes(tag))))].join(', ');
   return tags && validAvatarAppearance({tags}) ? {tags} : undefined;
 }
 

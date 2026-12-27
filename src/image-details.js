@@ -1,4 +1,5 @@
-import { imageProfiles } from "./image-routes.js?v=2.41.6";
+import { imageProfiles } from "./image-routes.js?v=2.41.7";
+import { galleryAppearance } from "./portrait-tags.js?v=2.41.7";
 
 export function showParameters(list,item,preview) {
   list.replaceChildren();
@@ -15,9 +16,10 @@ export function showParameters(list,item,preview) {
   field('模型',item.model || '未记录');
   field('分类',item.rating?.toUpperCase());
   field('画风',item.styleName);
-  if (item.type==='avatar' && item.avatarAppearance) {
-    field('外貌建议',item.avatarAppearance.summary);
-    field('外貌标签',item.avatarAppearance.tags);
+  const appearance=galleryAppearance(item);
+  if (appearance) {
+    field('外貌建议',appearance.summary);
+    field('外貌标签',appearance.tags);
   }
   if (!item.references?.length) field('参考图',item.references?'未使用':'未记录');
   else for (const ref of item.references) {

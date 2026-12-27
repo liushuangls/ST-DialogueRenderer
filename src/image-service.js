@@ -1,8 +1,8 @@
-import { storyCardScope } from "./context.js?v=2.41.6";
-import { contentId } from "./portrait-sources.js?v=2.41.6";
-import { speakerName } from "./role-rules.js?v=2.41.6";
-import { frameFor } from "./appearance.js?v=2.41.6";
-import { storyConfig, storyDraft } from "./story-generation.js?v=2.41.6";
+import { storyCardScope } from "./context.js?v=2.41.7";
+import { contentId } from "./portrait-sources.js?v=2.41.7";
+import { speakerName } from "./role-rules.js?v=2.41.7";
+import { frameFor } from "./appearance.js?v=2.41.7";
+import { storyConfig, storyDraft } from "./story-generation.js?v=2.41.7";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);

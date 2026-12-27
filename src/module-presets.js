@@ -1,4 +1,4 @@
-import { MODULES } from "./modules.js?v=2.41.6";
+import { MODULES } from "./modules.js?v=2.41.7";
 
 // The gallery switch also gates avatar generation. Changing genre must never enable it.
 export const PRESET_MODULES = MODULES.filter(m => m.id !== 'image');

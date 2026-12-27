@@ -1,17 +1,17 @@
-import { chosenProfile } from "./ai-connection.js?v=2.41.6";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.41.6";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.6";
-import { icon } from "./panel-view.js?v=2.41.6";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.41.6";
-import { lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.41.6";
-import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.41.6";
-import { explicitAvatarAppearance } from "../server/nai-guidance.mjs?v=2.41.6";
-import { portraitLore } from "./portrait-lore.js?v=2.41.6";
-import { nameKey } from "./role-rules.js?v=2.41.6";
-import { pickPortrait } from "./pool-picker.js?v=2.41.6";
-import { imageProfiles, modelLabel } from "./image-routes.js?v=2.41.6";
-import { naiModelLabel } from "./nai-templates.js?v=2.41.6";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.6";
+import { chosenProfile } from "./ai-connection.js?v=2.41.7";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.41.7";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.7";
+import { icon } from "./panel-view.js?v=2.41.7";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.41.7";
+import { lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.41.7";
+import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.41.7";
+import { explicitAvatarAppearance } from "../server/nai-guidance.mjs?v=2.41.7";
+import { portraitLore } from "./portrait-lore.js?v=2.41.7";
+import { nameKey } from "./role-rules.js?v=2.41.7";
+import { pickPortrait } from "./pool-picker.js?v=2.41.7";
+import { imageProfiles, modelLabel } from "./image-routes.js?v=2.41.7";
+import { naiModelLabel } from "./nai-templates.js?v=2.41.7";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.7";
 
 // Model choices belong to this designer only. Keep the saved default available while templates load.
 function bindPortraitModels(pane,service,signal,refresh) {
@@ -351,7 +351,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     const card=scope===GLOBAL_CHAR_ID ? 'global' : storyCardScope();
     const {blob,id,version}=await service.generateAvatar(name,prompt,refUrl,signal,card,route,message,appearance);
     check();
-    await preview(blob,'生成预览',{generated:{id,version,checkAlpha:nai},appearance});
+    await preview(blob,'生成预览',{generated:{id,version,checkAlpha:nai},appearance:nai ? appearance ?? null : undefined});
     message(!id?'未确认图库保存结果，请刷新图库。':nai && !appearance
       ? '已入库。没有可复用的固定标签，可在标签页根据预览图生成。':'已保存到图库，点「用作头像」后生效。');
   });

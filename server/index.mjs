@@ -202,7 +202,7 @@ export function registerImages(router,readSecret,options={}) {
     if (state.mode === 'off') throw new RequestError(409,'请先开启 AI 生图');
     const input = parseInput(req.body || {},state.references);
     if (input.participants.length !== 1 || input.references.length > 1) throw new RequestError(400,'头像只支持单人');
-    // Null distinguishes a known absence of stable traits from older gallery records.
+    // Null means the request did not supply a separate appearance suggestion.
     let avatarAppearance=format==='novelai' ? null : undefined;
     if (req.body.avatarAppearance!==undefined) {
       if (format!=='novelai' || !validAvatarAppearance(req.body.avatarAppearance)) throw new RequestError(400,'头像外貌标签无效');

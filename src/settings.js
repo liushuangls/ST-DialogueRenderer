@@ -1,6 +1,6 @@
-import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, moduleEnabled } from "./modules.js?v=2.41.6";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.41.6";
-import { readCardModules } from "./module-presets.js?v=2.41.6";
+import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, moduleEnabled } from "./modules.js?v=2.41.7";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.41.7";
+import { readCardModules } from "./module-presets.js?v=2.41.7";
 
 export const SETTINGS_KEY = 'dialogue_renderer';
 export const DEFAULT_SETTINGS = Object.freeze({
