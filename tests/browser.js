@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.14";
-import { createExtension } from "../src/extension.js?v=2.40.14";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.40.14";
-import { AvatarDB } from "../src/storage.js?v=2.40.14";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.14";
+import { imageHost } from "./image-host.js?v=2.40.15";
+import { createExtension } from "../src/extension.js?v=2.40.15";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.40.15";
+import { AvatarDB } from "../src/storage.js?v=2.40.15";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.15";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -600,10 +600,15 @@ try {
   check(imageSettings.querySelector('#bam-image-model').value==='gemini-nano-banana-3','Banana model missing');
   format.value='novelai';
   format.dispatchEvent(new Event('change',{bubbles:true}));
-  await until(()=>imageSettings.querySelectorAll('.bam-nai-grid button').length===6);
-  const nai=imageSettings.querySelector('.bam-nai');
+  const showLibrary=imageSettings.querySelector('.bam-nai-open');
+  await until(()=>showLibrary.textContent.includes('6 个已启用'));
+  showLibrary.click();
+  const nai=document.querySelector('.bam-nai-library');
   check(fits(nai) && !nai.hidden && imageSettings.querySelector('#bam-image-model').parentElement.hidden,'NAI template selection');
-  nai.querySelector('button[aria-pressed=false]:last-child').click();
+  nai.querySelector('.bam-nai-grid button:last-child').click();
+  check(fits(nai.querySelector('.bam-nai-tools')) && fits(nai.querySelector('.bam-nai-actions')),'NAI style filters overflow');
+  nai.querySelector('.bam-nai-use').click();
+  showLibrary.click();
   check(imageSettings.querySelector('#bam-image-model').value==='nai-diffusion-4-5-full','NAI 4.5 selection');
   nai.querySelector('.bam-nai-edit').click();
   check(fits(nai.querySelector('.bam-nai-editor')) && format.disabled,'NAI template editing');
@@ -619,13 +624,14 @@ try {
   nai.querySelector('.bam-nai-cancel').click();
   const testFile=new DataTransfer();
   testFile.items.add(new File([originalPortrait],'无元数据.webp',{type:'image/webp'}));
-  const localFile=nai.querySelector('input[type=file]');
+  const localFile=document.querySelector('.bam-nai-header input[type=file]');
   localFile.files=testFile.files;
   localFile.dispatchEvent(new Event('change',{bubbles:true}));
   await until(()=>!nai.querySelector('.bam-nai-editor').hidden);
   check(fits(nai) && nai.querySelector('.bam-nai-note').textContent.includes('未找到 NAI')
     && !images.templateRequests.length,'missing metadata hint or unrequested upload');
   nai.querySelector('.bam-nai-cancel').click();
+  document.querySelector('.bam-gallery-overlay .bam-back').click();
   passes.push('PASS NAI 本机导入、缺失参数提示、版本联动和窄屏编辑');
   format.value='openai';
   format.dispatchEvent(new Event('change',{bubbles:true}));
@@ -1006,7 +1012,7 @@ try {
     await app.openManager({tab:'gallery'});
     document.querySelector('#bam-tab-gallery .bam-module-open').click();
     const routes=document.querySelector('.bam-route-choices');
-    await until(()=>document.querySelectorAll('.bam-nai-grid button').length===6);
+    await until(()=>document.querySelector('.bam-nai-open').textContent.includes('6 个已启用'));
     const pacing=document.querySelector('.bam-image-pacing');
     check(!pacing.hidden && fits(pacing) && pacing.querySelector(':checked').value==='medium','NAI pacing layout or default');
     pacing.querySelector('[value=high]').click();
@@ -1015,7 +1021,7 @@ try {
     pacing.querySelector('[value=medium]').click();
     await until(()=>prompts.get(PROMPT_IDS.image).includes('优先画关键互动'));
     passes.push('PASS 配图节奏窄屏切换和提示词更新');
-    const activeBefore=document.querySelector('.bam-nai-grid [aria-pressed=true] span').textContent;
+    const activeBefore=document.querySelector('.bam-nai-open strong').textContent;
     for (const [rating,version] of [['sfw','v4.5'],['nsfw','v5']]) {
       const choice=routes.querySelector('select[name='+rating+']');
       const random=[...choice.options].filter(o=>o.textContent.includes('随机画风'));
@@ -1024,7 +1030,7 @@ try {
       choice.dispatchEvent(new Event('change',{bubbles:true}));
       check(fits(choice) && fits(routes),'random route overflow');
     }
-    check(document.querySelector('.bam-nai-grid [aria-pressed=true] span').textContent===activeBefore
+    check(document.querySelector('.bam-nai-open strong').textContent===activeBefore
       && !document.querySelector('.bam-nai').textContent.includes('随机画风'),'random route changed default template');
     passes.push('PASS SFW 和 NSFW 各自选择 NAI 随机画风，保留默认模板');
     const refPrefs=document.querySelector('.bam-nai-reference');
@@ -1038,7 +1044,9 @@ try {
       choice.value=option.value;
       choice.dispatchEvent(new Event('change',{bubbles:true}));
     }
+    document.querySelector('.bam-nai-open').click();
     document.querySelector('.bam-nai-grid button:last-child').click();
+    document.querySelector('.bam-nai-use').click();
     check(routes.textContent.includes('SFW、NSFW 跟随「暖光人物」') && fits(routes),'follow style preview or layout');
     manager.close();
     passes.push('PASS 两个剧情分流可分别跟随当前画风，切换模板即时预览');

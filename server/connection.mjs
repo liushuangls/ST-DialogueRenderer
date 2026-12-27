@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { novelaiImages } from './novelai-images.mjs';
-import { readTemplate, versionTemplate } from './nai-templates.mjs';
+import { readActiveTemplate, versionTemplate } from './nai-templates.mjs';
 import { naiStyleGroup } from './nai-metadata.mjs';
 import { geminiImages } from './gemini-images.mjs';
 import { openaiImages } from './openai-images.mjs';
@@ -127,7 +127,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const key = own ? readSecret(scope.directories,secretKey,own)
       : original?.secretId && original.secretKey && base === preset?.base
         ? readSecret(scope.directories,original.secretKey,original.secretId) : '';
-    const style = provider===novelaiImages && saved?.styleId ? await readTemplate(scope,saved.styleId) : null;
+    const style = provider===novelaiImages && saved?.styleId ? await readActiveTemplate(scope,saved.styleId) : null;
     const current=saved ?? {mode:'off',references:true,model:models[0]};
     const prefs=preferences(style ? {...current,model:style.model} : current,models,style);
     const revision = createHash('sha256').update(JSON.stringify([original,saved])).digest('hex');
@@ -219,7 +219,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       }
       const format=api?.format ?? state.original?.provider ?? 'openai';
       const styleId=input.styleId ?? state.public.styleId;
-      const style=format==='novelai' && (styleId || input.mode!=='off') ? await readTemplate(scope,styleId) : null;
+      const style=format==='novelai' && (styleId || input.mode!=='off') ? await readActiveTemplate(scope,styleId) : null;
       if (style) input={...input,model:style.model};
       const prefs=preferences(input,models,style,state.public);
       const routes=input.restore ? null : storyRoutes(input.routes===undefined ? state.public.routes : input.routes);
@@ -231,7 +231,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
           draft(state,{format:route.format,base:profile.base});
         }
         if (route.randomVersion) await versionTemplate(scope,route.randomVersion,active ? models : profile.models);
-        else if (route.format==='novelai') await readTemplate(scope,routeStyleId(route,active ? prefs.styleId : profile.styleId));
+        else if (route.format==='novelai') await readActiveTemplate(scope,routeStyleId(route,active ? prefs.styleId : profile.styleId));
         else if (!(active ? models : profile.models).includes(route.model)) throw new RequestError(400,'分流模型不在可用列表中，请重新选择');
       }
       await mkdir(scope.dir,{mode:0o700,recursive:true});
@@ -270,7 +270,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const profile=route.format===api.format ? {...api,models} : api.formats.find(item=>item.id===route.format);
     const {provider,base,key,request}=draft(state,{format:route.format,base:profile.base});
     const style=route.randomVersion ? await versionTemplate(state.scope,route.randomVersion,profile.models,{draw:true})
-      : route.styleId ? await readTemplate(state.scope,route.styleId) : null;
+      : route.styleId ? await readActiveTemplate(state.scope,route.styleId) : null;
     const model=style?.model ?? route.model;
     if (!profile.models.includes(model)) throw new RequestError(409,'模型已变更，请刷新生图设置');
     const {naiStrength,naiSameOutfit}=state.public;
@@ -318,7 +318,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const {model,models,api:{format,base}} = state.public;
     if (format==='novelai' && !state.style) throw new RequestError(409,'请先选择并保存 NAI 画风模板');
     const {naiStrength,naiSameOutfit}=state.public;
-    const style=state.style && story?.styleId!==undefined ? await readTemplate(scope,story.styleId) : state.style;
+    const style=state.style && story?.styleId!==undefined ? await readActiveTemplate(scope,story.styleId) : state.style;
     if (style && !models.includes(style.model)) throw new RequestError(409,'模型已变更，请刷新生图设置');
     return {provider:state.provider,public:state.public,connection:{base,key:state.key,model:style?.model ?? model,style,prepareReference,naiStrength,naiSameOutfit,request:requestFor(state,format,base)}};
   }

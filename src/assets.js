@@ -1,11 +1,11 @@
-import { assignedReference } from "./portrait-reference.js?v=2.40.14";
-import { DEFAULT_MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, normalizeMoodConfig } from "./config.js?v=2.40.14";
-import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.40.14";
-import { FontCatalog } from "./fonts.js?v=2.40.14";
+import { assignedReference } from "./portrait-reference.js?v=2.40.15";
+import { DEFAULT_MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, normalizeMoodConfig } from "./config.js?v=2.40.15";
+import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.40.15";
+import { FontCatalog } from "./fonts.js?v=2.40.15";
 
-import { canonicalName } from "./role-rules.js?v=2.40.14";
-import { SETTINGS_KEY } from "./settings.js?v=2.40.14";
-import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.40.14";
+import { canonicalName } from "./role-rules.js?v=2.40.15";
+import { SETTINGS_KEY } from "./settings.js?v=2.40.15";
+import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.40.15";
 
 export class RenderAssets {
   constructor(db, { onError = console.error, fonts = new FontCatalog() } = {}) {

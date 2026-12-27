@@ -1,10 +1,9 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.40.14";
-import { imageErrorMessage } from "./image-service.js?v=2.40.14";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.14";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.40.15";
+import { imageErrorMessage } from "./image-service.js?v=2.40.15";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.15";
 
-const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
+import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.40.15";
 export {label as naiModelLabel};
-const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
 
 // Preserve tag order and weights. Missing UC uses the default, but an empty UC disables it.
@@ -158,11 +157,22 @@ export function bindTemplates(root,panel,changed) {
   const service=panel.imageService;
   const post=(path,data={})=>service.post('nai-'+path,data,AbortSignal.timeout(45000));
   root.innerHTML=`
-    <div class="bam-line bam-nai-header"><strong class="bam-grow">画风模板</strong>
+    <button class="bam-nai-open" type="button" aria-haspopup="dialog">
+      <img alt="" hidden><span class="bam-grow"><strong>画风模板</strong><small></small></span><b>画风库 ›</b>
+    </button>
+    <small role="status" class="bam-nai-note"></small>`;
+  const launcher=root.querySelector('button'),summary=root.querySelector('.bam-nai-note');
+  const workspace=doc.createElement('div');
+  workspace.className='bam-nai-library';
+  workspace.innerHTML=`
+    <div class="bam-line bam-nai-header">
       <button class="bam-nai-import" type="button">图片导入</button>
       <button class="bam-nai-link" type="button" aria-expanded="false" aria-controls="bam-nai-explore">链接导入</button>
       <input type="file" accept="image/png,image/webp,image/jpeg" hidden>
     </div>
+    <small role="status" class="bam-nai-note"></small>
+    <div class="bam-nai-browse"></div>
+    <div class="bam-scroll bam-nai-sheet" hidden>
     <div id="bam-nai-explore" class="bam-image-fields" hidden>
       <label>NovelAI Explore 作品链接
         <input class="bam-nai-url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://novelai.net/explore/image/…">
@@ -172,15 +182,6 @@ export function bindTemplates(root,panel,changed) {
         <button type="button" class="bam-nai-read">读取链接</button>
       </div>
     </div>
-    <small role="status" class="bam-nai-note"></small>
-    <div class="bam-nai-grid" role="group" aria-label="选择画风模板"></div>
-    <div class="bam-nai-actions bam-line" hidden>
-      <strong class="bam-grow"></strong>
-      <button type="button" class="bam-nai-view">看大图</button>
-      <button type="button" class="bam-nai-edit">编辑</button>
-      <button type="button" class="bam-nai-remove bam-danger">删除</button>
-    </div>
-    <small>按图库图片数从多到少排列，包含剧情配图和头像。模板决定模型版本，样图仅供预览。</small>
     <div class="bam-nai-editor bam-image-fields" hidden>
       <small role="status" class="bam-nai-note bam-nai-duplicate is-warning"></small>
       <div class="bam-nai-note bam-nai-similar"></div>
@@ -219,15 +220,15 @@ export function bindTemplates(root,panel,changed) {
       </details>
       <small class="bam-nai-cost" hidden>步数超过 28，生成图片可能额外消耗 Anlas。</small>
       <div class="bam-line">
-        <button type="button" class="bam-nai-delete">删除</button>
+        <button type="button" class="bam-nai-delete">永久删除</button>
         <button type="button" class="bam-nai-cancel">取消</button>
         <button type="button" class="bam-nai-store">保存模板</button>
       </div>
-    </div>`;
-  const find=s=>root.querySelector(s);
-  const grid=find('.bam-nai-grid'),editor=find('.bam-nai-editor'),note=find('.bam-nai-note');
+    </div></div>`;
+  const find=s=>workspace.querySelector(s);
+  const header=find('.bam-nai-header'),importer=find('.bam-nai-import'),browse=find('.bam-nai-browse');
+  const sheet=find('.bam-nai-sheet'),editor=find('.bam-nai-editor'),note=find('.bam-nai-note');
   const link=find('.bam-nai-link'),explore=find('#bam-nai-explore'),url=find('.bam-nai-url');
-  const emptyHint='导入 NAI 原图或 Explore 作品链接，建立你的第一个模板。';
   const uploader=find('input[type=file]'),name=find('.bam-nai-name'),version=find('.bam-nai-version');
   const artists=find('.bam-nai-tags'),style=find('.bam-nai-style');
   const suggestions=find('.bam-nai-suggestions');
@@ -235,9 +236,36 @@ export function bindTemplates(root,panel,changed) {
   const advanced=bindSampling(find('.bam-nai-advanced'),version);
   const duplicate=find('.bam-nai-duplicate'),similar=find('.bam-nai-similar');
   const savedValues=new WeakMap();
-  let rows=[],selected,editing,pending=false,seq=0,advancedSettings=false;
-  const actions=find('.bam-nai-actions');
-  const active=()=>rows.find(item=>item.id===selected);
+  let rows=[],selected,editing,pending=false,seq=0,advancedSettings=false,canDisable=false,view;
+  const enabled=()=>rows.filter(item=>!item.disabled);
+  const active=()=>rows.find(item=>!item.disabled && item.id===selected);
+  const clearNote=()=>{note.textContent='';note.classList.remove('is-warning');};
+  const browser=bindStyleBrowser(browse,panel,{edit,toggle,clearNote,use(row){
+    if (row.disabled || pending) return;
+    selected=row.id;
+    view.close();
+    draw();
+    summary.textContent=selected===service.config.styleId?'':'已选择「'+row.name+'」，点「保存设置」生效。';
+  }});
+  launcher.onclick=()=>{
+    if (view || pending) return;
+    view=panel.gallery.overlay('画风库',()=>{
+      if (pending) return false;
+      if (editing) {find('.bam-nai-cancel').click();return false;}
+      if (!explore.hidden) {link.click();return false;}
+      return true;
+    });
+    view.root.querySelector('.bam-tool-head').append(header);
+    view.root.append(workspace);
+    view.signal.addEventListener('abort',()=>{
+      workspace.remove();
+      workspace.prepend(header);
+      browser.clear();
+      view=null;
+    },{once:true});
+    clearNote();
+    browser.show(rows,selected,canDisable,active());
+  };
   const parameters=(sampling=advanced.current())=>({model:version.value,artists:artists.value.trim(),style:style.value.trim(),
     negative:negative.value,sampling});
   function checkTemplates(draft=parameters()){
@@ -263,40 +291,25 @@ export function bindTemplates(root,panel,changed) {
   editor.addEventListener('change',()=>checkTemplates());
   find('.bam-nai-reset-negative').onclick=()=>{negative.value=defaultNegative;checkTemplates();};
   find('.bam-nai-reset-sampling').onclick=()=>{advanced.reset();checkTemplates();};
-  function draw() {
-    grid.replaceChildren();
-    for (const row of rows) {
-      const btn=doc.createElement('button');
-      btn.type='button';
-      btn.setAttribute('aria-pressed',String(row.id===selected));
-      const img=doc.createElement('img');
-      img.alt='';
-      img.loading='lazy';
-      img.src=cover(row);
-      const title=doc.createElement('span');
-      title.textContent=row.name;
-      const detail=doc.createElement('small');
-      detail.textContent=label(row.model);
-      btn.append(img,title,detail);
-      if (Number.isInteger(row.imageCount)) {
-        const count=doc.createElement('em');
-        count.className='bam-nai-count';
-        count.textContent=row.imageCount+' 张';
-        btn.append(count);
-      }
-      btn.onclick=()=>{selected=row.id;note.textContent='';draw();};
-      grid.append(btn);
-    }
-    actions.hidden=!active();
-    actions.querySelector('strong').textContent=active() ? label(active().model) : '';
-    if (!rows.length && !pending) note.textContent=emptyHint;
+  function draw(revealRow) {
+    const row=active(),img=launcher.querySelector('img');
+    img.hidden=!row;
+    if (row) img.src=cover(row);
+    else img.removeAttribute('src');
+    launcher.querySelector('strong').textContent=row?.name || '未选择画风';
+    const count=enabled().length;
+    launcher.querySelector('small').textContent=(row?label(row.model)+' · ':'')+count+' 个已启用'+
+      (count<rows.length?' · '+(rows.length-count)+' 个已停用':'');
+    if (view && !browse.hidden) browser.show(rows,selected,canDisable,revealRow);
     changed();
   }
   function showLink(open) {
     link.setAttribute('aria-expanded',String(open));
     link.textContent=open ? '取消' : '链接导入';
     explore.hidden=!open;
-    find('.bam-nai-import').hidden=open;
+    importer.hidden=open;
+    browse.hidden=open;
+    sheet.hidden=!open;
     if (!open) url.value='';
   }
   function closeEditor(){
@@ -305,27 +318,19 @@ export function bindTemplates(root,panel,changed) {
     similar.replaceChildren();
     note.classList.remove('is-warning');
     editor.hidden=true;
-    grid.hidden=false;
     link.hidden=false;
     showLink(false);
-    actions.hidden=!active();
     editor.querySelector('img').removeAttribute('src');
     suggestions.lastElementChild.replaceChildren();
   }
   function reveal() {
-    const scroller=root.closest('#bam-tab-gallery');
-    if (!scroller) return;
-    const offset=root.getBoundingClientRect().top-scroller.getBoundingClientRect().top;
-    if (offset<0 || offset>40) scroller.scrollTop+=offset-10;
+    sheet.scrollTop=0;
   }
   function edit(row){
     editing=row;
     showLink(false);
-    link.hidden=true;
-    grid.hidden=true;
-    actions.hidden=true;
-    editor.hidden=false;
-    find('.bam-nai-import').hidden=true;
+    link.hidden=importer.hidden=browse.hidden=true;
+    sheet.hidden=editor.hidden=false;
     editor.querySelector('img').src=row.id ? cover(row) : row.previewUrl;
     name.value=row.name;
     version.value=row.model;
@@ -350,7 +355,7 @@ export function bindTemplates(root,panel,changed) {
     negative.value=row.negative ?? defaultNegative;
     advanced.show(row);
     checkTemplates();
-    find('.bam-nai-delete').hidden=!row.id;
+    find('.bam-nai-delete').hidden=!row.id || !row.disabled;
     const warning={
       missing:'图片中未找到 NAI 生成信息。可换用原图，或手动选择版本并填写标签。',
       unreadable:'图片中的 NAI 参数无法解码，请手动选择版本并填写标签。',
@@ -370,23 +375,23 @@ export function bindTemplates(root,panel,changed) {
     if (pending) return;
     const current=++seq;
     pending=true;
-    note.classList.remove('is-warning');
-    note.textContent=message;
+    const output=view?note:summary;
+    workspace.inert=header.inert=true;
+    output.classList.remove('is-warning');
+    output.textContent=message;
     changed();
     try {
       const apply=await task();
-      if (current===seq) {note.textContent='';apply();}
+      if (current===seq) {output.textContent='';apply();}
     } catch (error) {
       if (current===seq) {
-        note.classList.add('is-warning');
-        note.textContent=imageErrorMessage(error);
+        output.classList.add('is-warning');
+        output.textContent=imageErrorMessage(error);
         reveal();
       }
-    }
-    finally {
+    } finally {
       if (current===seq) {
-        pending=false;
-        if (!note.textContent && !rows.length && !editing) note.textContent=emptyHint;
+        pending=workspace.inert=header.inert=false;
         changed();
       }
     }
@@ -394,10 +399,7 @@ export function bindTemplates(root,panel,changed) {
   link.onclick=()=>{
     const open=explore.hidden;
     showLink(open);
-    grid.hidden=open;
-    actions.hidden=open || !active();
-    note.classList.remove('is-warning');
-    note.textContent=open || rows.length ? '' : emptyHint;
+    clearNote();
     changed();
     if (open) {
       reveal();
@@ -415,37 +417,21 @@ export function bindTemplates(root,panel,changed) {
     event.stopPropagation();
     read.click();
   };
-  find('.bam-nai-import').onclick=()=>uploader.click();
+  importer.onclick=()=>uploader.click();
   uploader.onchange=()=>{
     const file=uploader.files?.[0];
     uploader.value='';
     if (!file) return;
-    grid.hidden=actions.hidden=true;
     reveal();
     void run('正在本机读取图片…',async()=>{
       try {
         const row=await importTemplate(doc,file);
         return ()=>edit({...row,name:file.name.replace(/\.[^.]+$/,'').slice(0,64)});
       } catch (error) {
-        grid.hidden=false;
-        actions.hidden=!active();
         if (error.name==='Error') throw error;
         throw new Error('图片读取失败，请检查文件是否完整，或重新选择 PNG、JPEG、WebP 原图。');
       }
     });
-  };
-  find('.bam-nai-edit').onclick=()=>edit(active());
-  find('.bam-nai-view').onclick=()=>{
-    const dialog=doc.createElement('dialog');
-    dialog.className='bd-image-zoom';
-    const img=doc.createElement('img');
-    img.alt=active().name;
-    img.src=cover(active());
-    dialog.append(img);
-    dialog.addEventListener('click',()=>dialog.close());
-    dialog.addEventListener('close',()=>dialog.remove());
-    doc.body.append(dialog);
-    dialog.showModal();
   };
   find('.bam-nai-cancel').onclick=()=>{closeEditor();note.textContent='';draw();};
   find('.bam-nai-store').onclick=()=>{
@@ -460,7 +446,7 @@ export function bindTemplates(root,panel,changed) {
     const hint=note.textContent,warning=note.classList.contains('is-warning');
     void run('正在核对模板参数…',async()=>{
       // Another device may have saved a matching template since this panel opened.
-      const response=await post('templates');
+      const response=await post('templates',{includeDisabled:true});
       if (editing!==original) return ()=>{};
       rows=response.items;
       const message=checkTemplates(draft);
@@ -477,45 +463,61 @@ export function bindTemplates(root,panel,changed) {
         const i=rows.findIndex(old=>old.id===item.id);
         if (i===-1) rows.push({...item,imageCount:0});
         else rows[i]={...item,imageCount:rows[i].imageCount};
-        selected=item.id;
+        const first=!active() && !item.disabled;
+        if (first) selected=item.id;
         closeEditor();
-        draw();
-        note.textContent=service.config.styleId===selected ? '模板已更新。' : '模板已保存。点「保存设置」应用此画风模板。';
+        draw(item);
+        note.textContent=id?'模板已更新。':'已保存「'+item.name+'」。';
+        if (first) summary.textContent='点「保存设置」应用此画风。';
       };
     });
   };
-  function removeTemplate(row) {
-    if (!row?.id || pending) return;
-    if (row.id===service.config.styleId || Object.values(service.config.routes || {}).some(route=>route.styleId===row.id)) {
+  function toggle(row) {
+    if (!row || !canDisable || pending) return;
+    const disabled=!row.disabled;
+    if (disabled && (row.id===service.config.styleId || Object.values(service.config.routes || {}).some(route=>route.styleId===row.id))) {
       note.classList.add('is-warning');
-      note.textContent='「'+row.name+'」正在使用。请先在默认设置或分类分流中切换模板并点「保存设置」，再删除此模板。';
-      reveal();
+      note.textContent='「'+row.name+'」正在使用。请先切换默认画风或固定分流，点「保存设置」后再停用。';
       return;
     }
-    if (!doc.defaultView.confirm('删除模板「'+row.name+'」和预览图？已生成的图片会保留。')) return;
+    void run('',async()=>{
+      const item=await post('status',{id:row.id,revision:row.revision,disabled});
+      return ()=>{
+        const updated={...item,imageCount:row.imageCount};
+        rows=rows.map(old=>old.id===item.id?updated:old);
+        if (selected===row.id && disabled) {
+          selected=enabled().find(old=>old.id===service.config.styleId)?.id;
+          summary.textContent='待选画风已停用，请重新选择。';
+        }
+        draw();
+        browser.moved(updated);
+      };
+    });
+  }
+  find('.bam-nai-delete').onclick=()=>{
+    const row=editing;
+    if (!row?.disabled || pending) return;
+    if (!doc.defaultView.confirm('永久删除模板「'+row.name+'」和预览图？此操作无法撤销。已生成的图片会保留。')) return;
     void run('正在删除…',async()=>{
       await post('delete',{id:row.id,revision:row.revision});
       return ()=>{
         rows=rows.filter(item=>item.id!==row.id);
-        selected=rows.find(item=>item.id===service.config.styleId)?.id ?? rows[0]?.id;
         closeEditor();
         draw();
-        note.textContent='已删除「'+row.name+'」。'+(rows.length?'':emptyHint);
+        note.textContent='已删除「'+row.name+'」。';
       };
     });
-  }
-  find('.bam-nai-remove').onclick=()=>removeTemplate(active());
-  find('.bam-nai-delete').onclick=()=>removeTemplate(editing);
+  };
   function show(preset,choice){
     seq++;
-    pending=false;
+    pending=workspace.inert=header.inert=false;
+    view?.close();
     closeEditor();
     root.hidden=preset?.id!=='novelai';
     advancedSettings=false;
     rows=[];
     selected=undefined;
-    grid.replaceChildren();
-    actions.hidden=true;
+    summary.textContent='';
     if (root.hidden) return;
     version.replaceChildren();
     for (const model of ['',...preset.models]) {
@@ -525,11 +527,12 @@ export function bindTemplates(root,panel,changed) {
       version.append(option);
     }
     void run('正在读取模板…',async()=>{
-      const response=await post('templates');
+      const response=await post('templates',{includeDisabled:true});
       return ()=>{
         advancedSettings=response.advancedSettings===true;
         rows=response.items;
-        selected=rows.find(item=>item.id===choice)?.id ?? rows[0]?.id;
+        canDisable=response.canDisable===true;
+        selected=enabled().find(item=>item.id===choice)?.id ?? enabled()[0]?.id;
         draw();
       };
     });
@@ -542,5 +545,5 @@ export function bindTemplates(root,panel,changed) {
       .sort((a,b)=>b.imageCount-a.imageCount || a.created-b.created || a.id.localeCompare(b.id));
     draw();
   }
-  return {show,active,updateCounts,get items(){return rows;},get pending(){return pending;},get editing(){return !!editing || !explore.hidden;}};
+  return {show,active,updateCounts,get items(){return enabled();},get pending(){return pending;},get editing(){return !!editing || !explore.hidden;}};
 }

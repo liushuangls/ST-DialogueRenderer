@@ -1,18 +1,18 @@
-import { storyImage } from "./story-image.js?v=2.40.14";
-import { bankCard } from "./bank-card.js?v=2.40.14";
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.40.14";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.40.14";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.40.14";
+import { storyImage } from "./story-image.js?v=2.40.15";
+import { bankCard } from "./bank-card.js?v=2.40.15";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.40.15";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.40.15";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.40.15";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.40.14";
-import { speakerName, nameKey } from "./role-rules.js?v=2.40.14";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.40.14";
-import { bindPicture } from "./personal-image.js?v=2.40.14";
-import { callScreen } from "./call-screen.js?v=2.40.14";
-import { attachment, receipt } from "./chat-extras.js?v=2.40.14";
-import { contactCard, friendCard } from "./contacts.js?v=2.40.14";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.40.15";
+import { speakerName, nameKey } from "./role-rules.js?v=2.40.15";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.40.15";
+import { bindPicture } from "./personal-image.js?v=2.40.15";
+import { callScreen } from "./call-screen.js?v=2.40.15";
+import { attachment, receipt } from "./chat-extras.js?v=2.40.15";
+import { contactCard, friendCard } from "./contacts.js?v=2.40.15";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.40.14";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.40.15";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';

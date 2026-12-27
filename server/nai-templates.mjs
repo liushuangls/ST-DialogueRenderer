@@ -28,7 +28,14 @@ export async function readTemplate(scope,id) {
     throw error;
   }
 }
-const summary=({id,name,artists,style='',model,negative,sampling,revision,created})=>({id,name,artists,style,model,negative,sampling,revision,created});
+export async function readActiveTemplate(scope,id) {
+  const row=await readTemplate(scope,id);
+  if (row.disabled) throw new RequestError(409,'该画风已停用，请刷新并选择其他画风');
+  return row;
+}
+
+const summary=({id,name,artists,style='',model,negative,sampling,revision,created,disabled=false})=>
+  ({id,name,artists,style,model,negative,sampling,revision,created,disabled});
 
 async function templateIds(scope) {
   try {
@@ -53,13 +60,17 @@ export async function versionTemplate(scope,version,models,{draw=false,exclude}=
     ids.pop();
     if (id===exclude) continue;
     const item=await readTemplate(scope,id);
-    if (group.models.includes(item.model) && models.includes(item.model)) return item;
+    if (!item.disabled && group.models.includes(item.model) && models.includes(item.model)) return item;
   }
   throw new RequestError(409,exclude ? group.name+'正在使用，请保留至少一个可用模板或先切换画风'
-    : group.name+'没有可用模板，请先导入对应版本的画风');
+    : group.name+'没有可用模板，请先启用或导入对应版本的画风');
 }
 
 async function protectChoice(scope,config,item,nextModel) {
+  if (item.disabled) return;
+  if (!nextModel && (config.styleId===item.id || Object.values(config.routes || {}).some(route=>route.styleId===item.id))) {
+    throw new RequestError(409,'该画风正在使用，请先切换默认画风或固定分流并保存设置');
+  }
   const profile=config.api.format==='novelai' ? config : config.api.formats.find(p=>p.id==='novelai');
   const versions=new Set(Object.values(config.routes || {}).map(r=>r.randomVersion));
   for (const version of versions) {
@@ -73,13 +84,16 @@ async function protectChoice(scope,config,item,nextModel) {
 export function registerTemplates(route,{mime,atomicWrite,connections,galleryStyles}) {
   route('post','/nai-templates',async(scope,req,res)=>{
     const items=[];
-    for (const id of await templateIds(scope)) items.push(summary(await readTemplate(scope,id)));
+    for (const id of await templateIds(scope)) {
+      const item=await readTemplate(scope,id);
+      if (!item.disabled || req.body?.includeDisabled===true) items.push(summary(item));
+    }
     if (items.length) {
       const styles=await galleryStyles(scope.dir);
       for (const item of items) item.imageCount=styles.get(item.id)?.count ?? 0;
       items.sort((a,b)=>b.imageCount-a.imageCount || a.created-b.created || a.id.localeCompare(b.id));
     }
-    res.json({items,separateStyle:true,advancedSettings:true});
+    res.json({items,separateStyle:true,advancedSettings:true,canDisable:true});
   });
   route('get','/nai-preview/:id',async(scope,req,res)=>{
     const {preview}=await readTemplate(scope,req.params.id);
@@ -125,19 +139,29 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
     }
     const template={id:previous?.id ?? randomUUID(),model,name:name.trim(),artists:artists.trim(),style:style.trim(),
       preview:cover,negative,sampling,revision:randomUUID(),created:previous?.created ?? Date.now()};
+    if (previous?.disabled) template.disabled=true;
     await mkdir(directory(scope),{recursive:true,mode:0o700});
     await atomicWrite(pathOf(scope,template.id),JSON.stringify(template));
     res.json(summary(template));
+  }));
+  route('post','/nai-status',async(scope,req,res)=>connections.edit(scope,async()=>{
+    const {id,revision,disabled}=req.body || {};
+    if (typeof disabled!=='boolean') throw new RequestError(400,'画风状态无效');
+    const item=await readTemplate(scope,id);
+    if (item.revision!==revision) throw new RequestError(409,'模板已变更，请刷新');
+    if (!!item.disabled!==disabled) {
+      if (disabled) await protectChoice(scope,(await connections.load(scope)).public,item);
+      item.disabled=disabled;
+      item.revision=randomUUID();
+      await atomicWrite(pathOf(scope,id),JSON.stringify(item));
+    }
+    res.json(summary(item));
   }));
   route('post','/nai-delete',async(scope,req,res)=>connections.edit(scope,async()=>{
     const {id,revision}=req.body || {};
     const item=await readTemplate(scope,id);
     if (item.revision!==revision) throw new RequestError(409,'模板已变更，请刷新');
-    const config=(await connections.load(scope)).public;
-    if (config.styleId===id || Object.values(config.routes || {}).some(route=>route.styleId===id)) {
-      throw new RequestError(409,'请先在生图设置或分类分流中切换模板并保存');
-    }
-    await protectChoice(scope,config,item);
+    if (!item.disabled) throw new RequestError(409,'请先停用画风，再从已停用列表中永久删除');
     await unlink(pathOf(scope,id));
     res.json({deleted:true});
   }));

@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.14";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.14";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.40.14";
-import { imageHost } from "./image-host.js?v=2.40.14";
-import { contentId } from "../src/portrait-sources.js?v=2.40.14";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.15";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.15";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.40.15";
+import { imageHost } from "./image-host.js?v=2.40.15";
+import { contentId } from "../src/portrait-sources.js?v=2.40.15";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.14";
-import { importExplore } from "../src/nai-import.js?v=2.40.14";
-import { AvatarDB } from "../src/storage.js?v=2.40.14";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.14";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.14";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.14";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.14";
-import { createExtension } from "../src/extension.js?v=2.40.14";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.14";
+import { ImageService } from "../src/image-service.js?v=2.40.15";
+import { importExplore } from "../src/nai-import.js?v=2.40.15";
+import { AvatarDB } from "../src/storage.js?v=2.40.15";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.15";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.15";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.15";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.15";
+import { createExtension } from "../src/extension.js?v=2.40.15";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.15";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.14";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.14";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.15";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.15";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.14");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.15");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1476,10 +1476,14 @@ test('model and template filters combine across pages while template badges trac
     const panel=await f.app.openManager({tab:'gallery'});
     await tick();
     const album=doc.querySelector('#bam-tab-gallery');
-    const first=()=>album.querySelector('.bam-nai-grid button');
+    const library=()=>album.querySelector('.bam-nai-open').click();
+    const back=()=>doc.querySelector('.bam-gallery-overlay .bam-back').click();
+    const first=()=>doc.querySelector('.bam-nai-grid button');
+    library();
     assert.equal(first().querySelector('span').textContent,'东京街拍');
     assert.equal(first().querySelector('.bam-nai-count').textContent,'26 张');
-    assert.equal(album.querySelector('.bam-nai-grid [aria-pressed=true] span').textContent,'酒吧暖光');
+    assert.equal(doc.querySelector('.bam-nai-grid [aria-pressed=true] span').textContent,'酒吧暖光');
+    back();
     const [,,models,styles]=album.querySelectorAll('.bam-gallery-filters select');
     const change=async (el,value)=>{el.value=value;el.dispatchEvent(new f.dom.window.Event('change'));await tick();};
     assert.ok(!models.hidden && !styles.hidden);
@@ -1495,7 +1499,9 @@ test('model and template filters combine across pages while template badges trac
     assert.equal(album.querySelectorAll('.bam-gallery-tile').length,26);
     album.querySelector('.bam-gallery-favorites').click();await tick();
     assert.equal(count(),'1 张');
+    library();
     assert.equal(first().querySelector('.bam-nai-count').textContent,'26 张');
+    back();
     album.querySelector('.bam-gallery-favorites').click();await tick();
     await change(models,gpt);
     assert.equal(styles.value,'');
@@ -1509,6 +1515,7 @@ test('model and template filters combine across pages while template badges trac
     await panel.gallery.refresh();
     assert.equal(styles.value,'');
     assert.equal(count(),'3 张');
+    library();
     assert.equal(first().getAttribute('aria-pressed'),'true');
     assert.equal(first().querySelector('.bam-nai-count').textContent,'1 张');
     assert.equal(host.requests.length,0);
@@ -1967,7 +1974,10 @@ test('a follow selection survives template changes, reloads and one-off redraw o
     save.click();await tick();
     assert.equal(selector.value,follow);
     assert.equal(save.disabled,true);
+    find('.bam-nai-open').click();
     find('.bam-nai-grid button:last-child').click();
+    assert.match(status.textContent,/跟随「酒吧暖光」/);
+    find('.bam-nai-use').click();
     assert.match(status.textContent,/跟随「暖光人物」/);
     assert.equal(host.settings.routes.nsfw.styleId,'1');
     save.click();await tick();
@@ -2724,11 +2734,12 @@ test('Explore import previews a public style locally and only saves the chosen t
       return Response.json({id,title:'冬日',image:{nai_metadata:JSON.stringify(meta)}});
     };
     const panel=await f.app.openManager({tab:'gallery'});
-    const find=selector=>win.document.querySelector('.bam-image-settings '+selector);
+    const find=selector=>win.document.querySelector('.bam-gallery-overlay '+selector) || win.document.querySelector('.bam-image-settings '+selector);
     const format=find('#bam-image-format');
     format.value='novelai';
     format.dispatchEvent(new win.Event('change',{bubbles:true}));
     await tick();
+    find('.bam-nai-open').click();
     find('.bam-nai-link').click();
     const input=find('.bam-nai-url');
     assert.equal(win.document.activeElement,input);
@@ -2752,7 +2763,7 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.equal(find('.bam-nai-advanced').open,false);
     assert.equal(find('[name=noise_schedule]').options.length,1);
     assert.equal(find('[name=steps]').value,'23');
-    assert.match(find('.bam-nai-header strong').textContent,/画风模板/);
+    assert.match(find('.bam-tool-head strong').textContent,/画风库/);
     assert.match(find('.bam-nai-note').textContent,/已提取画风标签/);
     assert.match(find('.bam-nai-suggestions').textContent,/fuzzy shading/);
     assert.doesNotMatch(find('.bam-nai-suggestions').textContent,/private subject/);
@@ -2831,11 +2842,12 @@ test('NAI imports compare effective settings, keep the draft on cancel and only 
   const f=await fixture(),host=imageHost(f.context);
   try {
     host.settings.api.format='novelai';
-    const win=f.dom.window,find=s=>win.document.querySelector('.bam-nai '+s);
+    const win=f.dom.window,find=s=>win.document.querySelector('.bam-gallery-overlay '+s);
     win.createImageBitmap=async()=>({width:512,height:512,close(){}});
     win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},fillRect(){}});
     win.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/webp;base64,ZmFrZQ==';
     await f.app.openManager({tab:'gallery'});await tick();
+    win.document.querySelector('.bam-nai-open').click();
     const input=find('input[type=file]');
     const meta=JSON.stringify({Comment:JSON.stringify({prompt:'artist:one, forest',seed:42,steps:28})});
     const file=new Blob([new Uint8Array([255,216,255]),'NovelAI Diffusion V5 0ADF9AB7',meta]);
@@ -2923,7 +2935,7 @@ test('same artist mixes show specific changes without confirming or overwriting 
   const f=await fixture(),host=imageHost(f.context);
   try {
     host.settings.api.format='novelai';
-    const win=f.dom.window,find=s=>win.document.querySelector('.bam-nai '+s);
+    const win=f.dom.window,find=s=>win.document.querySelector('.bam-gallery-overlay '+s);
     const questions=[];
     win.confirm=text=>{questions.push(text);return false;};
     const existing={model:'nai-diffusion-5-full',name:'松城',artists:'artist:one, 1.2::artist:two::',
@@ -2932,6 +2944,7 @@ test('same artist mixes show specific changes without confirming or overwriting 
     await f.app.controller.imageService.post('nai-save',{...existing,name:'松城变体',sampling:{steps:22},
       style:'lineart, anime, painting, {blue, green}',negative:'text, <img src=x>'});
     await f.app.openManager({tab:'gallery'});await tick();
+    win.document.querySelector('.bam-nai-open').click();
     find('.bam-nai-grid button:last-child').click();
     find('.bam-nai-edit').click();
     const similar=find('.bam-nai-similar');
@@ -2961,38 +2974,84 @@ test('same artist mixes show specific changes without confirming or overwriting 
   } finally {host.restore();await f.close();}
 });
 
-test('NAI template toolbar confirms the selected revision, protects the active template and shares the editor delete action',async()=>{
+test('NAI library filters, pauses and restores independently of selection, with a guarded permanent delete',async()=>{
   const f=await fixture(),host=imageHost(f.context);
   try {
     host.settings.api.format='novelai';
-    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:['nai-diffusion-5-full'],styleId:'1'});
-    await f.app.openManager({tab:'gallery'});
-    await tick();
-    const win=f.dom.window,find=s=>win.document.querySelector('.bam-nai '+s);
-    const choose=id=>find('.bam-nai-grid button:nth-child('+id+')').click();
-    const remove=find('.bam-nai-actions .bam-nai-remove');
-    let confirmed=false;
+    const routes={sfw:{format:'novelai',randomVersion:'v5'},nsfw:{format:'novelai',styleId:'3'}};
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:host.settings.api.formats[2].models,styleId:'1',routes});
+    await f.app.openManager({tab:'gallery'});await tick();
+    const win=f.dom.window,doc=win.document,find=s=>doc.querySelector('.bam-gallery-overlay '+s);
+    const open=doc.querySelector('.bam-nai-open');
+    const choices=doc.querySelector('.bam-route-choices');
+    const choose=id=>find('.bam-nai-grid button[value="'+id+'"]').click();
+    const filter=(selector,value,event='change')=>{
+      const el=find(selector);
+      el.value=value;
+      el.dispatchEvent(new win.Event(event,{bubbles:true}));
+    };
+    assert.equal(find('.bam-nai-grid'),null);
+    open.click();
+    assert.match(open.textContent,/酒吧暖光.*6 个已启用/);
+    const toggle=find('.bam-nai-toggle');
     const questions=[];
-    win.confirm=text=>{questions.push(text);return confirmed;};
-    remove.click();
-    assert.match(find('.bam-nai-note').textContent,/正在使用.*保存设置/);
-    assert.equal(questions.length,0);
-    choose(2);
-    remove.click();
-    assert.match(questions[0],/东京街拍.*已生成的图片会保留/);
+    win.confirm=text=>{questions.push(text);return questions.length>1;};
+    for (const id of [1,3]) {
+      choose(id);
+      toggle.click();
+      assert.match(find('.bam-nai-note').textContent,/正在使用.*保存设置/);
+    }
     assert.equal(host.templateRequests.length,0);
-    assert.equal(find('.bam-nai-editor').hidden,true);
-    confirmed=true;
-    remove.click();remove.click();await tick();
-    assert.equal(host.templateRequests.length,1);
-    assert.deepEqual(host.templateRequests[0].body,{id:'2',revision:'a'});
-    assert.match(find('.bam-nai-grid [aria-pressed=true]').textContent,/酒吧暖光/);
-    assert.doesNotMatch(find('.bam-nai-grid').textContent,/东京街拍/);
-    choose(2);
+    filter('.bam-nai-filter','v4.5');
+    assert.equal(find('.bam-nai-grid').children.length,1);
+    assert.match(find('.bam-nai-actions').textContent,/暖光人物/);
+    filter('.bam-nai-filter','v5');
+    assert.equal(find('.bam-nai-grid').children.length,5);
+    find('.bam-nai-tabs [value=unused]').click();
+    filter('input[type=search]','ARTIST:TWO','input');
+    assert.equal(find('.bam-nai-grid').children.length,1);
+    find('.bam-nai-view').click();
+    assert.equal(doc.querySelector('#bam-image-preview img').alt,'东京街拍');
+    doc.querySelector('#bam-image-preview').click();
     find('.bam-nai-edit').click();
-    find('.bam-nai-delete').click();await tick();
-    assert.deepEqual(host.templateRequests[1].body,{id:'3',revision:'a'});
+    assert.ok(find('.bam-nai-delete').hidden);
+    find('.bam-back').click();
+    assert.equal(find('input[type=search]').value,'ARTIST:TWO');
+    toggle.click();toggle.click();await tick();
+    assert.deepEqual(host.templateRequests.map(r=>r.body),[{id:'2',revision:'a',disabled:true}]);
+    assert.match(open.textContent,/酒吧暖光.*5 个已启用.*1 个已停用/);
+    assert.doesNotMatch(choices.textContent,/东京街拍/);
+    assert.match(choices.textContent,/4 个模板/);
+    assert.equal(find('.bam-nai-grid').children.length,0);
+    const undo=find('.bam-nai-undo');
+    assert.ok(!undo.hidden && toggle.hidden);
+    undo.click();await tick();
+    assert.ok(undo.hidden && !toggle.hidden);
+    assert.match(find('.bam-nai-grid [aria-pressed=true]').textContent,/东京街拍/);
+    assert.equal(find('.bam-nai-filter').value,'v5');
+    toggle.click();await tick();
+    find('.bam-nai-tabs [value=disabled]').click();
+    assert.match(find('.bam-nai-grid').textContent,/东京街拍/);
+    assert.ok(find('.bam-nai-use').hidden);
+    assert.equal(toggle.textContent,'恢复');
+    toggle.click();await tick();
+    assert.match(choices.textContent,/东京街拍/);
+    assert.match(choices.textContent,/5 个模板/);
+    find('.bam-nai-tabs [value=active]').click();
+    toggle.click();await tick();
+    find('.bam-nai-tabs [value=disabled]').click();
+    find('.bam-nai-edit').click();
+    const remove=find('.bam-nai-delete');
+    assert.equal(remove.hidden,false);
+    remove.click();
+    assert.match(questions[0],/永久删除.*东京街拍.*已生成的图片会保留/);
+    assert.equal(host.templateRequests.length,5);
+    remove.click();await tick();
+    assert.deepEqual(host.templateRequests.at(-1).body,{id:'2',revision:'a11111'});
     assert.equal(find('.bam-nai-editor').hidden,true);
+    assert.equal(find('.bam-nai-grid').children.length,0);
+    find('.bam-back').click();
+    assert.equal(doc.querySelector('.bam-gallery-overlay'),null);
     assert.equal(host.settings.styleId,'1');
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
@@ -3006,7 +3065,7 @@ test('NAI style selection and import control the model and scope tag instruction
     const doc=f.dom.window.document;
     await f.app.openManager({tab:'gallery'});
     const box=doc.querySelector('.bam-image-settings');
-    const find=s=>box.querySelector(s);
+    const find=s=>doc.querySelector('.bam-gallery-overlay '+s) || box.querySelector(s);
     const setFormat=async value=>{
       find('#bam-image-format').value=value;
       find('#bam-image-format').dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
@@ -3022,9 +3081,13 @@ test('NAI style selection and import control the model and scope tag instruction
     assert.equal(find('#bam-image-model').parentElement.hidden,true);
     assert.equal(find('.bam-nai').hidden,false);
     assert.equal(find('#bam-image-model').value,'nai-diffusion-5-full');
+    find('.bam-nai-open').click();
     find('.bam-nai-grid button:nth-child(3)').click();
+    assert.equal(find('#bam-image-model').value,'nai-diffusion-5-full');
+    find('.bam-nai-use').click();
     assert.equal(find('#bam-image-model').value,'nai-diffusion-5-curated');
-    const uploader=find('.bam-nai input[type=file]');
+    find('.bam-nai-open').click();
+    const uploader=find('input[type=file]');
     const win=f.dom.window;
     win.createImageBitmap=async()=>({width:1024,height:1024,close(){}});
     win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},fillRect(){}});
@@ -3060,8 +3123,10 @@ test('NAI style selection and import control the model and scope tag instruction
     assert.equal(find('[name=noise_schedule]').value,'polyexponential');
     assert.match(find('.bam-nai-note').textContent,/已提取画师串和画风标签/);
     assert.equal(find('.bam-nai-version').value,'nai-diffusion-4-5-full');
-    assert.equal(find('.bam-primary').disabled,true);
+    assert.equal(box.querySelector('.bam-primary').disabled,true);
     find('.bam-nai-store').click();await tick();
+    assert.equal(find('#bam-image-model').value,'nai-diffusion-5-curated');
+    find('.bam-nai-use').click();
     assert.equal(find('#bam-image-model').value,'nai-diffusion-4-5-full');
     assert.equal(host.settings.api.format,'openai');
     assert.equal(host.requests.length,0);

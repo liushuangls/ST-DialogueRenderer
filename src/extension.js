@@ -1,15 +1,15 @@
-import { ImageService } from "./image-service.js?v=2.40.14";
-import { appearanceBook } from "./appearance.js?v=2.40.14";
-import { AvatarDB } from "./storage.js?v=2.40.14";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.40.14";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.40.14";
-import { buildInjectionPrompt } from "./protocol.js?v=2.40.14";
-import { RenderAssets } from "./assets.js?v=2.40.14";
-import { DialogueController } from "./controller.js?v=2.40.14";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.40.14";
+import { ImageService } from "./image-service.js?v=2.40.15";
+import { appearanceBook } from "./appearance.js?v=2.40.15";
+import { AvatarDB } from "./storage.js?v=2.40.15";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.40.15";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.40.15";
+import { buildInjectionPrompt } from "./protocol.js?v=2.40.15";
+import { RenderAssets } from "./assets.js?v=2.40.15";
+import { DialogueController } from "./controller.js?v=2.40.15";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.40.15";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.40.14";
-import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.40.14";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.40.15";
+import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.40.15";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -139,7 +139,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.40.14").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.40.15").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:imagesChanged,

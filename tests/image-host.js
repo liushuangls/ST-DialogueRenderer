@@ -34,14 +34,24 @@ export function imageHost(context,generate) {
     const body=JSON.parse(options.body);
     const id=body.id;
     if (url.endsWith('/nai-templates')) {
-      const items=styles.map(s=>({...s,imageCount:[...pictures.values()].filter(i=>styleKey(i)===s.id).length}));
-      return Response.json({items:items.sort((a,b)=>b.imageCount-a.imageCount),separateStyle:true,advancedSettings:true});
+      const items=styles.filter(s=>body.includeDisabled || !s.disabled)
+        .map(s=>({...s,imageCount:[...pictures.values()].filter(i=>styleKey(i)===s.id).length}));
+      return Response.json({items:items.sort((a,b)=>b.imageCount-a.imageCount),separateStyle:true,advancedSettings:true,canDisable:true});
+    }
+    if (url.endsWith('/nai-status')) {
+      templateRequests.push({url,body});
+      const row=styles.find(s=>s.id===id);
+      if (!row || row.revision!==body.revision) return Response.json({error:'模板已变更，请刷新'},{status:409});
+      row.disabled=body.disabled;
+      row.revision+='1';
+      return Response.json(row);
     }
     if (url.endsWith('/nai-inspect') || url.endsWith('/nai-save')) templateRequests.push({url,body});
     if (url.endsWith('/nai-save')) {
       const item={...body,id:body.id || String(styles.length+1)};
       const i=styles.findIndex(row=>row.id===item.id);
-      if (i<0) styles.push(item); else styles[i]=item;
+      if (i<0) styles.push(item);
+      else { item.disabled=styles[i].disabled; styles[i]=item; }
       return Response.json(item);
     }
     if (url.endsWith('/nai-delete')) {
