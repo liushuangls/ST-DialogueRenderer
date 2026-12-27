@@ -1,5 +1,4 @@
-const standardPacing='不同场景或画面变化明显的关键时刻可分别配图。避免重复相似画面，不为配图刻意改变剧情。';
-export const NAI_PACING = {
+export const IMAGE_PACING = {
   low:{
     label:'少',hint:'只画关键转折和特别值得定格的瞬间。',
     prompt:'克制配图。仅在剧情出现关键转折、重要人物首次亮相或关系发生明显变化时写 @image。日常动作、普通交谈和一般转场用文字带过。',
@@ -14,16 +13,12 @@ export const NAI_PACING = {
   },
 };
 
-function naiPacing(level='medium') {
-  return NAI_PACING[level].prompt+'短对白和平淡过渡可以不画。相似瞬间择优，不为换角度重复画，也不为配图改变剧情。';
-}
-
-const imageMoments=(pacing=standardPacing)=>`${pacing===standardPacing?'根据剧情自然、主动地配图，优先捕捉以下画面。':'根据配图节奏，从以下画面中挑选。'}
+const imageMoments=(level='medium')=>`根据配图节奏，从以下画面中挑选。
 - 人物登场、造型变化、关键动作、情绪转折、重要互动。
 - 能展现人物外貌、身材、气质、穿搭、神态和独特魅力的瞬间，包括日常中不经意流露的吸引力与反差感。
 - 富有氛围感、视觉冲击力或情感张力的场景，以及具有剧情意义的环境和物品。
 
-${pacing}优先遵循用户的配图要求。
+${IMAGE_PACING[level].prompt}短对白和平淡过渡可以不画。相似瞬间择优，不为换角度重复画，也不为配图改变剧情。优先遵循用户的配图要求。
 
 每张图片独占一行，紧跟对应段落。动态、帖子、新闻的配图紧跟原文，放在互动前。`;
 
@@ -36,9 +31,9 @@ const naiGroups=`先写场景组，再按出镜顺序每人一组。英文分号
 - 只列实际出镜的人，从左到右用顿号分隔。人物组以 girl、boy 或 other 开头，用英文 Danbooru 标签写各自的位置、姿态、视线、表情、画内衣着和临时造型。固定外貌由档案补入。把关键动作和接触部位写回对应人物组，与英文叙述一致。递物时只给持有者写 holding，接物者还没碰到时写 reaching out。主动拥抱者写 source#hug，被拥抱者写 target#hug，互相拥抱都写 mutual#hug。
 - 多人分开且站位明确时，每个人物组末尾加 pos:X/Y，填人物可见部分中心距左、距上的百分数（1到99的整数），例如左侧 pos:28/48、右侧 pos:72/52。与叙述、人物顺序保持一致。单人、拥抱、交叠或不确定时整张图省略定位。`;
 
-export function naiPrompt(level) {
+function naiPrompt(level) {
   return `[剧情图片 · NovelAI]
-${imageMoments(naiPacing(level))}
+${imageMoments(level)}
 @image:出镜角色|中文图注 @frame:portrait @nai:场景提示词;人物标签
 每张图用中文简述一个可见瞬间，图注后空格接画幅，再空格接 @nai:，整条写在同一行。${naiGroups}
 
@@ -57,18 +52,12 @@ export const NAI_IMAGE_PROMPT = {
 
 const naiRatings=routes=>Object.keys(routes).filter(r=>routes[r].format==='novelai');
 
-export function routedPrompt(routes,level) {
-  const nai=routes ? naiRatings(routes) : [];
-  let pacing=standardPacing;
-  if (nai.length===2) pacing=naiPacing(level);
-  else if (nai.length===1) {
-    pacing+=`\n先按画面内容如实分类，不为配图改变分类。仅对 @rating:${nai[0]} 的画面采用以下节奏。\n${naiPacing(level)}`;
-  }
+function routedPrompt(level) {
   return `[剧情图片 · 逐张分类]
-${imageMoments(pacing)}
+${imageMoments(level)}
 @image:出镜角色|中文画面描述 @frame:landscape @rating:sfw
 只列画面中的人物，按从左到右用顿号分隔，无人填 -。中文描述独立写清画面主体、衣着、动作、视线、环境和光线。画幅选 portrait、square 或 landscape。
-每张图只按本图可见内容分类，同一回复可以混用。日常、风景等普通画面用 @rating:sfw，成人私密、裸露、性暗示或血腥等不宜公开展示的画面用 @rating:nsfw。分类放在画幅之后，每图只写一个。不确定时省略分类，留给用户手动选择。`;
+每张图只按本图可见内容如实分类，不为配图改变分类。同一回复可以混用。日常、风景等普通画面用 @rating:sfw，成人私密、裸露、性暗示或血腥等不宜公开展示的画面用 @rating:nsfw。分类放在画幅之后，每图只写一个。不确定时省略分类，留给用户手动选择。`;
 }
 
 export const ROUTED_IMAGE_PROMPT={
@@ -87,10 +76,33 @@ export function routedInstructions(routes) {
   return '\n仅'+nai.map(r=>' @rating:'+r).join(' 和')+' 的图片在分类后同一行追加 @nai:场景提示词;人物标签。其他分类只用中文画面描述。\n'+naiGroups;
 }
 
+function generalPrompt(level) {
+  return `[剧情图片]
+${imageMoments(level)}
+图注后用空格接画幅标记，按构图三选一：全身、穿搭用 @frame:portrait，特写、自拍用 @frame:square，多人互动、风景用 @frame:landscape。
+@image:出镜角色|画面描述 @frame:landscape
+出镜角色只填画面中实际出现且需要保持形象一致的人名，多人用顿号分隔，无人或仅展示物景填 -。
+
+画面描述应独立、具体、具有视觉表现力。
+- 定格一个明确瞬间，描述可见的外貌、服装、姿态、动作、表情、眼神及环境细节。
+- 根据场景自然选择景别、视角、构图、光影和色调，突出画面主体与人物魅力。
+- 多人同框时明确各自的位置、动作、视线及互动关系。
+- 保持剧情中的人物造型、服装、时间和环境连续一致。
+- 只描述画面可见内容，不写心理旁白、剧情解释、网址或生图参数。`;
+}
+
+export function imagePromptText(id,level) {
+  if (id===ROUTED_IMAGE_PROMPT.id) return routedPrompt(level);
+  if (id===NAI_IMAGE_PROMPT.id) return naiPrompt(level);
+  if (id==='image') return generalPrompt(level);
+  throw new Error('未知的配图提示词模板');
+}
+
 export function imagePrompt(config,level) {
-  if (config.mode!=='off' && config.routes) return {...ROUTED_IMAGE_PROMPT,prompt:routedPrompt(config.routes,level)};
-  if (config.mode!=='off' && config.api?.format==='novelai') return {...NAI_IMAGE_PROMPT,prompt:naiPrompt(level)};
-  return moduleFor('image');
+  let template=moduleFor('image');
+  if (config.mode!=='off' && config.routes) template=ROUTED_IMAGE_PROMPT;
+  else if (config.mode!=='off' && config.api?.format==='novelai') template=NAI_IMAGE_PROMPT;
+  return {...template,prompt:imagePromptText(template.id,level)};
 }
 
 export const MODULES = [
@@ -153,18 +165,7 @@ export const MODULES = [
     previewLabel:'插图',
     sample:'@image:-|雨后的书店门口，蓝伞靠着木门，玻璃上挂着水珠。',
     examples:[['聊天','@image:摄影社|林雪|陈砚|陈砚站在书店窗前，举着刚买的画册。']],
-    prompt:`[剧情图片]
-${imageMoments()}
-图注后用空格接画幅标记，按构图三选一：全身、穿搭用 @frame:portrait，特写、自拍用 @frame:square，多人互动、风景用 @frame:landscape。
-@image:出镜角色|画面描述 @frame:landscape
-出镜角色只填画面中实际出现且需要保持形象一致的人名，多人用顿号分隔，无人或仅展示物景填 -。
-
-画面描述应独立、具体、具有视觉表现力。
-- 定格一个明确瞬间，描述可见的外貌、服装、姿态、动作、表情、眼神及环境细节。
-- 根据场景自然选择景别、视角、构图、光影和色调，突出画面主体与人物魅力。
-- 多人同框时明确各自的位置、动作、视线及互动关系。
-- 保持剧情中的人物造型、服装、时间和环境连续一致。
-- 只描述画面可见内容，不写心理旁白、剧情解释、网址或生图参数。` },
+    prompt:generalPrompt() },
   { id:'rtc', key:'callsEnabled', name:'语音与视频通话', icon:'video', hint:'来电、通话字幕与多人视频',
     previewLabel:'语音',
     sample:'@rtc:语音|通话中|林雪|03:26|-|你到家了没有？',

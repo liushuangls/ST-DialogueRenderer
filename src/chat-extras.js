@@ -1,5 +1,5 @@
-import { icon, node } from "./story-cards.js?v=2.40.13";
-import { speakerName } from "./role-rules.js?v=2.40.13";
+import { icon, node } from "./story-cards.js?v=2.40.14";
+import { speakerName } from "./role-rules.js?v=2.40.14";
 
 export function receipt(doc,row,state) {
   const failure = ['发送失败','被拒收','需验证'].includes(state);

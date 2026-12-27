@@ -1,8 +1,8 @@
-import { getCurrentContext } from "./context.js?v=2.40.13";
-import { chosenProfile, designAppearance, designPhoto } from "./appearance-ai.js?v=2.40.13";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.40.13";
-import { bindPortraitTool } from "./portrait-tool.js?v=2.40.13";
-import { icon } from "./panel-view.js?v=2.40.13";
+import { getCurrentContext } from "./context.js?v=2.40.14";
+import { chosenProfile, designAppearance, designPhoto } from "./appearance-ai.js?v=2.40.14";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.40.14";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.40.14";
+import { icon } from "./panel-view.js?v=2.40.14";
 
 export function openAppearanceTool(panel,{name,scope,scopeLabel,initial,existing,locked,local,check:checkRole,apply}) {
   const doc=panel.document;

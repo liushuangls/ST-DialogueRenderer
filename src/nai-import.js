@@ -1,4 +1,4 @@
-import { inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.13";
+import { inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.14";
 
 const maxPixels=16*1024*1024;
 const maxBytes=12*1024*1024;

@@ -1,14 +1,14 @@
-import { storyCardScope } from "./context.js?v=2.40.13";
-import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.40.13";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.40.13";
-import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.40.13";
-import { MODULES, usesNai } from "./modules.js?v=2.40.13";
-import { isDialogueCandidate } from "./protocol.js?v=2.40.13";
-import { findProfile } from "./social-profile.js?v=2.40.13";
-import { contactHistory } from "./contacts.js?v=2.40.13";
-import { icon } from "./story-cards.js?v=2.40.13";
-import { roleResolver } from "./role-rules.js?v=2.40.13";
-import { collectAppearances } from "./appearance.js?v=2.40.13";
+import { storyCardScope } from "./context.js?v=2.40.14";
+import { decorateMessage, PROTECTED_VIEWS } from "./dom-renderer.js?v=2.40.14";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.40.14";
+import { readSettings, recentAiMessageIds, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.40.14";
+import { MODULES, usesNai } from "./modules.js?v=2.40.14";
+import { isDialogueCandidate } from "./protocol.js?v=2.40.14";
+import { findProfile } from "./social-profile.js?v=2.40.14";
+import { contactHistory } from "./contacts.js?v=2.40.14";
+import { icon } from "./story-cards.js?v=2.40.14";
+import { roleResolver } from "./role-rules.js?v=2.40.14";
+import { collectAppearances } from "./appearance.js?v=2.40.14";
 
 const conversationKey=context=>JSON.stringify([storyCardScope(context),context.characterId,
   context.getCurrentChatId?.() ?? context.chatId,context.name1?.trim() || '']);

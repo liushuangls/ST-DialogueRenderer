@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.13";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.13";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.40.13";
-import { imageHost } from "./image-host.js?v=2.40.13";
-import { contentId } from "../src/portrait-sources.js?v=2.40.13";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.14";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.14";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.40.14";
+import { imageHost } from "./image-host.js?v=2.40.14";
+import { contentId } from "../src/portrait-sources.js?v=2.40.14";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.13";
-import { importExplore } from "../src/nai-import.js?v=2.40.13";
-import { AvatarDB } from "../src/storage.js?v=2.40.13";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.13";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.13";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.13";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.13";
-import { createExtension } from "../src/extension.js?v=2.40.13";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.13";
+import { ImageService } from "../src/image-service.js?v=2.40.14";
+import { importExplore } from "../src/nai-import.js?v=2.40.14";
+import { AvatarDB } from "../src/storage.js?v=2.40.14";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.14";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.14";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.14";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.14";
+import { createExtension } from "../src/extension.js?v=2.40.14";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.14";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.13";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.13";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.14";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.14";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -111,7 +111,7 @@ test('default injection covers every record with parseable fields and keeps disa
     assert.match(slot('chat'),/原生 Emoji/);
     assert.match(slot('image'),/主动地配图/);
     assert.match(slot('image'),/独特魅力.*日常.*反差感/);
-    assert.match(slot('image'),/不同场景.*分别配图.*避免重复.*不为配图刻意改变剧情/);
+    assert.match(slot('image'),/优先画关键互动.*场景变化.*相似瞬间择优.*不为配图改变剧情/);
     assert.match(slot('image'),/画面描述应独立、具体/);
     assert.match(slot('image'),/景别、视角、构图、光影和色调/);
     assert.match(slot('image'),/多人同框.*位置.*视线.*互动关系/);
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.13");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.14");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1106,6 +1106,12 @@ test('queued previews poll by opaque ticket and handle both WebP delivery and ex
   } finally {globalThis.fetch=previous;}
 });
 
+// A render frame and several asynchronous image lookups can take more than one tick.
+async function waitForImageResults(root,count) {
+  for (let i=0;i<25 && root.querySelectorAll('.bd-image-result').length<count;i++) await tick();
+  assert.equal(root.querySelectorAll('.bd-image-result').length,count);
+}
+
 test('a single reply can generate a chat photo and separate story illustrations',async()=>{
   const f=await fixture();
   const host=imageHost(f.context);
@@ -1117,9 +1123,8 @@ test('a single reply can generate a chat photo and separate story illustrations'
     f.context.chat[0].mes=lines.join('\n');
     body.innerHTML=lines.map(line=>'<p>'+line+'</p>').join('');
     for (const received of f.events.get('received')) received(0,'normal');
-    await tick();
+    await waitForImageResults(body,3);
     assert.deepEqual(host.requests.map(r=>r.body.description).sort(),['车窗边的自拍','雨中的站台','河面上的烟花'].sort());
-    assert.equal(body.querySelectorAll('.bd-image-result').length,3);
   } finally { host.restore(); await f.close(); }
 });
 
@@ -1694,7 +1699,7 @@ test('image format switches preview CPA paths without copying keys or losing uns
   } finally { host.restore(); await f.close(); }
 });
 
-test('only NAI gets adjustable pacing, with no count targets or overwritten routed drafts',async()=>{
+test('all routed providers share pacing without changing NAI tag scope, count targets or custom drafts',async()=>{
   const f=await fixture(),host=imageHost(f.context);
   try {
     const win=f.dom.window;
@@ -1712,13 +1717,13 @@ test('only NAI gets adjustable pacing, with no count targets or overwritten rout
       host.settings.routes={sfw,nsfw};
       win.dispatchEvent(new win.Event('online'));await tick();
     };
-    const pacing=win.document.querySelector('.bam-nai-pacing');
+    const pacing=win.document.querySelector('.bam-image-pacing');
     const medium=/优先画关键互动/;
     const low=/克制配图/;
     const high=/动作和对方的反应各有看点时分别配图/;
     const choose=async level=>{
       pacing.querySelector('[value='+level+']').click();await tick();
-      assert.equal(f.context.extensionSettings.dialogue_renderer.naiPacing,level);
+      assert.equal(f.context.extensionSettings.dialogue_renderer.imagePacing,level);
       assert.doesNotMatch(prompt(),/[0-9一二三四五六七八九十]+\s*张/);
     };
     assert.equal(pacing.hidden,false);
@@ -1734,18 +1739,24 @@ test('only NAI gets adjustable pacing, with no count targets or overwritten rout
     assert.ok(prompt().startsWith(editor.value));
     assert.ok(save.disabled);
     await refresh(gpt,nai);
-    assert.match(prompt(),/仅对 @rating:nsfw 的画面采用以下节奏/);
+    assert.doesNotMatch(prompt(),/仅对 @rating:/);
+    assert.match(prompt(),/仅 @rating:nsfw .*@nai:/);
     assert.match(editor.value,low);
     await choose('high');
     assert.match(prompt(),high);
     assert.doesNotMatch(prompt(),low);
     assert.ok(prompt().startsWith(editor.value));
     await refresh(random,banana);
-    assert.match(prompt(),/仅对 @rating:sfw 的画面采用以下节奏/);
+    assert.doesNotMatch(prompt(),/仅对 @rating:/);
+    assert.match(prompt(),/仅 @rating:sfw .*@nai:/);
     assert.ok(prompt().startsWith(editor.value));
     await refresh(gpt,banana);
-    assert.doesNotMatch(prompt(),high);
-    assert.equal(pacing.hidden,true);
+    assert.match(prompt(),high);
+    assert.doesNotMatch(prompt(),/@nai:|@appearance:/);
+    assert.equal(pacing.hidden,false);
+    await choose('low');
+    assert.match(prompt(),low);
+    await choose('high');
     assert.equal(editor.value,prompt());
     const custom='仅按我的要求配图。';
     editor.value=custom;
@@ -1776,10 +1787,8 @@ test('only NAI gets adjustable pacing, with no count targets or overwritten rout
     f.context.chat[0].mes=lines.join('\n');
     win.document.querySelector('.mes_text').innerHTML=lines.map(line=>'<p>'+line+'</p>').join('');
     for (const received of f.events.get('received')) received(0,'normal');
-    // Let the render frame and every asynchronous image lookup complete.
-    for (let i=0;i<25 && win.document.querySelectorAll('.bd-image-result').length<lines.length;i++) await tick();
+    await waitForImageResults(win.document,lines.length);
     assert.equal(host.requests.length,4);
-    assert.equal(win.document.querySelectorAll('.bd-image-result').length,4);
     assert.ok(host.requests.every(({body})=>body.format==='novelai' && body.automatic));
   } finally {host.restore();await f.close();}
 });
@@ -2513,7 +2522,7 @@ test('NAI keeps English scene prose together and binds prop and action tags to t
   } finally {host.restore();await f.close();}
 });
 
-test('direct NAI reopens with the saved pace, both providers and description-only mode keep their general prompt',async()=>{
+test('legacy pacing is retained across direct NAI, GPT, Banana and description-only, with separate provider formats',async()=>{
   const f=await fixture({settings:{naiPacing:'high'}});
   const host=imageHost(f.context);
   try {
@@ -2524,11 +2533,15 @@ test('direct NAI reopens with the saved pace, both providers and description-onl
       host.settings.mode=mode;
       win.dispatchEvent(new win.Event('online'));await tick();
     };
-    const standard=moduleFor('image').prompt;
     await f.app.openManager({tab:'gallery'});await tick();
-    const pacing=doc.querySelector('.bam-nai-pacing');
+    const pacing=doc.querySelector('.bam-image-pacing');
     const nai=doc.querySelector('[data-template=imageNai] textarea');
-    assert.ok(pacing.hidden);
+    const plain=doc.querySelector('[data-template=image] textarea');
+    assert.equal(pacing.hidden,false);
+    assert.equal(pacing.querySelector('[role=radiogroup]').getAttribute('aria-label'),'配图节奏');
+    assert.equal(pacing.querySelector('strong').textContent,'配图节奏');
+    assert.match(prompt(),/沿剧情推进积极写/);
+    assert.equal(plain.value,prompt());
     await change('novelai','manual');
     assert.equal(pacing.hidden,false);
     assert.equal(pacing.querySelector(':checked').value,'high');
@@ -2539,8 +2552,16 @@ test('direct NAI reopens with the saved pace, both providers and description-onl
     assert.equal(nai.value,prompt());
     for (const [format,mode] of [['novelai','off'],['openai','auto'],['gemini','manual']]) {
       await change(format,mode);
-      assert.equal(prompt(),standard);
-      assert.ok(pacing.hidden);
+      assert.equal(pacing.hidden,false);
+      assert.match(prompt(),/克制配图/);
+      assert.doesNotMatch(prompt(),/@nai:|@appearance:|@rating:/);
+      assert.equal(plain.value,prompt());
+      pacing.querySelector('[value=medium]').click();await tick();
+      assert.equal(prompt(),moduleFor('image').prompt);
+      assert.equal(plain.value,prompt());
+      pacing.querySelector('[value=low]').click();await tick();
+      assert.equal(f.context.extensionSettings.dialogue_renderer.imagePacing,'low');
+      assert.match(plain.value,/克制配图/);
     }
     await change('novelai','auto');
     assert.match(prompt(),/克制配图/);

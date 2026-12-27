@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.13";
-import { createExtension } from "../src/extension.js?v=2.40.13";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.40.13";
-import { AvatarDB } from "../src/storage.js?v=2.40.13";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.13";
+import { imageHost } from "./image-host.js?v=2.40.14";
+import { createExtension } from "../src/extension.js?v=2.40.14";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.40.14";
+import { AvatarDB } from "../src/storage.js?v=2.40.14";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.14";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -578,6 +578,13 @@ try {
     && !chatImage.querySelector('button'), 'chat image description');
   example('image','插图');
   const imageSettings = gallery.querySelector('.bam-image-settings');
+  const generalPace=gallery.querySelector('[aria-label="配图节奏"]');
+  check(generalPace.offsetWidth>0 && fits(generalPace),'missing pacing in description mode');
+  generalPace.querySelector('[value=low]').click();
+  await until(()=>prompts.get(PROMPT_IDS.image).includes('克制配图'));
+  check(!prompts.get(PROMPT_IDS.image).includes('@nai:'),'general pacing added NAI tags');
+  generalPace.querySelector('[value=medium]').click();
+  await until(()=>prompts.get(PROMPT_IDS.image).includes('优先画关键互动'));
   imageSettings.querySelector('[value=manual]').click();
   check(fits(imageSettings) && imageSettings.querySelector('#bam-image-model').offsetWidth > 100,'image settings overflow');
   imageSettings.querySelector('[value=off]').click();
@@ -1000,14 +1007,14 @@ try {
     document.querySelector('#bam-tab-gallery .bam-module-open').click();
     const routes=document.querySelector('.bam-route-choices');
     await until(()=>document.querySelectorAll('.bam-nai-grid button').length===6);
-    const pacing=document.querySelector('.bam-nai-pacing');
+    const pacing=document.querySelector('.bam-image-pacing');
     check(!pacing.hidden && fits(pacing) && pacing.querySelector(':checked').value==='medium','NAI pacing layout or default');
     pacing.querySelector('[value=high]').click();
     await until(()=>prompts.get(PROMPT_IDS.image).includes('沿剧情推进积极写'));
     check(fits(pacing) && !document.querySelector('.bam-image-settings.bam-dirty'),'pace changed image settings');
     pacing.querySelector('[value=medium]').click();
     await until(()=>prompts.get(PROMPT_IDS.image).includes('优先画关键互动'));
-    passes.push('PASS NAI 配图节奏窄屏切换和提示词更新');
+    passes.push('PASS 配图节奏窄屏切换和提示词更新');
     const activeBefore=document.querySelector('.bam-nai-grid [aria-pressed=true] span').textContent;
     for (const [rating,version] of [['sfw','v4.5'],['nsfw','v5']]) {
       const choice=routes.querySelector('select[name='+rating+']');

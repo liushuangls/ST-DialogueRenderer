@@ -1,15 +1,15 @@
-import { ImageService } from "./image-service.js?v=2.40.13";
-import { appearanceBook } from "./appearance.js?v=2.40.13";
-import { AvatarDB } from "./storage.js?v=2.40.13";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.40.13";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.40.13";
-import { buildInjectionPrompt } from "./protocol.js?v=2.40.13";
-import { RenderAssets } from "./assets.js?v=2.40.13";
-import { DialogueController } from "./controller.js?v=2.40.13";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.40.13";
+import { ImageService } from "./image-service.js?v=2.40.14";
+import { appearanceBook } from "./appearance.js?v=2.40.14";
+import { AvatarDB } from "./storage.js?v=2.40.14";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.40.14";
+import { configureContext, STICKER_SCOPE } from "./context.js?v=2.40.14";
+import { buildInjectionPrompt } from "./protocol.js?v=2.40.14";
+import { RenderAssets } from "./assets.js?v=2.40.14";
+import { DialogueController } from "./controller.js?v=2.40.14";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.40.14";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.40.13";
-import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.40.13";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.40.14";
+import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.40.14";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -62,7 +62,7 @@ export function createExtension({ getContext, document = globalThis.document,
     const stickers = settings.masterEnabled && settings.onlineEnabled && !settings.modulePrompts.chat
       ? (await db.list(STICKER_SCOPE)).map(item => item.displayName) : [];
     if (disposed || revision !== promptRevision) return;
-    const imageTemplate = imagePrompt(imageService.config,settings.naiPacing);
+    const imageTemplate = imagePrompt(imageService.config,settings.imagePacing);
     // Use the original joint template verbatim until the user splits the two modules.
     for (const module of MODULES) {
       let text = '';
@@ -139,7 +139,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.40.13").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.40.14").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:imagesChanged,
@@ -167,7 +167,7 @@ export function createExtension({ getContext, document = globalThis.document,
     await ready;
     if (disposed) return;
     controller.setSettings(settings);
-    if ('naiPacing' in next || 'modulePrompts' in next) panel?.modules?.updateImagePrompt();
+    if ('imagePacing' in next || 'modulePrompts' in next) panel?.modules?.updateImagePrompt();
     if (panel?.isOpen) panel.design?.refresh();
     if ('portraitRules' in next) { assets.cache.clear(); controller.refresh(); }
     if (!renderingEnabled(settings)) { assets.cache.clear(); db.revokeAllUrls(); }

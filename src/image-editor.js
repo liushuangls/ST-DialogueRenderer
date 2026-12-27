@@ -1,7 +1,7 @@
-import { defaultNegative, negativeLimit, naiStyleGroup } from "../server/nai-metadata.mjs?v=2.40.13";
-import { frameFor } from "./appearance.js?v=2.40.13";
-import { storyCardScope } from "./context.js?v=2.40.13";
-import { usesNai } from "./modules.js?v=2.40.13";
+import { defaultNegative, negativeLimit, naiStyleGroup } from "../server/nai-metadata.mjs?v=2.40.14";
+import { frameFor } from "./appearance.js?v=2.40.14";
+import { storyCardScope } from "./context.js?v=2.40.14";
+import { usesNai } from "./modules.js?v=2.40.14";
 
 const frames=[
   ['portrait','竖图','832 × 1216','2:3'],

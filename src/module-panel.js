@@ -1,11 +1,11 @@
-import { bindImagePanel } from "./image-panel.js?v=2.40.13";
-import { connectionProfiles } from "./appearance-ai.js?v=2.40.13";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.13";
-import { MODULES, NAI_IMAGE_PROMPT, NAI_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, naiPrompt, routedPrompt, usesNai } from "./modules.js?v=2.40.13";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.13";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.13";
-import { decorateMessage } from "./dom-renderer.js?v=2.40.13";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.13";
+import { bindImagePanel } from "./image-panel.js?v=2.40.14";
+import { connectionProfiles } from "./appearance-ai.js?v=2.40.14";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.14";
+import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.40.14";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.14";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.14";
+import { decorateMessage } from "./dom-renderer.js?v=2.40.14";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.14";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -32,11 +32,11 @@ function moduleHTML(module) {
     <div class="bam-module-content" id="bam-module-${id}" hidden>
       <div class="bam-module-preview" aria-label="${name}预览"></div>
       ${id === 'image' ? `
-        <div class="bam-nai-pacing" hidden>
-          <div class="bam-list-head"><strong>NAI 配图节奏</strong><small>自动保存</small></div>
-          <div class="bam-scope" role="radiogroup" aria-label="NAI 配图节奏" aria-describedby="bam-pacing-hint">
-            ${Object.entries(NAI_PACING).map(([level,choice])=>
-              `<label><input type="radio" name="bam-nai-pacing" value="${level}">${choice.label}</label>`).join('')}
+        <div class="bam-image-pacing">
+          <div class="bam-list-head"><strong>配图节奏</strong><small>自动保存</small></div>
+          <div class="bam-scope" role="radiogroup" aria-label="配图节奏" aria-describedby="bam-pacing-hint">
+            ${Object.entries(IMAGE_PACING).map(([level,choice])=>
+              `<label><input type="radio" name="bam-image-pacing" value="${level}">${choice.label}</label>`).join('')}
           </div>
           <small id="bam-pacing-hint" role="status"></small>
         </div>
@@ -212,12 +212,12 @@ export function bindModules(panel) {
     catch (error) {profileHint.textContent=error.message;}
     finally {profile.disabled=false;}
   };
-  const pacing=gallery.querySelector('.bam-nai-pacing');
+  const pacing=gallery.querySelector('.bam-image-pacing');
   const paceHint=pacing.querySelector('[role=status]');
   pacing.addEventListener('change',async event=>{
-    const naiPacing=event.target.value;
-    if (naiPacing===panel.getSettings().naiPacing) return;
-    try { await panel.updateSettings({naiPacing}); }
+    const imagePacing=event.target.value;
+    if (imagePacing===panel.getSettings().imagePacing) return;
+    try { await panel.updateSettings({imagePacing}); }
     catch (error) {
       updateImagePrompt();
       paceHint.textContent=error.message;
@@ -225,13 +225,12 @@ export function bindModules(panel) {
   });
   function updateImagePrompt() {
     const config=panel.imageService.config;
-    const {naiPacing,modulePrompts}=panel.getSettings();
-    const active=imagePrompt(config,naiPacing);
-    pacing.hidden=config.mode==='off' || !usesNai(config);
-    for (const radio of pacing.querySelectorAll('input')) radio.checked=radio.value===naiPacing;
+    const {imagePacing,modulePrompts}=panel.getSettings();
+    const active=imagePrompt(config,imagePacing);
+    for (const radio of pacing.querySelectorAll('input')) radio.checked=radio.value===imagePacing;
     paceHint.textContent=modulePrompts[active.id]
       ? '当前使用自定义提示词，恢复默认并保存后采用所选节奏。'
-      : NAI_PACING[naiPacing].hint;
+      : IMAGE_PACING[imagePacing].hint;
     for (const template of gallery.querySelectorAll('.bam-template')) {
       const id = template.dataset.template;
       const label = id === NAI_IMAGE_PROMPT.id ? 'NAI' : id === ROUTED_IMAGE_PROMPT.id ? '分类配图' : '通用';
@@ -348,12 +347,8 @@ export function bindModules(panel) {
     const note = template.querySelector('[role=status]');
     const editor = template.querySelector('textarea');
     const save = template.querySelector('.bam-save-module');
-    const defaultPrompt = () => {
-      const {naiPacing}=panel.getSettings();
-      if (id===ROUTED_IMAGE_PROMPT.id) return routedPrompt(panel.imageService.config.routes,naiPacing);
-      if (id===NAI_IMAGE_PROMPT.id) return naiPrompt(naiPacing);
-      return prompt;
-    };
+    const defaultPrompt = () => card.dataset.module==='image'
+      ? imagePromptText(id,panel.getSettings().imagePacing) : prompt;
     const value = () => panel.getSettings().modulePrompts[id] ?? defaultPrompt();
     editor.value = value();
     const edited = () => {
