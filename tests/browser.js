@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.9";
-import { createExtension } from "../src/extension.js?v=2.40.9";
-import { MODULES } from "../src/modules.js?v=2.40.9";
-import { AvatarDB } from "../src/storage.js?v=2.40.9";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.9";
+import { imageHost } from "./image-host.js?v=2.40.10";
+import { createExtension } from "../src/extension.js?v=2.40.10";
+import { MODULES } from "../src/modules.js?v=2.40.10";
+import { AvatarDB } from "../src/storage.js?v=2.40.10";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.10";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -762,9 +762,20 @@ try {
     await until(()=>story.querySelector('.bd-image-action'));
     manager.close();
     check(requests.length===0,'historical image auto-generated');
+    const queueService=app.controller.imageService;
+    const originalPost=queueService.post;
+    queueService.post=async function(route,...args) {
+      const data=await originalPost.call(this,route,...args);
+      return route==='generate' ? {state:'pending',ahead:2} : data;
+    };
     story.querySelector('.bd-image-action').click();
+    await until(()=>story.querySelector('.bd-image-status').textContent.includes('前面还有 2 张'));
+    queueService.post=originalPost;
+    check(fits(story.querySelector('.bd-image-footer')) && !story.querySelector('.bd-image-action').offsetWidth,'queue progress layout');
     await until(()=>story.querySelector('.bd-image-result')?.naturalWidth);
     check(fits(story.querySelector('.bd-story-image')) && requests.length===1,'manual image overflow');
+    check(!story.querySelector('.bd-image-status').textContent && story.querySelector('.bd-image-action').offsetWidth,'queue progress did not clear');
+    passes.push('PASS 生图排队张数、窄屏提示和完成后恢复操作');
     story.querySelector('.bd-image-preview').click();
     const zoom=document.querySelector('dialog.bd-image-zoom[open]');
     check(zoom && zoom.querySelector('img').src===story.querySelector('.bd-image-result').src,'image zoom');

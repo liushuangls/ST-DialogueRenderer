@@ -1,4 +1,4 @@
-import { imageErrorMessage } from "./image-service.js?v=2.40.9";
+import { imageErrorMessage } from "./image-service.js?v=2.40.10";
 
 export function bindAppearanceTrial(panel,view,existing) {
   const {root,signal}=view;
@@ -113,9 +113,10 @@ export function bindAppearanceTrial(panel,view,existing) {
     for (const slot of slots) {
       if (slot.url) continue;
       check();
-      status.textContent='正在试画'+slot.title+'…';
-      const {blob}=await service.post('appearance-preview',{revision,styleId:template.id,styleRevision:template.revision,
-        seed,subject:design.subject,tags:slot.tags},AbortSignal.any([signal,AbortSignal.timeout(270000)]));
+      const active='正在试画'+slot.title+'…';
+      status.textContent=active;
+      const {blob}=await service.previewImage('appearance-preview',{revision,styleId:template.id,styleRevision:template.revision,
+        seed,subject:design.subject,tags:slot.tags},signal,text=>{status.textContent=text;},active);
       signal.throwIfAborted();
       slot.url=URL.createObjectURL(blob);
       slot.image.src=slot.url;

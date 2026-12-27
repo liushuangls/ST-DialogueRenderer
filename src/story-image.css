@@ -27,6 +27,9 @@
   background:color-mix(in srgb,currentColor 10%,transparent);
 }
 .bd-content .bd-story-image .bd-image-edit { background:transparent }
+.bd-content .bd-story-image[aria-busy=true] .bd-image-footer { min-height:38px; gap:9px }
+.bd-content .bd-story-image[aria-busy=true] .bd-image-status { color:var(--picture-accent); font-weight:600 }
+:is(.bd-content,#bam-panel) .bd-story-image[aria-busy=true] .bd-image-footer button:disabled { display:none }
 .bd-content .bd-story-image button:disabled { opacity:.6; cursor:progress }
 :is(.bd-content,#bam-panel) :is(.bd-image-favorite,.bam-gallery-favorites) .bd-symbol {
   display:block; width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.9;

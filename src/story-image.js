@@ -1,7 +1,7 @@
-import { button, icon, node } from "./story-cards.js?v=2.40.9";
-import { imageErrorMessage } from "./image-service.js?v=2.40.9";
-import { editImage } from "./image-editor.js?v=2.40.9";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.9";
+import { button, icon, node } from "./story-cards.js?v=2.40.10";
+import { imageErrorMessage } from "./image-service.js?v=2.40.10";
+import { editImage } from "./image-editor.js?v=2.40.10";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.10";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');
@@ -113,6 +113,12 @@ export function storyImage(doc,entry,content,options,isAlive) {
       action.setAttribute('aria-label','重试');
     }
   }
+  function progress(message) {
+    if (!isAlive()) return;
+    status.textContent=message;
+    star.disabled=edit.disabled=action.disabled=true;
+    card.setAttribute('aria-busy','true');
+  }
   async function generate(automatic,editing=false) {
     if (!isAlive() || busy || (automatic && version)) return;
     if (service.config.routes && !rating) {
@@ -133,7 +139,7 @@ export function storyImage(doc,entry,content,options,isAlive) {
         if (!changes || !isAlive()) return;
         status.textContent='生成中…';
       }
-      const result = await picture.generate(version,automatic,changes);
+      const result = await picture.generate(version,automatic,changes,progress);
       if (!isAlive()) return;
       show(result);
       status.textContent = '';
@@ -154,14 +160,25 @@ export function storyImage(doc,entry,content,options,isAlive) {
     if (!isAlive() || busy || reading) return;
     reading = new AbortController();
     const {signal} = reading;
-    picture.load(signal).then(result=>{
+    let pending=false;
+    picture.load(signal,message=>{
+      if (signal.aborted || busy) return;
+      pending=true;
+      progress(message);
+    }).then(result=>{
       if (isAlive() && !signal.aborted) {
         show(result);
-        if (result) status.textContent = result.error ? '上次重绘失败，'+result.error : '';
+        if (result || pending) status.textContent = result?.error ? '上次重绘失败，'+result.error : '';
       }
     }).catch(error=>{
       if (isAlive() && !signal.aborted) fail(error);
-    }).finally(()=>{reading = null;});
+    }).finally(()=>{
+      if (pending && isAlive() && !busy && !signal.aborted) {
+        star.disabled=edit.disabled=action.disabled=false;
+        card.removeAttribute('aria-busy');
+      }
+      reading = null;
+    });
   }
   options.refreshImages.push(refresh);
   refresh();

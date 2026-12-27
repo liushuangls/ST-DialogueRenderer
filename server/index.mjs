@@ -8,6 +8,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { toWebP } from './webp.mjs';
 import { imageConnections } from './connection.mjs';
 import { publicError, RequestError } from './errors.mjs';
+import { createImageQueue, registerImageResults } from './image-queue.mjs';
 
 const WEBP_QUALITY = {story:95,avatar:98};
 
@@ -102,6 +103,9 @@ export function registerImages(router,readSecret,options={}) {
       }
     });
   }
+  const enqueue=createImageQueue();
+  const deliver=registerImageResults(route);
+  const pendingState=path=>({state:'pending',ahead:running.get(path)?.ahead ?? 0});
   const galleryStyles=registerGallery(route,running,failures,atomicWrite);
   registerTemplates(route,{mime,atomicWrite,connections,galleryStyles});
   route('post','/settings',async(scope,req,res)=>{
@@ -121,7 +125,7 @@ export function registerImages(router,readSecret,options={}) {
   });
   route('post','/status',async(scope,req,res)=>{
     const path = picturePath(scope.dir,req.body?.id);
-    if (running.has(path)) return res.json({state:'pending'});
+    if (running.has(path)) return res.json(pendingState(path));
     const state=await result(path);
     if (state.version && req.body.details) state.item=await galleryItem(scope.dir,req.body.id);
     res.json({...state,error:failures.get(path)});
@@ -130,7 +134,7 @@ export function registerImages(router,readSecret,options={}) {
   // A v2.21 device may contain an existing result. Never overwrite a shared image.
   route('post','/import',async(scope,req,res)=>{
     const path = picturePath(scope.dir,req.body?.id);
-    if (running.has(path)) return res.status(202).json({state:'pending'});
+    if (running.has(path)) return res.status(202).json(pendingState(path));
     if (typeof req.body.data !== 'string' || req.body.data.length > 48*1024*1024) {
       throw new RequestError(413,'旧图片过大，无法迁移');
     }
@@ -166,9 +170,8 @@ export function registerImages(router,readSecret,options={}) {
       count+', portrait, head and shoulders, front view, centered, plain background, soft daylight',
       subject+', '+tags.trim()+', neutral expression, looking at viewer, plain crew neck shirt',
     ]};
-    const output=await render(provider,connection,input,'avatar');
-    res.set('X-Content-Type-Options','nosniff');
-    res.type('image/webp').send(output);
+    const job=enqueue(scope.dir,connection,async()=>({bytes:await render(provider,connection,input,'avatar')}));
+    return deliver(scope.dir,job,req.body.poll,res);
   });
 
   async function renderAndSave(path,provider,connection,input,details,keepOriginal=false) {
@@ -199,17 +202,18 @@ export function registerImages(router,readSecret,options={}) {
     input.transparent = true;
     if (!connection.style) input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
     const path=picturePath(scope.dir,id);
-    const bytes = await renderAndSave(path,provider,connection,input,{type:'avatar',card,description});
-    res.set('X-Huijing-Image-Id',id);
-    res.set('X-Huijing-Image-Version',(await result(path)).version);
-    res.set('X-Content-Type-Options','nosniff');
-    res.type('image/webp').send(bytes);
+    const job=enqueue(scope.dir,connection,async()=>{
+      const bytes=await renderAndSave(path,provider,connection,input,{type:'avatar',card,description});
+      return {bytes,id,version:(await result(path)).version};
+    });
+    return deliver(scope.dir,job,req.body.poll,res);
   });
 
   // A job belongs to a server-side account and image, not a particular phone or HTTP connection.
-  async function work(path,task) {
+  async function work(path,job) {
+    running.set(path,job);
     failures.delete(path);
-    try { await task(); }
+    try { await job.done; }
     catch (error) {
       failures.set(path,publicError(error).message);
       if (failures.size > 256) failures.delete(failures.keys().next().value);
@@ -221,7 +225,7 @@ export function registerImages(router,readSecret,options={}) {
     const pending=()=>{
       if (running.get(path)==='favorite') throw new RequestError(409,'正在保存收藏，请稍后再生成');
       if (body.edited) throw new RequestError(409,'图片正在生成，请完成后重新编辑');
-      return res.status(202).json({state:'pending'});
+      return res.status(202).json(pendingState(path));
     };
     if (running.has(path)) return pending();
     const {provider,connection,public:state} = await connections.generation(scope,{rating:body.rating,revision:body.revision});
@@ -242,11 +246,12 @@ export function registerImages(router,readSecret,options={}) {
       if (body.edited) throw new RequestError(409,'图片已变化，请刷新后再编辑');
       return res.json(current);
     }
-    running.set(path,work(path,async()=>{
+    const job=enqueue(scope.dir,connection,async()=>{
       await renderAndSave(path,provider,connection,input,{type:'story',card,description:input.description,
         rating:body.rating,edited:body.edited===true},body.keepOriginal===true);
-    }));
-    res.status(202).json({state:'pending'});
+    });
+    void work(path,job);
+    res.status(202).json(pendingState(path));
   });
 }
 

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.9";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.9";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.10";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.10";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.40.9";
-import { registerImages } from "../server/index.mjs?v=2.40.9";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.40.9";
-import { openaiImages } from "../server/openai-images.mjs?v=2.40.9";
-import { publicError } from "../server/errors.mjs?v=2.40.9";
+import { toWebP } from "../server/webp.mjs?v=2.40.10";
+import { registerImages } from "../server/index.mjs?v=2.40.10";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.40.10";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.40.10";
+import { openaiImages } from "../server/openai-images.mjs?v=2.40.10";
+import { publicError } from "../server/errors.mjs?v=2.40.10";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -25,7 +26,7 @@ const png=await readFile(new URL('../assets/portraits/s01.png',import.meta.url))
 const b64=png.toString('base64');
 const webp=await toWebP(png,'image/png',95);
 
-async function fixture(t,output=b64) {
+async function fixture(t,output=b64,onNovelRequest) {
   const dir=await mkdtemp(join(tmpdir(),'huijing-test-'));
   const upstream=[];
   const server=createServer(async(req,res)=>{
@@ -33,7 +34,7 @@ async function fixture(t,output=b64) {
     for await (const chunk of req) parts.push(chunk);
     const data=Buffer.concat(parts);
     upstream.push({url:req.url,headers:req.headers,data});
-    if (typeof output==='function') return output(res,req);
+    if (typeof output==='function') return output(res,req,data);
     await wait(50);
     if (data.includes('限流')) {
       res.writeHead(429);
@@ -69,7 +70,10 @@ async function fixture(t,output=b64) {
       publicRequest:async(url,options)=>{
         network.push({url,options});
         if (url.endsWith('/user/subscription')) return Response.json({active:true,tier:3});
-        if (url.endsWith('/ai/generate-image')) return new Response(zipSync({'image_0.png':png}),{headers:{'Content-Type':'application/zip'}});
+        if (url.endsWith('/ai/generate-image')) {
+          await onNovelRequest?.(JSON.parse(options.body));
+          return new Response(zipSync({'image_0.png':png}),{headers:{'Content-Type':'application/zip'}});
+        }
         if (url.includes('fail.example')) return new Response('secret upstream response',{status:401});
         if (url.endsWith('/models')) return Response.json({data:[{id:'test-image'},{id:'gpt-text'}]});
         return Response.json({data:[{b64_json:output}]});
@@ -318,6 +322,116 @@ test('appearance trials pin NAI template and seed across both draws, even with G
   const off=(await send('settings',{save:{...prefs,mode:'off'}})).body;
   assert.equal((await send('appearance-preview',{...trial,revision:off.api.revision})).code,409);
   assert.equal(network.length,2);
+});
+
+test('image queue serializes a resolved endpoint and model, isolates accounts and releases on errors',async()=>{
+  const enqueue=createImageQueue(),events=[];
+  const connection={base:'https://one.example/v1',model:'test-image'};
+  let release;
+  const blocked=new Promise(resolve=>{release=resolve;});
+  const a=enqueue('user',connection,async()=>{events.push('first');await blocked;throw new Error('test failure');});
+  const b=enqueue('user',{...connection,style:{id:42}},()=>{events.push('second');throw new Error('sync failure');});
+  const c=enqueue('user',connection,()=>events.push('third'));
+  const other=[
+    enqueue('user',{...connection,base:'https://two.example/v1'},()=>events.push('endpoint')),
+    enqueue('user',{...connection,model:'other-image'},()=>events.push('model')),
+    enqueue('other',connection,()=>events.push('account')),
+  ];
+  await Promise.all(other.map(job=>job.done));
+  assert.deepEqual(events,['first','endpoint','model','account']);
+  assert.deepEqual([a.ahead,b.ahead,c.ahead],[0,1,2]);
+  const errors=Promise.all([assert.rejects(a.done,/test failure/),assert.rejects(b.done,/sync failure/)]);
+  release();
+  await Promise.all([errors,c.done]);
+  assert.deepEqual(events.slice(-2),['second','third']);
+  const fresh=enqueue('user',connection,()=>123);
+  assert.equal(fresh.ahead,0);
+  assert.equal(await fresh.done,123);
+});
+
+async function fetchResult(send,ticket) {
+  for (let i=0;i<150;i++) {
+    const r=await send('image-result',{ticket});
+    if (r.code!==202) return r;
+    await wait(10);
+  }
+  throw new Error('preview did not finish');
+}
+
+test('story, avatar and automatic jobs share a FIFO across devices, including pending duplicates and failures',async t=>{
+  let release,started;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const first=new Promise(resolve=>{started=resolve;});
+  const seen=[];
+  const {send,api,result}=await fixture(t,async(res,req,data)=>{
+    const {prompt}=JSON.parse(data);
+    seen.push(prompt);
+    if (seen.length===1) {started();await gate;res.writeHead(429);res.end('busy');return;}
+    res.end(JSON.stringify({data:[{b64_json:webp.toString('base64')}]}));
+  });
+  t.after(release);
+  await send('settings',{save:{...prefs,mode:'auto'}});
+  assert.deepEqual((await send('generate',payload)).body,{state:'pending',ahead:0});
+  await first;
+  const avatar=await send('avatar',{...payload,participants:['甲'],description:'头像测试',poll:true});
+  assert.equal(avatar.code,202);
+  const {ticket}=avatar.body;
+  assert.equal(avatar.body.ahead,1);
+  assert.equal((await api('two','image-result',{ticket})).code,410);
+  assert.equal((await send('image-result',{ticket})).body.ahead,1);
+  const next={...payload,automatic:true,id:'b'.repeat(64),description:'自动出图'};
+  for (const route of ['generate','generate','status']) {
+    assert.deepEqual((await send(route,next)).body,{state:'pending',ahead:2});
+  }
+  assert.equal((await send('generate',{...next,edited:true})).code,409);
+  assert.equal((await send('delete',next)).code,409);
+  assert.deepEqual(seen,['日出']);
+  release();
+  assert.match((await result()).error,/频繁|额度/);
+  assert.equal((await result(next.id)).state,'ready');
+  const delivered=await fetchResult(send,ticket);
+  assert.equal(delivered.mime,'image/webp');
+  assert.deepEqual(delivered.body,webp);
+  const portrait=delivered.headers['X-Huijing-Image-Id'];
+  assert.ok(portrait && delivered.headers['X-Huijing-Image-Version']);
+  assert.equal((await send('image-result',{ticket})).code,410);
+  assert.equal((await send('gallery',{type:'avatar'})).body.items[0].id,portrait);
+  assert.equal(seen.length,3);
+  assert.match(seen[1],/头像测试/);
+  assert.equal(seen[2],'自动出图');
+});
+
+test('NAI queues by final model after template overrides, including trials without gallery writes',async t=>{
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const {send,network,result}=await fixture(t,b64,async body=>{
+    if (body.model===naiV5) await gate;
+  });
+  t.after(release);
+  const template=async(name,model)=>(await send('nai-save',{model,name,artists:'artist:'+name,preview:webp.toString('base64')})).body;
+  const a=await template('one',naiV5),b=await template('two',naiV5),c=await template('three',naiV45);
+  const cfg=(await send('settings')).body;
+  const saved=(await send('settings',{save:{...prefs,revision:cfg.api.revision,styleId:a.id,
+    api:{format:'novelai',base:'https://image.novelai.net',key:'test-key'}}})).body;
+  const {revision}=saved.api;
+  const request={...payload,format:'novelai',revision};
+  assert.equal((await send('generate',request)).body.ahead,0);
+  const trial=await send('appearance-preview',{subject:'girl',tags:'black hair',seed:42,
+    revision,styleId:b.id,styleRevision:b.revision,poll:true});
+  assert.equal(trial.body.ahead,1);
+  const secondId='c'.repeat(64);
+  assert.equal((await send('generate',{...request,id:secondId,edited:true,styleId:c.id})).body.ahead,0);
+  assert.equal((await result(secondId)).state,'ready');
+  assert.equal(network.length,2);
+  assert.equal((await send('image-result',{ticket:trial.body.ticket})).body.ahead,1);
+  release();
+  assert.equal((await result()).state,'ready');
+  const preview=await fetchResult(send,trial.body.ticket);
+  assert.equal(preview.mime,'image/webp');
+  assert.equal(preview.headers['X-Huijing-Image-Id'],undefined);
+  assert.equal(network.length,3);
+  assert.match(JSON.parse(network.at(-1).options.body).input,/artist:two/);
+  assert.equal((await send('gallery')).body.total,2);
 });
 
 test('concurrent devices join one job, completed output survives restart and stale regeneration',async t=>{

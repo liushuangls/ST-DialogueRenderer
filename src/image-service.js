@@ -1,15 +1,35 @@
-import { storyCardScope } from "./context.js?v=2.40.9";
-import { contentId } from "./portrait-sources.js?v=2.40.9";
-import { speakerName } from "./role-rules.js?v=2.40.9";
-import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.40.9";
-import { SETTINGS_KEY } from "./settings.js?v=2.40.9";
-import { usesNai } from "./modules.js?v=2.40.9";
+import { storyCardScope } from "./context.js?v=2.40.10";
+import { contentId } from "./portrait-sources.js?v=2.40.10";
+import { speakerName } from "./role-rules.js?v=2.40.10";
+import { appearanceBook, frameFor, mergeAppearance } from "./appearance.js?v=2.40.10";
+import { SETTINGS_KEY } from "./settings.js?v=2.40.10";
+import { usesNai } from "./modules.js?v=2.40.10";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
 
 const off = {mode:'off',references:true,model:'',models:[],provider:''};
 const offline = '未连接绘境服务端，当前仅显示图片描述';
+
+// A queue can outlast an individual render. Limit each network request separately.
+function requestSignal(signal,ms=270000) {
+  const timeout=AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal,timeout]) : timeout;
+}
+
+async function pollImage(state,signal,read,progress,active='生成中…') {
+  let last;
+  while (state.state==='pending') {
+    signal?.throwIfAborted();
+    const text=state.ahead>0 ? '排队中，前面还有 '+state.ahead+' 张' : active;
+    if (text!==last) progress?.(text);
+    last=text;
+    await new Promise(resolve=>setTimeout(resolve,1500));
+    signal?.throwIfAborted();
+    state=await read(requestSignal(signal,30000));
+  }
+  return state;
+}
 
 export function imageErrorMessage(error) {
   if (error.name==='TimeoutError') return '等待酒馆响应超时，请刷新确认生图结果';
@@ -58,7 +78,7 @@ export class ImageService {
       credentials:'same-origin',redirect:'error',cache:'no-store',signal,
     });
     if (response.status === 404) throw new Error(route==='appearance-preview'?'请更新绘境服务端，或重新选择试画模板':offline);
-    if ((route === 'avatar' || route==='appearance-preview') && response.ok) {
+    if ((route==='avatar' || route==='appearance-preview' || route==='image-result') && response.ok && response.status!==202) {
       const blob = await response.blob();
       if (blob.type !== 'image/webp' || !blob.size) throw new Error('未收到 WebP 图片，请更新绘境服务端');
       return {blob,id:response.headers.get('X-Huijing-Image-Id'),version:response.headers.get('X-Huijing-Image-Version')};
@@ -112,15 +132,23 @@ export class ImageService {
     item.favorite=favorite;
   }
 
-  async generateAvatar(name,prompt,url,signal,card,avatarRoute) {
+  async previewImage(route,body,signal,progress,active) {
+    const state=await this.post(route,{...body,poll:true},requestSignal(signal));
+    if (state.state==='pending' && !state.ticket) throw new Error('生图任务编号缺失，请刷新后检查图库');
+    const result=await pollImage(state,signal,s=>this.post('image-result',{ticket:state.ticket},s),progress,active);
+    if (!result.blob) throw new Error('未收到生图结果，请刷新后检查图库');
+    return result;
+  }
+
+  async generateAvatar(name,prompt,url,signal,card,avatarRoute,progress) {
     if (!this.avatarEnabled) throw new Error('请先在「图库 → 剧情图片设置」开启 AI 生图');
     const api=this.config.api;
     if (avatarRoute && !api?.avatarModel) throw new Error('请更新绘境服务端后再选择头像模型');
     if (!prompt.trim()) throw new Error('请输入头像提示词');
-    const ref = this.config.references && url ? await reference(url,name,signal) : null;
+    const ref = this.config.references && url ? await reference(url,name,requestSignal(signal)) : null;
     if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请重新打开形象设计。');
-    return this.post('avatar',{card,description:prompt.trim(),participants:[name],references:ref?[ref]:[],
-      revision:api?.avatarModel ? api.revision : undefined,avatarRoute},signal);
+    return this.previewImage('avatar',{card,description:prompt.trim(),participants:[name],references:ref?[ref]:[],
+      revision:api?.avatarModel ? api.revision : undefined,avatarRoute},signal,progress,'正在生成头像…');
   }
 
   cancel() {
@@ -147,19 +175,14 @@ export class ImageService {
       revision:routes ? api.revision : undefined,naiTags:format==='novelai'?input.naiTags:undefined},signal);
   }
 
-  async waitForImage(id,state,signal) {
-    while (state.state === 'pending') {
-      await new Promise(resolve=>setTimeout(resolve,1500));
-      signal.throwIfAborted();
-      state = await this.post('status',{id,details:true},signal);
-    }
-    return state;
+  waitForImage(id,state,signal,progress) {
+    return pollImage(state,signal,s=>this.post('status',{id,details:true},s),progress);
   }
 
-  async redraw(item,signal,edits) {
+  async redraw(item,signal,edits,progress) {
     const {id,version,card,description,participants,naiTags} = item;
     if (item.type === 'avatar') {
-      const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card);
+      const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card,undefined,progress);
       if (!created.id) throw new Error('未确认新头像已入库，请刷新图库并检查绘境服务端版本');
       return created.id;
     }
@@ -167,8 +190,8 @@ export class ImageService {
     const sameCard = !!card && card === active;
     const job = await this.submit({id,replace:version,card,description,participants,naiTags,frame:item.frame,rating:item.rating,
       edited:item.edited,automatic:false,...edits},
-      ()=>storyCardScope(this.getContext()) === active,signal,sameCard);
-    const state = await this.waitForImage(id,job,signal);
+      ()=>storyCardScope(this.getContext()) === active,requestSignal(signal),sameCard);
+    const state = await this.waitForImage(id,job,signal,progress);
     if (state.error || state.state !== 'ready') throw new Error(state.error || '图片未生成，请刷新图库');
     return id;
   }
@@ -209,9 +232,10 @@ export class ImageService {
       }
       return state;
     };
-    const run = async (generate,replace,automatic,signal,edits)=>{
+    const run = async (generate,replace,automatic,signal,edits,progress)=>{
       const id = await hash;
-      let state = await read(id,signal);
+      const initial=requestSignal(signal);
+      let state = await read(id,initial);
       if (edits && (state.state==='pending' || state.version!==replace)) throw new Error('图片已变化，请刷新后再编辑');
       if (generate && state.state !== 'pending' && (state.state === 'empty' || state.version === replace)) {
         const input=draft();
@@ -219,11 +243,11 @@ export class ImageService {
           const {description,frame,naiTags,rating}=state.item;
           Object.assign(input,{description,frame,naiTags,rating:rating ?? entry.rating,edited:true});
         }
-        state = await this.submit({id,replace,automatic,...input,...edits},isCurrent,signal);
+        state = await this.submit({id,replace,automatic,...input,...edits},isCurrent,initial);
         // A concurrent device can finish first. Its saved rating takes precedence over our draft.
-        if ((this.config.routes || this.config.api?.imageFavorites) && state.state==='ready' && !state.item) state=await read(id,signal);
+        if ((this.config.routes || this.config.api?.imageFavorites) && state.state==='ready' && !state.item) state=await read(id,initial);
       }
-      state = await this.waitForImage(id,state,signal);
+      state = await this.waitForImage(id,state,signal,progress);
       if (state.error && (generate || state.state !== 'ready')) throw new Error(state.error);
       if (state.state === 'empty' && !generate) return null;
       if (state.state !== 'ready' || !/^\d+$/.test(state.version)) throw new Error('未能读取服务器上的图片，请重试');
@@ -231,24 +255,38 @@ export class ImageService {
         error:state.error,rating:state.item?.rating ?? edits?.rating ?? entry.rating,
         caption:state.item?.edited ? state.item.description : edits?.description};
     };
+    function join(task,progress,signal) {
+      if (progress && !signal?.aborted) {
+        task.watchers.add(progress);
+        if (task.status) progress(task.status);
+        signal?.addEventListener('abort',()=>task.watchers.delete(progress),{once:true});
+      }
+      return task.promise;
+    }
     return {
       details:async (version,signal)=>{
         const state=await read(await hash,signal);
         if (state.state==='pending' || state.version!==version) throw new Error('图片已变化，请刷新后再编辑');
         return state.item?.description ? {...state.item,rating:state.item.rating ?? entry.rating} : draft();
       },
-      load: signal => this.pending.get(key)?.promise ?? run(false,null,false,signal),
-      generate: (replace,automatic,edits) => {
-        if (this.pending.has(key)) return this.pending.get(key).promise;
+      load: (signal,progress) => {
+        const task=this.pending.get(key);
+        return task ? join(task,progress,signal) : run(false,null,false,signal,undefined,progress);
+      },
+      generate: (replace,automatic,edits,progress) => {
+        if (this.pending.has(key)) return join(this.pending.get(key),progress);
         if (this.config.mode === 'off') throw new Error('生图已关闭');
         const controller = new AbortController();
-        const timer = setTimeout(()=>controller.abort(new DOMException('生图等待超时','TimeoutError')),270000);
-        const promise = run(true,replace,automatic,controller.signal,edits).finally(()=>{
-          clearTimeout(timer);
-          if (this.pending.get(key)?.controller === controller) this.pending.delete(key);
+        const task={controller,watchers:new Set()};
+        task.promise = run(true,replace,automatic,controller.signal,edits,text=>{
+          task.status=text;
+          for (const notify of task.watchers) notify(text);
+        }).finally(()=>{
+          task.watchers.clear();
+          if (this.pending.get(key)===task) this.pending.delete(key);
         });
-        this.pending.set(key,{controller,promise});
-        return promise;
+        this.pending.set(key,task);
+        return join(task,progress);
       },
     };
   }

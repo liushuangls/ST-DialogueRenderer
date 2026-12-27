@@ -1,13 +1,13 @@
-import { portraitCopy } from "./image-utils.js?v=2.40.9";
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.9";
-import { editImage } from "./image-editor.js?v=2.40.9";
-import { naiModelLabel } from "./nai-templates.js?v=2.40.9";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.9";
-import { canonicalName } from "./role-rules.js?v=2.40.9";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.9";
-import { icon } from "./panel-view.js?v=2.40.9";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.9";
-import { icon as storyIcon } from "./story-cards.js?v=2.40.9";
+import { portraitCopy } from "./image-utils.js?v=2.40.10";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.10";
+import { editImage } from "./image-editor.js?v=2.40.10";
+import { naiModelLabel } from "./nai-templates.js?v=2.40.10";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.10";
+import { canonicalName } from "./role-rules.js?v=2.40.10";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.10";
+import { icon } from "./panel-view.js?v=2.40.10";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.10";
+import { icon as storyIcon } from "./story-cards.js?v=2.40.10";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
@@ -575,6 +575,7 @@ export function bindGallery(panel) {
           link.click();
         } else if (action==='delete' || action==='redraw' || action==='edit') {
           const avatar = item.type==='avatar';
+          const progress=text=>{note.textContent=text;};
           let nextId;
           if (action==='delete') {
             const warning = avatar ? '从所有设备的图库删除这张头像？' : '从所有设备删除这张图？原消息将只显示描述。';
@@ -584,7 +585,7 @@ export function bindGallery(panel) {
             const edits=await editImage(doc,service,item,view.signal);
             if (!edits || !root.isConnected) return;
             note.textContent='生成中…';
-            nextId=await service.redraw(item,AbortSignal.timeout(270000),edits);
+            nextId=await service.redraw(item,view.signal,edits,progress);
           } else {
             const noRef = item.participants.length && service.config.references && (!item.card || item.card!==storyCardScope());
             const warning = avatar
@@ -592,7 +593,7 @@ export function bindGallery(panel) {
               : (noRef ? '当前角色卡与原图不匹配，仅使用文字描述。' : '')+'使用当前生图设置重新生成？原图会保留在图库。';
             if (!doc.defaultView.confirm(warning+'这会消耗额度。')) return;
             note.textContent='生成中…';
-            nextId = await service.redraw(item,AbortSignal.timeout(270000));
+            nextId = await service.redraw(item,view.signal,undefined,progress);
           }
           if (!avatar) panel.onImagesChanged(false);
           if (action==='delete') view.close();

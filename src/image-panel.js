@@ -1,5 +1,5 @@
-import { bindTemplates } from "./nai-templates.js?v=2.40.9";
-import { bindImageRoutes } from "./image-routes.js?v=2.40.9";
+import { bindTemplates } from "./nai-templates.js?v=2.40.10";
+import { bindImageRoutes } from "./image-routes.js?v=2.40.10";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -44,7 +44,7 @@ export function bindImagePanel(root,panel,onDirty) {
           <input id="bam-image-outfit" type="checkbox" role="switch"></label>
         <small>仅影响 NAI 单人配图和头像。每张人物参考图额外消耗 5 Anlas。</small>
       </div>
-      <small>由酒馆服务器转发，可能消耗额度。图片以原尺寸高清 WebP 保存。</small>
+      <small>同一接口和模型按顺序出图，不同接口或模型可同时生成。由酒馆服务器转发，可能消耗额度。图片以原尺寸高清 WebP 保存。</small>
     </div>
     <div class="bam-line">
       <button type="button" class="bam-reload-images">刷新</button>

@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.9";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.9";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.40.9";
-import { imageHost } from "./image-host.js?v=2.40.9";
-import { contentId } from "../src/portrait-sources.js?v=2.40.9";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.10";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.10";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.40.10";
+import { imageHost } from "./image-host.js?v=2.40.10";
+import { contentId } from "../src/portrait-sources.js?v=2.40.10";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.9";
-import { importExplore } from "../src/nai-import.js?v=2.40.9";
-import { AvatarDB } from "../src/storage.js?v=2.40.9";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.9";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.9";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.9";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.9";
-import { createExtension } from "../src/extension.js?v=2.40.9";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.9";
+import { ImageService } from "../src/image-service.js?v=2.40.10";
+import { importExplore } from "../src/nai-import.js?v=2.40.10";
+import { AvatarDB } from "../src/storage.js?v=2.40.10";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.10";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.10";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.10";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.10";
+import { createExtension } from "../src/extension.js?v=2.40.10";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.10";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.9";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.9";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.10";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.10";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.9");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.10");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1033,6 +1033,77 @@ test('auto mode only runs after a new complete reply, deduplicates requests and 
     emit('received',0,'normal'); await tick();
     assert.equal(calls.length,1);
   } finally { restore(); await f.close(); }
+});
+
+test('queued images show the number ahead, follow progress to completion and never resubmit on refresh',{timeout:12000},async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const service=f.app.controller.imageService;
+    await service.refresh({mode:'manual'});
+    const body=f.dom.window.document.querySelector('.mes_text');
+    const line='@image:-|山谷里的灯塔';
+    f.context.chat[0].mes=line;
+    body.innerHTML='<p>'+line+'</p>';
+    await tick();
+    const post=service.post.bind(service);
+    let active=false,completed;
+    const running=new Promise(resolve=>{completed=resolve;});
+    service.post=async(route,...args)=>{
+      if (route==='status' && active) {
+        active=false;
+        return {state:'pending',ahead:0};
+      }
+      const state=await post(route,...args);
+      if (route==='generate') { active=true;return {state:'pending',ahead:2}; }
+      if (route==='status' && state.state==='ready') completed();
+      return state;
+    };
+    const action=()=>body.querySelector('.bd-image-action'),status=()=>body.querySelector('.bd-image-status');
+    action().click();await tick();
+    assert.match(status().textContent,/排队中.*2 张/);
+    assert.equal(action().disabled,true);
+    f.app.controller.refreshImages();
+    const picture=body.querySelector('.bd-story-image');
+    assert.equal(picture.getAttribute('aria-busy'),'true');
+    assert.match(status().textContent,/排队中.*2 张/);
+    const states=[];
+    const observer=new f.dom.window.MutationObserver(()=>states.push(status().textContent));
+    observer.observe(status(),{childList:true});
+    await running;await tick();observer.disconnect();
+    assert.ok(states.includes('生成中…'));
+    assert.equal(status().textContent,'');
+    assert.equal(action().disabled,false);
+    assert.ok(picture.querySelector('.bd-image-result'));
+    assert.equal(host.requests.length,1);
+  } finally {host.restore();await f.close();}
+});
+
+test('queued previews poll by opaque ticket and handle both WebP delivery and expiration',async()=>{
+  const previous=globalThis.fetch;
+  const service=new ImageService(null,null,()=>({getRequestHeaders:()=>({})}));
+  const progress=[],polls=[];
+  globalThis.fetch=async (url,{body})=>{
+    const data=JSON.parse(body);
+    if(url.endsWith('/image-result')) {
+      polls.push(data);
+      return data.ticket==='avatar' ? new Response(new Blob(['picture'],{type:'image/webp'}),
+        {headers:{'X-Huijing-Image-Id':'new-id','X-Huijing-Image-Version':'42'}})
+        : Response.json({error:'预览已过期'},{status:410});
+    }
+    assert.equal(data.poll,true);
+    return Response.json({state:'pending',ticket:url.split('/').pop(),ahead:1},{status:202});
+  };
+  try {
+    const [image]=await Promise.all([
+      service.previewImage('avatar',{description:'头像'},undefined,text=>progress.push(text)),
+      assert.rejects(service.previewImage('appearance-preview',{tags:'blue eyes'}),/预览已过期/),
+    ]);
+    assert.equal(image.id,'new-id');
+    assert.equal(image.version,'42');
+    assert.equal(await image.blob.text(),'picture');
+    assert.match(progress[0],/前面还有 1 张/);
+    assert.deepEqual(polls,[{ticket:'avatar'},{ticket:'appearance-preview'}]);
+  } finally {globalThis.fetch=previous;}
 });
 
 test('a single reply can generate a chat photo and separate story illustrations',async()=>{
