@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.0";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.0";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.1";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.1";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.41.0";
-import { registerImages } from "../server/index.mjs?v=2.41.0";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.41.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.41.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.41.0";
-import { publicError } from "../server/errors.mjs?v=2.41.0";
+import { toWebP } from "../server/webp.mjs?v=2.41.1";
+import { registerImages } from "../server/index.mjs?v=2.41.1";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.41.1";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.41.1";
+import { openaiImages } from "../server/openai-images.mjs?v=2.41.1";
+import { publicError } from "../server/errors.mjs?v=2.41.1";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -1767,4 +1767,34 @@ test('gallery generates a private, versioned WebP thumbnail on demand and cleans
   assert.equal((await send('delete',item)).code,200);
   await assert.rejects(readFile(file),{code:'ENOENT'});
   assert.equal((await send('thumbnail/:id',item)).code,409);
+});
+
+test('style vocabulary handles medium, British spelling and linework without sending known tags to review',()=>{
+  const read=prompt=>styleFromMetadata({Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:{prompt}},{suggest:true});
+  const base='artist collaboration, {photo(medium), soft_shadows}, official art, 1.4::fine lineart, smooth shading::, watercolour (medium), colour grading, natural_lighting';
+  const parsed=read('artist:sample, city, brown hair, white shirt, sitting, '+base);
+  assert.equal(parsed.artists,'artist:sample');
+  assert.equal(parsed.style,base);
+  assert.equal(parsed.suggestions,undefined);
+  assert.equal(parsed.styleSource,undefined);
+  assert.equal(read('1girl, sunset, warm coat, close-up, private details, Text: fuzzy shading').suggestions,undefined);
+  assert.equal(read('<artist>studio style</artist>, best quality').suggestions,undefined);
+  assert.equal(styleFromMetadata({Description:'fuzzy shading'},{suggest:true}).suggestions,undefined);
+});
+
+test('selected suggestions preserve original weighted groups, order, brackets and manual changes',()=>{
+  const sample={Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:{
+    v4_prompt:{caption:{base_caption:'artist:example, 1.3::{anime coloring, cloud shading, forest, dusk lighting}, year 2025 ::, sketch, [silk brushwork], Text: private style',
+      char_captions:[{char_caption:'private coloring'}]}},
+    uc:'private rendering',
+  }};
+  const row=styleFromMetadata(sample,{suggest:true});
+  assert.deepEqual(row.suggestions,['1.3::{cloud shading}::','1.3::{dusk lighting}::','[silk brushwork]']);
+  assert.doesNotMatch(row.styleSource,/forest|artist|private/);
+  const merged=mergeStyleChoices(row.style,row.styleSource,[row.suggestions[2],row.suggestions[0]]);
+  assert.equal(merged,'1.3::{anime coloring, cloud shading}, year 2025 ::, sketch, [silk brushwork]');
+  assert.equal(mergeStyleChoices(merged,row.styleSource,[row.suggestions[1]]),row.styleSource);
+  assert.equal(mergeStyleChoices('my own tag, CLOUD_SHADING',row.styleSource,[row.suggestions[0],row.suggestions[2]]),'my own tag, CLOUD_SHADING, [silk brushwork]');
+  assert.equal(mergeStyleChoices(row.style,row.styleSource,[]),row.style);
+  assert.equal(styleFromMetadata(sample).styleSource,undefined);
 });

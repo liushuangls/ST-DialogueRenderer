@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.0";
-import { mergeAppearance } from "../src/appearance.js?v=2.41.0";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.41.0";
-import { imageHost } from "./image-host.js?v=2.41.0";
-import { contentId } from "../src/portrait-sources.js?v=2.41.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.1";
+import { mergeAppearance } from "../src/appearance.js?v=2.41.1";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.41.1";
+import { imageHost } from "./image-host.js?v=2.41.1";
+import { contentId } from "../src/portrait-sources.js?v=2.41.1";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.41.0";
-import { importExplore } from "../src/nai-import.js?v=2.41.0";
-import { AvatarDB } from "../src/storage.js?v=2.41.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.41.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.0";
-import { createExtension } from "../src/extension.js?v=2.41.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.0";
+import { ImageService } from "../src/image-service.js?v=2.41.1";
+import { importExplore } from "../src/nai-import.js?v=2.41.1";
+import { AvatarDB } from "../src/storage.js?v=2.41.1";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.1";
+import { parseDialogueLine } from "../src/protocol.js?v=2.41.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.1";
+import { createExtension } from "../src/extension.js?v=2.41.1";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.1";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.1";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.1";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.1");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -3375,4 +3375,91 @@ test('historical reference preview resolves identical bytes and rejects a replac
     await f.db.update(scope,ref.name,new Blob(['replacement'],{type:'image/png'}));
     await assert.rejects(service.readReference(ref,signal),/原始参考图/);
   } finally {await f.close();}
+});
+
+test('NAI imports ask the configured chat only about ambiguous terms, merge locally and support undo',async()=>{
+  const f=await fixture({settings:{aiProfileId:'chosen'}}),host=imageHost(f.context);
+  try {
+    host.settings.api.format='novelai';
+    const win=f.dom.window,ctx=f.context,doc=win.document;
+    win.createImageBitmap=async()=>({width:512,height:512,close(){}});
+    win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},fillRect(){}});
+    win.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/webp;base64,ZmFrZQ==';
+    ctx.extensionSettings.connectionManager={selectedProfile:'main',profiles:[
+      {id:'main',name:'主聊天',mode:'cc'},{id:'chosen',name:'标签助手',mode:'cc'}]};
+    const calls=[];
+    let reply=()=>({content:JSON.stringify({keep:[1],summary:'保留细腻的笔触，去掉固定的夜间光照。'})});
+    ctx.ConnectionManagerRequestService={sendRequest:async(id,messages,_,options)=>{
+      calls.push({id,messages,options});
+      return reply();
+    }};
+    await f.app.openManager({tab:'gallery'});await tick();
+    doc.querySelector('.bam-nai-open').click();
+    const q=s=>doc.querySelector('.bam-gallery-overlay '+s);
+    const upload=async prompt=>{
+      const content={prompt,uc:'private negative',steps:25,seed:12345};
+      const meta=JSON.stringify({Comment:JSON.stringify(content)});
+      const file=new Blob([new Uint8Array([255,216,255]),'NovelAI Diffusion V5 0ADF9AB7',meta]);
+      Object.defineProperty(file,'name',{value:'private.jpg'});
+      const uploader=q('input[type=file]');
+      Object.defineProperty(uploader,'files',{value:[file],configurable:true});
+      uploader.dispatchEvent(new win.Event('change',{bubbles:true}));await tick();
+    };
+    const style=q('.bam-nai-style'),review=q('.bam-nai-review'),cancel=q('.bam-nai-cancel');
+    assert.match(q('.bam-nai-auto').textContent,/标签助手/);
+    await upload('artist:abc, smooth shading, 1girl, long hair, soft_shadows');
+    assert.equal(calls.length,0);
+    assert.ok(review.hidden);
+    cancel.click();
+    const prompt='1.3::artist:abc, anime coloring, cloud shading, private subject::, night lighting';
+    await upload(prompt);
+    assert.equal(calls.length,1);
+    const [{id,messages,options}]=calls;
+    assert.equal(id,'chosen');
+    assert.equal(options.includePreset,false);
+    assert.equal(options.includeInstruct,false);
+    assert.deepEqual(JSON.parse(messages[1].content),[{id:1,tag:'1.3::cloud shading::'},{id:2,tag:'night lighting'}]);
+    assert.doesNotMatch(JSON.stringify(messages),/private|12345|image_url|artist:abc|anime coloring/);
+    assert.equal(style.value,'1.3::anime coloring, cloud shading::');
+    assert.equal(q('.bam-nai-tags').value,'1.3::artist:abc::');
+    assert.equal(q('.bam-nai-negative').value,'private negative');
+    assert.equal(q('[name=steps]').value,'25');
+    assert.match(review.textContent,/保留细腻的笔触/);
+    assert.equal(host.templateRequests.length,0);
+    q('.bam-nai-undo-review').click();
+    assert.equal(style.value,'1.3::anime coloring::');
+    reply=()=>({content:'{"keep":[8],"summary":"bad","tags":"not allowed"}'});
+    q('.bam-nai-decide').click();await tick();
+    assert.match(review.textContent,/保留原结果/);
+    assert.equal(style.value,'1.3::anime coloring::');
+    assert.equal(q('.bam-nai-store').disabled,false);
+    assert.equal(calls.length,2);
+    cancel.click();
+    q('.bam-nai-auto input').click();await tick();
+    assert.equal(ctx.extensionSettings.dialogue_renderer.naiAutoReview,false);
+    await upload(prompt);
+    assert.equal(calls.length,2);
+    let resolve;
+    reply=()=>new Promise(done=>{resolve=done;});
+    q('.bam-nai-decide').click();
+    assert.equal(q('.bam-nai-store').disabled,true);
+    style.value='manual';
+    style.dispatchEvent(new win.Event('input',{bubbles:true}));
+    resolve({content:'{"keep":[2],"summary":"late"}'});await tick();
+    assert.equal(style.value,'manual');
+    assert.ok(calls.at(-1).options.signal.aborted);
+    cancel.click();
+    await upload(prompt);
+    reply=()=>({content:{keep:[2],summary:'保留第二个词'}});
+    q('.bam-nai-decide').click();await tick();
+    q('.bam-nai-store').click();await tick();
+    assert.equal(host.templateRequests.length,1);
+    const body=host.templateRequests[0].body;
+    assert.equal(body.style,'1.3::anime coloring::, night lighting');
+    assert.doesNotMatch(JSON.stringify(body),/cloud shading|private subject|styleSource|suggestions|保留第二个词/);
+    q('.bam-nai-edit').click();
+    assert.ok(review.hidden);
+    assert.equal(calls.length,4);
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
 });

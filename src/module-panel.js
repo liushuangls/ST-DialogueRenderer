@@ -1,11 +1,11 @@
-import { bindImagePanel } from "./image-panel.js?v=2.41.0";
-import { connectionProfiles } from "./appearance-ai.js?v=2.41.0";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.41.0";
-import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.41.0";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.41.0";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.41.0";
-import { decorateMessage } from "./dom-renderer.js?v=2.41.0";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.41.0";
+import { bindImagePanel } from "./image-panel.js?v=2.41.1";
+import { connectionProfiles } from "./ai-connection.js?v=2.41.1";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.41.1";
+import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.41.1";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.41.1";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.41.1";
+import { decorateMessage } from "./dom-renderer.js?v=2.41.1";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.41.1";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -204,7 +204,7 @@ export function bindModules(panel) {
     if (missing) profile.append(new Option('原连接已失效，请重新选择',saved));
     profile.value=saved || '';
     profileHint.textContent=!entries.length?'请先在插头面板保存聊天连接。':missing?'原连接已失效，不会自动改用其他连接。'
-      :'所有角色共用。用于形象设计的文字和看图分析，选择后自动保存。不会切换主聊天或生图接口。';
+      :'用于形象设计和画风候选词筛选。选择后自动保存，不会切换主聊天或生图接口。';
   }
   profile.onchange=async()=>{
     profile.disabled=true;

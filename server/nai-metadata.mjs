@@ -111,9 +111,51 @@ const styles = new Set([
   'pastel colors','vibrant colors','limited palette','muted colors','high contrast','low contrast',
   'masterpiece','best quality','amazing quality','great quality','good quality','very aesthetic',
   'top aesthetic','aesthetic','absurdres','highres','incredibly absurdres','highly detailed','very detailed','depthness',
+  // Media and illustration techniques. Do not infer a subject from a medium.
+  'photo (medium)','photography','digital painting','digital drawing','digital art','traditional art',
+  'acrylic painting','gouache','pen (medium)','ballpoint pen (medium)','fountain pen (medium)',
+  'graphite (medium)','charcoal (medium)','crayon (medium)','chalk (medium)','oil pastel (medium)',
+  'watercolor pencil (medium)','watercolor painting','watercolor wash','ink drawing','ink painting',
+  'pencil drawing','colored pencil drawing','pencil sketch','rough sketch','charcoal drawing',
+  'airbrush (medium)','airbrush','impasto','dry brush','visible brush strokes','textured brush strokes',
+  'thick brush strokes','loose brushwork','expressive brushwork','painterly brushwork',
+  'paper texture','canvas texture','watercolor texture','textured paper','digital watercolor',
+  // Linework, outlines, shadows and rendering.
+  'line art','fine lineart','fine linework','loose lineart','precise linework','clean linework',
+  'thin lineart','thick lineart','crisp lineart','rough lineart','smooth lineart','refined delicate lineart',
+  'fine lines','bold lines','delicate lines','clean lines','sharp lines','colored outlines',
+  'fine colored outlines','thin outlines','thick outlines','lineless','color trace','hatching',
+  'cross hatching','stippling','pointillism','screen tones','cel shaded','cell shading','hard shading',
+  'smooth shading','painterly shading','soft painterly shading','semi-painterly cel shading',
+  'layered shading','gradient shading','subtle shading','expert shading','intricate multi-layered shading',
+  'soft shadows','hard shadows','soft edges','hard edges','ambient occlusion','soft rendering',
+  'clean rendering','detailed rendering','smooth rendering','painterly rendering','polished rendering',
+  // Palette and optical effects without a fixed time, setting or camera position.
+  'soft colors','soft color palette','pastel palette','pastel color palette','limited color palette',
+  'muted palette','muted color palette','vibrant color palette','rich colors','vivid colors','vivid',
+  'blended colors','color gradients','rich color gradients','rich color grading','gradient color',
+  'desaturated colors','low saturation','high saturation','high color saturation','saturated colors',
+  'analog film','chromatic aberration','bloom','soft glow','light diffusion','soft light','volumetric light',
+  'diffuse lighting','diffused lighting','natural lighting','bright natural lighting','even lighting',
+  'realistic lighting','dynamic lighting','subtle rim lighting','high key lighting','low key lighting',
+  'depth of field','shallow depth of field','cinematic depth of field','sharp focus','soft focus',
+  // Reusable production styles, finish and quality. Avoid named characters and body parts.
+  'artist collaboration','official art','official style','concept art','key visual','character illustration',
+  'game cg','game illustration','light novel illustration','book illustration','cover illustration',
+  'best illustration','very detailed illustration','anime artwork','anime art','anime rendering',
+  'semi-realism','realism','stylized','stylized realism','2d','2d art','3d render','vector art',
+  'flat design','manga style','comic art','illustration style','pixiv style','art nouveau',
+  'art deco','impressionism','expressionism','minimalism','surrealism','photorealism',
+  'detailed','high detail','fine details','extremely detailed','ultra detailed','intricate detailed',
+  'intricate illustration details','detailed texture','highly detailed texture','realistic material texture',
+  'high resolution','high quality','ultra high resolution','super fine illustration',
 ]);
+function styleKey(tag) {
+  return tag.toLowerCase().replace(/[_\s]+/g,' ').replace(/\s*\(medium\)$/, ' (medium)')
+    .replace(/\bcolour/g,'color').replace(/\bwatercolour/g,'watercolor');
+}
 function isStyle(tag) {
-  const key=tag.toLowerCase().replace(/[_\s]+/g,' ');
+  const key=styleKey(tag);
   return styles.has(key) || /^year (19|20)\d{2}$/.test(key);
 }
 export function styleTags(prompt) {
@@ -124,15 +166,38 @@ export function styleTags(prompt) {
 // Only suggest short style-like tags from the base prompt. Never expose the
 // rest of an imported scene or send unselected candidates to the server.
 function possibleStyles(prompt) {
-  if (typeof prompt!=='string' || prompt.length>65536) return [];
+  if (typeof prompt!=='string' || prompt.length>65536) return {};
   const found=new Set();
-  const source=prompt.split(/\bText\s*:/i,1)[0].replace(/<\/?(?:artist|style)>/gi,',');
+  const source=prompt.split(/\bText\s*:/i,1)[0].replace(/<artist>[\s\S]*?(?:<\/artist>|$)/gi,',').replace(/<\/?style>/gi,',');
   weightedTags(source,tag=>{
-    const key=tag.toLowerCase().replace(/[_\s]+/g,' ');
-    if (found.size<16 && !isStyle(tag) && /^[a-z][a-z -]{0,48} (?:style|shading|lighting|rendering|linework|lineart|coloring|palette|brushwork|illustration|painting|\(medium\))$/.test(key)) found.add(tag);
+    const key=styleKey(tag);
+    if (found.size<16 && !isStyle(tag) &&
+        /^[a-z][a-z -]{0,48} (?:style|shading|lighting|rendering|linework|lineart|coloring|palette|brushwork|illustration|painting|brush strokes|outlines|color grading|hatching|\(medium\))$/.test(key)) found.add(key);
     return false;
   });
-  return [...found].map(value=>weightedTags(source,tag=>tag===value)).filter(s=>s && s.length<=128);
+  const suggestions=[...found].map(value=>weightedTags(source,tag=>styleKey(tag)===value)).filter(s=>s && s.length<=128);
+  if (!suggestions.length) return {};
+  // Only keep recognized and candidate tags for local reconstruction of the original groups.
+  const styleSource=weightedTags(source,tag=>isStyle(tag) || found.has(styleKey(tag)));
+  return {suggestions,styleSource};
+}
+
+// Model responses are indices into suggestions, never replacement text. Reconstruct the
+// original weight groups when possible, and preserve manual edits verbatim otherwise.
+export function mergeStyleChoices(current,source,choices) {
+  if (!choices.length) return current;
+  const keys=text=>{
+    const out=new Set();
+    weightedTags(text,tag=>{out.add(styleKey(tag));return false;});
+    return out;
+  };
+  const selected=keys(choices.join(', '));
+  const existing=keys(current);
+  if (current===weightedTags(source,tag=>existing.has(styleKey(tag)))) {
+    return weightedTags(source,tag=>existing.has(styleKey(tag)) || selected.has(styleKey(tag)));
+  }
+  const extra=weightedTags(source,tag=>selected.has(styleKey(tag)) && !existing.has(styleKey(tag)));
+  return [current,extra].filter(Boolean).join(', ');
 }
 
 function json(text) {
@@ -268,8 +333,8 @@ export function styleFromMetadata(value,{suggest=false}={}) {
   const uc=detail?.v4_negative_prompt?.caption?.base_caption ?? detail?.uc ?? detail?.negative_prompt;
   const negative=nai && typeof uc==='string' && uc.length<=negativeLimit ? uc : undefined;
   const style=nai && styleTags(prompt);
-  const suggestions=nai && suggest ? possibleStyles(prompt) : [];
+  const review=nai && suggest ? possibleStyles(prompt) : {};
   const issue=!nai ? 'missing' : !model ? 'version' : !artists && !style ? 'tags' : '';
-  return {model,artists,...(style && {style}),...(suggestions.length && {suggestions}),...(sampling && {sampling}),
+  return {model,artists,...(style && {style}),...review,...(sampling && {sampling}),
     ...(negative!==undefined && {negative}),...(issue && {issue})};
 }

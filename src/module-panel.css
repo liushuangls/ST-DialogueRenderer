@@ -232,8 +232,18 @@
 #bam-panel .bam-nai-grid button[aria-pressed=true] :is(span,small) { margin-right:34px }
 #bam-panel .bam-nai-grid span { margin-top:6px;font-weight:600;font-size:13px }
 #bam-panel .bam-nai-grid small { font-size:11px }
+#bam-panel .bam-nai-auto { flex:none;padding:9px var(--pad);background:var(--surface);border-bottom:1px solid var(--line);gap:10px }
+#bam-panel .bam-nai-auto strong { font-size:13px }
+#bam-panel .bam-nai-auto small { overflow-wrap:anywhere }
+#bam-panel .bam-nai-review { padding:10px 12px;border-radius:12px;background:var(--tint);color:var(--accent);overflow-wrap:anywhere }
+#bam-panel .bam-nai-review .bam-line { min-height:30px }
+#bam-panel .bam-nai-review strong { font-size:14px;font-weight:600 }
+#bam-panel .bam-nai-review [role=status] { color:var(--ink);margin-top:4px;font-size:13px;line-height:1.55 }
+#bam-panel .bam-nai-review .bam-nai-decide { background:var(--solid);color:var(--on-solid);border-color:transparent }
+#bam-panel .bam-nai-review .bam-options { margin-top:4px;border:none;background:none }
+#bam-panel .bam-nai-review summary { font-size:13px;min-height:36px;color:var(--accent) }
 #bam-panel .bam-nai-suggestions > div { display:flex;flex-wrap:wrap;gap:6px;margin-top:6px }
-#bam-panel .bam-nai-suggestions button { max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:36px;font-size:13px;background:var(--tint);color:var(--accent);padding:5px 10px }
+#bam-panel .bam-nai-suggestions button { max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:36px;font-size:13px;background:var(--surface);color:var(--accent);padding:5px 10px }
 #bam-panel .bam-nai-grid button .bam-nai-count { position:absolute;top:7px;left:7px;margin:0;padding:2px 7px;border-radius:10px;background:rgba(15,24,22,.72);color:#fff;font:500 11px/16px system-ui;font-variant-numeric:tabular-nums }
 #bam-panel .bam-nai-ident { display:grid;grid-template-columns:30% minmax(0,1fr);gap:12px }
 #bam-panel .bam-nai-ident img { width:100%;align-self:center;max-height:172px;object-fit:contain;border-radius:10px }

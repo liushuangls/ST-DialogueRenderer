@@ -1,8 +1,9 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.41.0";
-import { imageErrorMessage } from "./image-service.js?v=2.41.0";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.0";
+import { bindStyleReview } from "./nai-review.js?v=2.41.1";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.41.1";
+import { imageErrorMessage } from "./image-service.js?v=2.41.1";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.1";
 
-import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.0";
+import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.1";
 export {label as naiModelLabel};
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
 
@@ -192,12 +193,9 @@ export function bindTemplates(root,panel,changed) {
           <label>模型版本<select class="bam-nai-version"></select></label>
         </div>
       </div>
+      <div class="bam-nai-review" hidden></div>
       <label>画师串<textarea class="bam-nai-tags" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 1.2::artist:...::"></textarea></label>
       <label>画风标签<textarea class="bam-nai-style" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 anime coloring, watercolor (medium), year 2025"></textarea></label>
-      <div class="bam-nai-suggestions" hidden>
-        <small>可能的画风标签 · 点击加入上方，未选的不会保存</small>
-        <div></div>
-      </div>
       <small>两栏至少填一栏。生图时会合并使用，保留各自的权重。</small>
       <label>负面提示词（UC）<textarea class="bam-nai-negative" maxlength="${negativeLimit}" rows="3" spellcheck="false" placeholder="留空则不使用负面提示词"></textarea></label>
       <div class="bam-line"><small class="bam-grow">留空可关闭负面提示词。</small>
@@ -231,7 +229,6 @@ export function bindTemplates(root,panel,changed) {
   const link=find('.bam-nai-link'),explore=find('#bam-nai-explore'),url=find('.bam-nai-url');
   const uploader=find('input[type=file]'),name=find('.bam-nai-name'),version=find('.bam-nai-version');
   const artists=find('.bam-nai-tags'),style=find('.bam-nai-style');
-  const suggestions=find('.bam-nai-suggestions');
   const negative=find('.bam-nai-negative');
   const advanced=bindSampling(find('.bam-nai-advanced'),version);
   const duplicate=find('.bam-nai-duplicate'),similar=find('.bam-nai-similar');
@@ -247,6 +244,7 @@ export function bindTemplates(root,panel,changed) {
     draw();
     summary.textContent=selected===service.config.styleId?'':'已选择「'+row.name+'」，点「保存设置」生效。';
   }});
+  const review=bindStyleReview(panel,browse,editor,checkTemplates);
   const draftKey=()=>JSON.stringify([...editor.querySelectorAll('input,textarea,select')].map(field=>field.value));
   let originalDraft;
   launcher.onclick=()=>{
@@ -263,12 +261,14 @@ export function bindTemplates(root,panel,changed) {
     view.root.querySelector('.bam-tool-head').append(header);
     view.root.append(workspace);
     view.signal.addEventListener('abort',()=>{
+      review.close();
       workspace.remove();
       workspace.prepend(header);
       browser.clear();
       view=null;
     },{once:true});
     clearNote();
+    review.refresh();
     browser.show(rows,selected,canDisable,active(),canPool);
   };
   const parameters=(sampling=advanced.current())=>({model:version.value,artists:artists.value.trim(),style:style.value.trim(),
@@ -326,7 +326,7 @@ export function bindTemplates(root,panel,changed) {
     link.hidden=false;
     showLink(false);
     editor.querySelector('img').removeAttribute('src');
-    suggestions.lastElementChild.replaceChildren();
+    review.close();
   }
   function reveal() {
     sheet.scrollTop=0;
@@ -341,32 +341,17 @@ export function bindTemplates(root,panel,changed) {
     version.value=row.model;
     artists.value=row.artists || '';
     style.value=row.style || '';
-    suggestions.hidden=!row.suggestions?.length;
-    suggestions.lastElementChild.replaceChildren();
-    for (const tag of row.suggestions || []) {
-      const option=doc.createElement('button');
-      option.type='button';
-      option.textContent='+ '+tag;
-      option.onclick=()=>{
-        const next=[style.value.trim(),tag].filter(Boolean).join(', ');
-        if (next.length>style.maxLength) {note.textContent='画风标签最多 4000 字，请先精简。';reveal();return;}
-        style.value=next;
-        option.remove();
-        suggestions.hidden=!suggestions.lastElementChild.childElementCount;
-        checkTemplates();
-      };
-      suggestions.lastElementChild.append(option);
-    }
     negative.value=row.negative ?? defaultNegative;
     advanced.show(row);
     originalDraft=draftKey();
+    review.show(row);
     checkTemplates();
     find('.bam-nai-delete').hidden=!row.id || !row.disabled;
     const warning={
       missing:'图片中未找到 NAI 生成信息。可换用原图，或手动选择版本并填写标签。',
       unreadable:'图片中的 NAI 参数无法解码，请手动选择版本并填写标签。',
       version:row.style || row.artists?'无法确认 NAI 版本，请手动选择。':'未识别出完整的 NAI 参数，请手动选择版本并填写标签。',
-      tags:'已识别 '+label(row.model)+'，没有找到画师串或画风标签，请手动填写。',
+      tags:'已识别 '+label(row.model)+(row.suggestions?.length?'，仅找到待判断的画风词。':'，没有找到画师串或画风标签，请手动填写。'),
     }[row.issue];
     const extracted=row.artists && row.style?'画师串和画风标签':row.artists?'画师串':'画风标签';
     note.textContent=warning || (row.id?'修改会同步到使用这个模板的设备。':'已提取'+extracted+'。保存时只上传模板信息和缩略图。');
