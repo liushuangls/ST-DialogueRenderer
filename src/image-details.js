@@ -1,4 +1,4 @@
-import { imageProfiles } from "./image-routes.js?v=2.41.4";
+import { imageProfiles } from "./image-routes.js?v=2.41.5";
 
 export function showParameters(list,item,preview) {
   list.replaceChildren();

@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.41.4";
-import { createExtension } from "../src/extension.js?v=2.41.4";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.41.4";
-import { AvatarDB } from "../src/storage.js?v=2.41.4";
-import { buildColorConfigKey } from "../src/context.js?v=2.41.4";
+import { imageHost } from "./image-host.js?v=2.41.5";
+import { createExtension } from "../src/extension.js?v=2.41.5";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.41.5";
+import { AvatarDB } from "../src/storage.js?v=2.41.5";
+import { buildColorConfigKey } from "../src/context.js?v=2.41.5";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -463,8 +463,7 @@ try {
   check(onlineSwitch.checked && prompts.get('dialogue-renderer/online-chat')?.includes('@chat:'), 'online chat should start enabled');
   const presets=document.querySelector('.bam-module-presets');
   const selectGenre=async value=>{
-    presets.querySelector('summary').click();
-    check(fits(presets) && [...presets.querySelectorAll('[data-preset]:not([hidden])')].every(fits),'preset choices overflow');
+    check(fits(presets) && [...presets.querySelectorAll('[data-preset]')].every(fits),'preset choices overflow');
     presets.querySelector('[data-preset='+value+']').click();await tick();
   };
   await selectGenre('ancient');
@@ -473,12 +472,12 @@ try {
   await selectGenre('fantasy');
   check(prompts.get(PROMPT_IDS.memo).includes('@diary:') && !onlineSwitch.checked,'fantasy diary');
   onlineSwitch.click(); await tick();
-  check(presets.querySelector('.bam-preset-reset').offsetWidth && fits(presets) && online.querySelector('.bd-chat'),'local chat override');
-  presets.querySelector('.bam-preset-reset').click();await tick();
-  check(!onlineSwitch.checked && presets.querySelector('.bam-preset-reset').hidden,'restore genre');
-  await selectGenre('global');
-  check(onlineSwitch.checked && prompts.get(PROMPT_IDS.image).includes('动态、帖子、新闻'),'global prompts');
-  passes.push('PASS 本卡预设、手动调整、恢复预设与全局模块切换');
+  check(fits(presets) && online.querySelector('.bd-chat'),'local chat override');
+  await selectGenre('fantasy');
+  check(!onlineSwitch.checked && !prompts.get(PROMPT_IDS.chat),'reapplying a template restores its defaults');
+  await selectGenre('modern');
+  check(onlineSwitch.checked && prompts.get(PROMPT_IDS.image).includes('动态、帖子、新闻'),'modern prompts');
+  passes.push('PASS 本卡调整、重复套用静态模板与提示词切换');
   await until(() => online.querySelectorAll('.bd-chat-row .dc-msg-avatar img').length === 3);
   check(online.querySelectorAll('.bd-chat').length === 1, 'consecutive messages share a single chat');
   const [incoming, own, other] = online.querySelectorAll('.bd-chat-row');

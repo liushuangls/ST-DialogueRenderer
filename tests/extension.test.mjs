@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.4";
-import { mergeAppearance } from "../src/appearance.js?v=2.41.4";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.41.4";
-import { imageHost } from "./image-host.js?v=2.41.4";
-import { contentId } from "../src/portrait-sources.js?v=2.41.4";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.5";
+import { mergeAppearance } from "../src/appearance.js?v=2.41.5";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.41.5";
+import { imageHost } from "./image-host.js?v=2.41.5";
+import { contentId } from "../src/portrait-sources.js?v=2.41.5";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.41.4";
-import { importExplore } from "../src/nai-import.js?v=2.41.4";
-import { AvatarDB } from "../src/storage.js?v=2.41.4";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.4";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.4";
-import { parseDialogueLine } from "../src/protocol.js?v=2.41.4";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.4";
-import { createExtension } from "../src/extension.js?v=2.41.4";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.4";
+import { ImageService } from "../src/image-service.js?v=2.41.5";
+import { importExplore } from "../src/nai-import.js?v=2.41.5";
+import { AvatarDB } from "../src/storage.js?v=2.41.5";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.5";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.5";
+import { parseDialogueLine } from "../src/protocol.js?v=2.41.5";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.5";
+import { createExtension } from "../src/extension.js?v=2.41.5";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.5";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.4";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.4";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.5";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.5";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -48,14 +48,14 @@ async function fixture({ syncEnabled = false, settings } = {}) {
     async close() { await app.dispose(); dom.window.close(); } };
 }
 
-test('module presets isolate card switches, preserve each genre and restore rendering and injection on chat changes', async () => {
+test('one switch set per card survives a reload, while templates always apply their original switches', async () => {
   const f = await fixture({settings:{bankEnabled:false,imagesEnabled:false,modulePrompts:{chat:'自定义聊天'}}});
   const {context,app,dom,events}=f;
   const doc=dom.window.document;
   const get=selector=>doc.querySelector(selector);
   const saved=()=>context.extensionSettings.dialogue_renderer;
-  const pick=async id=>{ get('.bam-preset-picker summary').click(); get('[data-preset='+id+']').click(); await tick(); };
-  const current=()=>get('[data-preset][aria-pressed=true]').dataset.preset;
+  const pick=async id=>{ get('[data-preset='+id+']').click(); await tick(); };
+  const current=()=>saved().cardModules['card:card.png'];
   const slot=id=>f.prompts.get(PROMPT_IDS[id]).text;
   const change=async (patch,event='chat')=>{
     Object.assign(context,patch);
@@ -69,7 +69,7 @@ test('module presets isolate card switches, preserve each genre and restore rend
     get('.mes_text').innerHTML='<p>'+raw+'</p>';
     await tick();
     await app.openManager({tab:'modules'});
-    assert.equal(current(),'global');
+    assert.equal(current(),undefined);
     assert.equal(get('#bd-bank').checked,false);
     assert.ok(get('.mes_text .bd-chat'));
     assert.equal(f.saves,0);
@@ -77,8 +77,8 @@ test('module presets isolate card switches, preserve each genre and restore rend
     draft.value='未保存的场景提示';
     draft.dispatchEvent(new dom.window.Event('input'));
     await pick('ancient');
-    assert.equal(current(),'ancient');
-    assert.match(get('.bd-status').textContent,/古代/);
+    assert.equal(Object.keys(current()).length,14);
+    assert.match(get('#bam-preset-hint').textContent,/古代/);
     assert.equal(get('#bam-module-count').textContent,'已选 4 / 14');
     assert.equal(get('.mes_text .bd-chat'),null);
     assert.equal(get('.mes_text').textContent,raw);
@@ -91,7 +91,7 @@ test('module presets isolate card switches, preserve each genre and restore rend
     assert.match(slot('think'),/@think:/);
     assert.equal(saved().enabled,true);
     assert.equal(saved().onlineEnabled,true);
-    assert.equal(saved().cardModules['card:card.png'].edits.ancient.enabled,false);
+    assert.equal(current().enabled,false);
     await pick('fantasy');
     assert.equal(get('#bam-module-count').textContent,'已选 5 / 14');
     assert.match(slot('memo'),/@diary:/);
@@ -104,17 +104,12 @@ test('module presets isolate card switches, preserve each genre and restore rend
     assert.equal(get('#bd-image').checked,false);
     assert.equal(slot('image'),'');
     await pick('ancient');
-    assert.equal(slot('say'),'');
-    assert.equal(slot('chat'),'');
-    assert.equal(get('.bam-preset-reset').hidden,false);
-    get('.bam-preset-reset').click(); await tick();
-    assert.equal(get('.bam-preset-reset').hidden,true);
     assert.match(slot('say'),/@think:/);
-    await pick('global');
-    assert.equal(get('#bd-bank').checked,false);
-    assert.ok(get('.mes_text .bd-chat'));
+    assert.equal(slot('chat'),'');
+    assert.equal(slot('memo'),'');
     await pick('fantasy');
-    assert.equal(get('#bd-online').checked,true);
+    assert.equal(get('#bd-online').checked,false);
+    get('#bd-online').click(); await tick();
     assert.equal(get('#bd-notify').checked,false);
     await app.setSettings({recentAiCount:7,masterEnabled:false});
     assert.ok([...f.prompts.values()].every(p=>!p.text));
@@ -124,9 +119,10 @@ test('module presets isolate card switches, preserve each genre and restore rend
     context.characters.push({avatar:'other.png'});
     const before=f.saves;
     await change({chatId:'other chat'});
-    assert.equal(current(),'fantasy');
+    assert.equal(get('#bd-online').checked,true);
+    assert.equal(get('#bd-notify').checked,false);
     await change({characterId:1},'loaded');
-    assert.equal(current(),'global');
+    assert.equal(saved().cardModules['card:other.png'],undefined);
     assert.match(slot('notify'),/@phone:/);
     assert.equal(get('#bd-bank').checked,false);
     assert.equal(f.saves,before);
@@ -134,7 +130,8 @@ test('module presets isolate card switches, preserve each genre and restore rend
     assert.equal(slot('chat'),'');
     assert.equal(get('.mes_text .bd-chat'),null);
     await change({characterId:0});
-    assert.equal(current(),'fantasy');
+    assert.equal(get('#bd-online').checked,true);
+    assert.equal(get('#bd-notify').checked,false);
     assert.ok(get('.mes_text .bd-chat'));
     assert.equal(slot('chat'),'自定义聊天');
     assert.equal(draft.value,'未保存的场景提示');
@@ -151,6 +148,54 @@ test('module presets isolate card switches, preserve each genre and restore rend
   } finally { await again.close(); }
 });
 
+test('a direct change saves only this card, including the previous active selection on upgrade',async()=>{
+  const legacy={preset:'ancient',edits:{ancient:{memosEnabled:true},modern:{bankEnabled:false}}};
+  const f=await fixture({settings:{cardModules:{'card:card.png':legacy},bankEnabled:false}});
+  const {context,app}=f;
+  const get=selector=>f.dom.window.document.querySelector(selector);
+  const saved=()=>context.extensionSettings.dialogue_renderer;
+  const change=async id=>{
+    context.characterId=id;
+    for (const listener of f.events.get('chat')) await listener();
+  };
+  try {
+    await app.openManager({tab:'modules'});
+    assert.equal(get('#bd-online').checked,false);
+    assert.equal(get('#bd-memo').checked,true);
+    assert.equal(f.saves,0);
+    context.characters.push({avatar:'other.png'});
+    await change(1);
+    assert.equal(get('#bd-online').checked,true);
+    assert.equal(get('#bd-bank').checked,false);
+    get('#bd-say').click();await tick();
+    const other=saved().cardModules['card:other.png'];
+    assert.equal(Object.keys(other).length,14);
+    assert.equal(other.enabled,false);
+    assert.equal(other.thoughtEnabled,true);
+    assert.equal(other.bankEnabled,false);
+    assert.equal(saved().enabled,true);
+    assert.deepEqual(saved().cardModules['card:card.png'],legacy);
+    await change(undefined);
+    get('#bd-bank').click();await tick();
+    assert.equal(saved().bankEnabled,true);
+    await change(1);
+    assert.equal(get('#bd-bank').checked,false);
+    assert.equal(get('#bd-say').checked,false);
+    await change(0);
+    assert.equal(get('#bd-say').checked,true);
+    get('#bd-online').click();await tick();
+    const local=saved().cardModules['card:card.png'];
+    assert.equal(local.onlineEnabled,true);
+    assert.equal(local.memosEnabled,true);
+    assert.equal(local.notificationsEnabled,false);
+    assert.equal(local.edits,undefined);
+    assert.deepEqual(saved().cardModules['card:other.png'],other);
+    get('[data-preset=ancient]').click();await tick();
+    assert.equal(get('#bd-online').checked,false);
+    assert.equal(get('#bd-memo').checked,false);
+  } finally {await f.close();}
+});
+
 test('all genres offer distinct switch sets and apply the matching prompt slots without changing global choices', async () => {
   const f=await fixture({settings:{onlineEnabled:false,thoughtEnabled:false}});
   const extra={
@@ -159,17 +204,14 @@ test('all genres offer distinct switch sets and apply the matching prompt slots 
   };
   try {
     const panel=await f.app.openManager({tab:'modules'});
-    const root=f.dom.window.document.querySelector('.bam-preset-picker');
+    const root=f.dom.window.document.querySelector('.bam-module-presets');
     const buttons=root.querySelectorAll('.bam-preset-grid button');
     assert.equal(buttons.length,Object.keys(extra).length);
     for (const button of buttons) {
       const {preset}=button.dataset;
       const enabled=['say','think','scene',...extra[preset].split(' ')];
-      root.querySelector('summary').click();
       button.querySelector('strong').click();
       await tick();
-      assert.equal(root.open,false);
-      assert.equal(button.getAttribute('aria-pressed'),'true');
       assert.equal(button.querySelector('small').textContent,enabled.length+' 项');
       for (const {id,key} of MODULES) {
         const on=enabled.includes(id) || id==='image';
@@ -180,10 +222,8 @@ test('all genres offer distinct switch sets and apply the matching prompt slots 
       assert.equal(f.context.extensionSettings.dialogue_renderer.onlineEnabled,false);
       assert.equal(f.context.extensionSettings.dialogue_renderer.thoughtEnabled,false);
     }
-    root.querySelector('[data-preset=global]').click();await tick();
-    assert.deepEqual(f.context.extensionSettings.dialogue_renderer.cardModules,{});
-    assert.doesNotMatch(f.prompts.get(PROMPT_IDS.say).text,/@think:/);
-    assert.equal(f.prompts.get(PROMPT_IDS.chat).text,'');
+    assert.equal(root.querySelector('[data-preset=global]'),null);
+    assert.deepEqual(Object.keys(f.context.extensionSettings.dialogue_renderer.cardModules),['card:card.png']);
   } finally { await f.close(); }
 });
 
@@ -212,16 +252,16 @@ test('a group owns its preset across speakers, missing identities only edit the 
     assert.equal(preview(),prompt());
     await switchChat({characterId:undefined});
     assert.equal(panel.getSettings().onlineEnabled,false);
-    assert.equal(context.extensionSettings.dialogue_renderer.cardModules['group:0'].preset,'ancient');
+    assert.equal(context.extensionSettings.dialogue_renderer.cardModules['group:0'].newsEnabled,true);
     await switchChat({groupId:null});
-    assert.equal(get('.bam-preset-picker').hidden,true);
+    assert.equal(get('.bam-preset-grid').hidden,true);
     assert.equal(panel.getSettings().onlineEnabled,true);
     assert.match(prompt(),/动态、帖子、新闻/);
     assert.equal(preview(),prompt());
     get('#bd-scene').click(); await tick();
     assert.equal(context.extensionSettings.dialogue_renderer.sceneEnabled,false);
     await switchChat({characterId:0});
-    assert.equal(get('.bam-preset-picker').hidden,false);
+    assert.equal(get('.bam-preset-grid').hidden,false);
     assert.equal(panel.getSettings().sceneEnabled,false);
     await switchChat({groupId:0});
     assert.equal(panel.getSettings().sceneEnabled,true);
@@ -250,12 +290,14 @@ test('online chat has an independent persisted switch, injection and rendering l
     assert.ok(message.querySelector('.bd-chat'));
     toggle.click(); await tick();
     assert.equal(toggle.checked, false);
-    assert.equal(f.context.extensionSettings.dialogue_renderer.onlineEnabled, false);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.onlineEnabled, true);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.cardModules['card:card.png'].onlineEnabled,false);
     assert.equal(f.prompts.get(online).text, '');
     const normalPrompt = f.prompts.get(PROMPT_ID).text;
     assert.equal(message.querySelector('.bd-chat'), null);
     toggle.click(); await tick();
     assert.equal(f.context.extensionSettings.dialogue_renderer.onlineEnabled, true);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.cardModules['card:card.png'].onlineEnabled,true);
     assert.equal(f.prompts.get(PROMPT_ID).text, normalPrompt);
     assert.match(f.prompts.get(online).text, /@chat:/);
     assert.equal(message.querySelectorAll('.bd-chat,.dc-msg').length, 2);
@@ -360,7 +402,8 @@ test('bank module only injects its static format and shows no current-account le
     assert.equal(bank.querySelector('.bd-bank-ledger'),null);
     bank.querySelector('#bd-bank').click();await tick();
     assert.equal(slot(),'');
-    assert.equal(f.context.extensionSettings.dialogue_renderer.bankEnabled,false);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.bankEnabled,true);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.cardModules['card:card.png'].bankEnabled,false);
     assert.match(f.prompts.get(PROMPT_IDS.chat).text,/@chat:/);
     bank.querySelector('#bd-bank').click();await tick();
     assert.equal(slot(),format);
@@ -921,7 +964,8 @@ test('phone notifications default on for existing installs and toggle separately
     const toggle=doc.querySelector('#bd-notify');
     assert.equal(toggle.checked,true);
     toggle.click(); await tick();
-    assert.equal(f.context.extensionSettings.dialogue_renderer.notificationsEnabled,false);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.notificationsEnabled,true);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.cardModules['card:card.png'].notificationsEnabled,false);
     assert.equal(prompt(),'');
     assert.equal(content.textContent,mes);
     assert.equal(content.querySelector('.bd-lock-card'),null);
@@ -1045,7 +1089,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.4");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.5");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

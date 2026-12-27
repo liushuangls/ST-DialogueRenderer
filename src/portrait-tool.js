@@ -1,15 +1,15 @@
-import { chosenProfile } from "./ai-connection.js?v=2.41.4";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.41.4";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.4";
-import { icon } from "./panel-view.js?v=2.41.4";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.41.4";
-import { lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.41.4";
-import { portraitLore } from "./portrait-lore.js?v=2.41.4";
-import { nameKey } from "./role-rules.js?v=2.41.4";
-import { pickPortrait } from "./pool-picker.js?v=2.41.4";
-import { imageProfiles, modelLabel } from "./image-routes.js?v=2.41.4";
-import { naiModelLabel } from "./nai-templates.js?v=2.41.4";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.4";
+import { chosenProfile } from "./ai-connection.js?v=2.41.5";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.41.5";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.5";
+import { icon } from "./panel-view.js?v=2.41.5";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.41.5";
+import { lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.41.5";
+import { portraitLore } from "./portrait-lore.js?v=2.41.5";
+import { nameKey } from "./role-rules.js?v=2.41.5";
+import { pickPortrait } from "./pool-picker.js?v=2.41.5";
+import { imageProfiles, modelLabel } from "./image-routes.js?v=2.41.5";
+import { naiModelLabel } from "./nai-templates.js?v=2.41.5";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.5";
 
 // Model choices belong to this designer only. Keep the saved default available while templates load.
 function bindPortraitModels(pane,service,signal,refresh) {

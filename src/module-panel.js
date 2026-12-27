@@ -1,12 +1,12 @@
-import { bindImagePanel } from "./image-panel.js?v=2.41.4";
-import { connectionProfiles } from "./ai-connection.js?v=2.41.4";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.41.4";
-import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.41.4";
-import { STICKER_SCOPE, getCurrentContext, storyCardScope } from "./context.js?v=2.41.4";
-import { MODULE_PRESETS, PRESET_MODULES, selectPreset } from "./module-presets.js?v=2.41.4";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.41.4";
-import { decorateMessage } from "./dom-renderer.js?v=2.41.4";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.41.4";
+import { bindImagePanel } from "./image-panel.js?v=2.41.5";
+import { connectionProfiles } from "./ai-connection.js?v=2.41.5";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.41.5";
+import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.41.5";
+import { STICKER_SCOPE, getCurrentContext, storyCardScope } from "./context.js?v=2.41.5";
+import { MODULE_PRESETS, PRESET_MODULES } from "./module-presets.js?v=2.41.5";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.41.5";
+import { decorateMessage } from "./dom-renderer.js?v=2.41.5";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.41.5";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -166,82 +166,47 @@ function bindStickers(root, panel) {
 }
 
 function bindPresets(root,panel) {
-  const labels = {say:'对白',think:'心声',scene:'场景',letter:'书信',memo:'日记',moment:'朋友圈',post:'社交媒体',trend:'热搜',bank:'银行'};
-  const list = ids => ids.map(key=>'<span>'+labels[key]+'</span>').join('、');
-  const choices = Object.entries(MODULE_PRESETS).map(([id,{name,only,off}])=>`
-    <button type="button" data-preset="${id}">
-      <span class="bam-line"><strong>${name}</strong><small></small></span>
-      <small>${only ? '只开'+list(only) : off.length ? '关闭'+list(off) : '都市、校园等，全部开启'}</small>
-    </button>`);
-  root.innerHTML = `<div class="bam-list-head"><strong>模块预设</strong>
+  const choices = Object.entries(MODULE_PRESETS).map(([id,{name,flags,count}])=>{
+    const names = PRESET_MODULES.filter(m=>flags[m.key]).map(m=>m.name).join('、');
+    return `<button type="button" data-preset="${id}" title="${names}" aria-label="套用${name}模板，开启 ${count} 项">
+      <strong>${name}</strong><small>${count} 项</small>
+    </button>`;
+  });
+  root.innerHTML = `<div class="bam-list-head"><strong>套用模板</strong>
       <span class="bam-preset-target">${icon('card')}<span></span></span>
     </div>
-    <details class="bam-preset-picker bam-options">
-      <summary><strong class="bam-grow"></strong><small></small></summary>
-      <button type="button" data-preset="global">恢复跟随全局</button>
-      <div class="bam-preset-grid" role="group" aria-label="题材预设">${choices.join('')}</div>
-    </details>
-    <div class="bam-line"><small class="bam-grow" id="bam-preset-hint" role="status"></small>
-      <button type="button" class="bam-preset-reset" hidden>恢复预设</button>
-    </div>
-    <small role="alert" data-state="error"></small>`;
+    <div class="bam-preset-grid" role="group" aria-label="套用模块模板">${choices.join('')}</div>
+    <small id="bam-preset-hint" role="status"></small>`;
   const target = root.querySelector('.bam-preset-target span');
-  const picker = root.querySelector('details');
-  const summary = picker.querySelector('summary');
+  const grid = root.querySelector('.bam-preset-grid');
   const hint = root.querySelector('#bam-preset-hint');
-  const reset = root.querySelector('.bam-preset-reset');
-  const error = root.querySelector('[role=alert]');
-  let scope, preset;
-  function update(settings) {
+  let scope;
+  grid.onclick = async event => {
+    const option = event.target.closest('[data-preset]');
+    if (!option) return;
+    const template = MODULE_PRESETS[option.dataset.preset];
+    const current = scope;
+    try {
+      if (!current || current !== storyCardScope()) throw new Error('请先打开角色卡或群聊，再选择模板。');
+      await panel.updateSettings(template.flags);
+      if (current === scope) hint.textContent = '已套用「'+template.name+'」，可以继续调整下方开关。';
+    } catch (error) {
+      hint.dataset.state = 'error';
+      hint.textContent = error.message;
+    }
+  };
+  return () => {
     const ctx = getCurrentContext();
-    const next = storyCardScope(ctx);
-    if (next !== scope) { error.textContent = ''; picker.open = false; }
-    scope = next;
-    const entry = settings.cardModules[scope];
-    preset = entry?.preset ?? 'global';
-    const edits = entry?.edits[preset] || {};
-    const count = Object.keys(edits).length;
+    scope = storyCardScope(ctx);
     const isGroup = scope.startsWith('group:');
     const name = isGroup ? ctx.groups?.find(g=>String(g.id)===String(ctx.groupId))?.name || ctx.groupId
       : ctx.characters?.[ctx.characterId]?.name || ctx.name2 || scope.slice(5);
-    target.title = target.textContent = !scope ? '全局设置' : isGroup ? '群聊 · '+name : name;
-    picker.hidden = !scope;
-    summary.querySelector('strong').textContent = MODULE_PRESETS[preset]?.name || '跟随全局';
-    summary.querySelector('small').textContent = '已选 '+PRESET_MODULES.filter(m=>settings[m.key]).length+' 项';
-    for (const button of picker.querySelectorAll('[data-preset]')) {
-      const id = button.dataset.preset;
-      button.setAttribute('aria-pressed',String(id===preset));
-      if (id==='global') button.hidden = preset==='global';
-      else button.querySelector('small').textContent = Object.keys(entry?.edits[id] || {}).length
-        ? '已调整' : MODULE_PRESETS[id].count+' 项';
-    }
-    reset.hidden = !count;
-    const local = isGroup ? '本群' : '本卡';
-    hint.textContent = !scope ? '当前修改全局开关。打开角色卡或群聊后可单独选预设。'
-      : preset==='global' ? '当前修改全局开关。选择预设后，调整只对'+local+'生效。'
-      : count ? local+'已单独调整 '+count+' 项。'
-      : '调整只对'+local+'生效，每套预设单独保存。';
-    return edits;
-  }
-  async function apply(id, overrides) {
-    error.textContent = '';
-    try {
-      if (scope !== storyCardScope()) throw new Error('聊天已切换，请重新选择预设。');
-      await panel.updateSettings(selectPreset(panel.getSettings(),scope,id,overrides));
-    } catch (e) {
-      update(panel.getSettings());
-      error.textContent = e.message;
-    }
-  }
-  picker.onclick = event => {
-    const option = event.target.closest('[data-preset]');
-    if (!option) return;
-    picker.open = false;
-    summary.focus();
-    if (option.dataset.preset !== preset) apply(option.dataset.preset);
+    target.title = target.textContent = !scope ? '默认设置' : isGroup ? '群聊 · '+name : name;
+    grid.hidden = !scope;
+    delete hint.dataset.state;
+    hint.textContent = !scope ? '当前修改默认开关。打开角色卡或群聊后可单独设置。'
+      : '点模板替换'+(isGroup ? '本群' : '本卡')+'的开关。手动调整不会修改模板。';
   };
-  reset.onclick = () => apply(preset,{});
-  return update;
 }
 
 export function bindModules(panel) {
@@ -330,7 +295,7 @@ export function bindModules(panel) {
   }
   function update() {
     const settings = panel.getSettings();
-    const edits = updatePresets(settings);
+    updatePresets();
     updateProfiles();
     panel._updatePromptMode();
     mask.checked = settings.thoughtMaskEnabled;
@@ -342,7 +307,6 @@ export function bindModules(panel) {
       : '总开关已关闭。这里可以预览和设置，开启总开关后生效。';
     for (const module of MODULES) {
       const card = cardFor(module);
-      card.classList.toggle('bam-module-edited',Object.hasOwn(edits,module.key));
       card.querySelector(':scope > .bam-line > [role=switch]').checked = settings[module.key];
       const note = card.querySelector('.bam-prompt-mode');
       if (note) note.textContent = combinedPrompt(settings)
