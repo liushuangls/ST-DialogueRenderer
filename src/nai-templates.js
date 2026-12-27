@@ -1,9 +1,9 @@
-import { bindStyleReview } from "./nai-review.js?v=2.41.2";
-import { importExplore, importTemplate } from "./nai-import.js?v=2.41.2";
-import { imageErrorMessage } from "./image-service.js?v=2.41.2";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.2";
+import { bindStyleReview } from "./nai-review.js?v=2.41.3";
+import { exploreURL, importExplore, importTemplate } from "./nai-import.js?v=2.41.3";
+import { imageErrorMessage } from "./image-service.js?v=2.41.3";
+import { defaultNegative, defaultSampling, negativeLimit, newStyleChoices, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.41.3";
 
-import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.2";
+import { bindStyleBrowser, cover, label } from "./nai-library.js?v=2.41.3";
 export {label as naiModelLabel};
 const fields={sampler:'采样器',noise_schedule:'噪声调度',steps:'步数',scale:'CFG',cfg_rescale:'CFG Rescale'};
 
@@ -179,7 +179,7 @@ export function bindTemplates(root,panel,changed) {
         <input class="bam-nai-url" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://novelai.net/explore/image/…">
       </label>
       <div class="bam-line">
-        <small class="bam-grow">仅在本机读取公开作品，确认后再保存。</small>
+        <small class="bam-grow">保存时记录作品编号，方便以后打开原作和补词。</small>
         <button type="button" class="bam-nai-read">读取链接</button>
       </div>
     </div>
@@ -192,6 +192,11 @@ export function bindTemplates(root,panel,changed) {
           <label>模板名称<input class="bam-nai-name" type="text" maxlength="64" autocomplete="off"></label>
           <label>模型版本<select class="bam-nai-version"></select></label>
         </div>
+      </div>
+      <div class="bam-line bam-nai-source" hidden>
+        <div class="bam-grow"><small></small><span></span><a target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">打开原作 ↗</a></div>
+        <button type="button" class="bam-nai-copy">复制链接</button>
+        <button type="button" class="bam-nai-recheck">检查新词</button>
       </div>
       <div class="bam-nai-review" hidden></div>
       <label>画师串<textarea class="bam-nai-tags" maxlength="4000" rows="3" spellcheck="false" placeholder="例如 1.2::artist:...::"></textarea></label>
@@ -245,7 +250,42 @@ export function bindTemplates(root,panel,changed) {
     summary.textContent=selected===service.config.styleId?'':'已选择「'+row.name+'」，点「保存设置」生效。';
   }});
   const review=bindStyleReview(panel,browse,editor,checkTemplates);
-  const draftKey=()=>JSON.stringify([...editor.querySelectorAll('input,textarea,select')].map(field=>field.value));
+  const sourceBox=find('.bam-nai-source'),sourceLink=sourceBox.querySelector('a');
+  const copy=find('.bam-nai-copy'),recheck=find('.bam-nai-recheck');
+  function showSource({importSource,id}) {
+    const linked=importSource?.kind==='explore';
+    sourceBox.hidden=!importSource;
+    sourceLink.hidden=copy.hidden=!linked;
+    recheck.hidden=!linked || !id;
+    sourceLink.removeAttribute('href');
+    if (linked) sourceLink.href=exploreURL(importSource);
+    sourceBox.querySelector('small').textContent=linked?'来源 · NovelAI Explore':'来源 · 原图文件';
+    sourceBox.querySelector('span').textContent=importSource?.name || '';
+  }
+  copy.onclick=async()=>{
+    const row=editing;
+    clearNote();
+    try {
+      await doc.defaultView.navigator.clipboard.writeText(exploreURL(row.importSource));
+      if (row===editing) note.textContent='原作链接已复制。';
+    } catch {
+      if (row===editing) note.textContent='浏览器未允许复制，请长按「打开原作」复制链接。';
+    }
+  };
+  recheck.onclick=()=>run('正在从原作品检查可补充的标签…',async()=>{
+    const row=editing;
+    if (!row?.id || review.busy) throw new Error('请先等待当前补选完成。');
+    const fresh=await importExplore(doc,exploreURL(row.importSource),{checkOnly:true});
+    if (row!==editing || !view || view.signal.aborted) return ()=>{};
+    if (fresh.issue==='missing' || fresh.issue==='unreadable') throw new Error('原作的生成信息不可用，已保留当前模板。');
+    const result=newStyleChoices(style.value,review.options,fresh);
+    return ()=>{
+      if (result) review.show({...row,styleOptions:result.options});
+      note.textContent=result?'发现 '+result.count+' 个新词，已加入备选。点「保存模板」后保留。':'已核对原作，没有新的画风词。';
+      reveal();
+    };
+  });
+  const draftKey=()=>JSON.stringify([review.options,...[...editor.querySelectorAll('input,textarea,select')].map(field=>field.value)]);
   let originalDraft;
   launcher.onclick=()=>{
     if (view || pending) return;
@@ -343,8 +383,9 @@ export function bindTemplates(root,panel,changed) {
     style.value=row.style || '';
     negative.value=row.negative ?? defaultNegative;
     advanced.show(row);
-    originalDraft=draftKey();
+    showSource(row);
     review.show(row);
+    originalDraft=draftKey();
     checkTemplates();
     find('.bam-nai-delete').hidden=!row.id || !row.disabled;
     const warning={
@@ -417,7 +458,7 @@ export function bindTemplates(root,panel,changed) {
     void run('正在本机读取图片…',async()=>{
       try {
         const row=await importTemplate(doc,file);
-        return ()=>edit({...row,name:file.name.replace(/\.[^.]+$/,'').slice(0,64)});
+        return ()=>edit({...row,name:row.importSource.name.replace(/\.[^.]+$/,'').slice(0,64)});
       } catch (error) {
         if (error.name==='Error') throw error;
         throw new Error('图片读取失败，请检查文件是否完整，或重新选择 PNG、JPEG、WebP 原图。');
@@ -440,7 +481,11 @@ export function bindTemplates(root,panel,changed) {
       const response=await post('templates',{includeDisabled:true});
       if (editing!==original) return ()=>{};
       rows=response.items;
-      if (!id && review.options) {
+      if (!id && original.importSource) {
+        if (!response.canKeepSource) throw new Error('请先更新绘境服务端，避免丢失模板来源。');
+        draft.importSource=original.importSource;
+      }
+      if (review.options && review.options!==original.styleOptions) {
         if (!response.canKeepOptions) throw new Error('请先更新绘境服务端，避免丢失备选标签。');
         draft.styleOptions=review.options;
       }

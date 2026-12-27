@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.2";
-import { mergeAppearance } from "../src/appearance.js?v=2.41.2";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.41.2";
-import { imageHost } from "./image-host.js?v=2.41.2";
-import { contentId } from "../src/portrait-sources.js?v=2.41.2";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.3";
+import { mergeAppearance } from "../src/appearance.js?v=2.41.3";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.41.3";
+import { imageHost } from "./image-host.js?v=2.41.3";
+import { contentId } from "../src/portrait-sources.js?v=2.41.3";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.41.2";
-import { importExplore } from "../src/nai-import.js?v=2.41.2";
-import { AvatarDB } from "../src/storage.js?v=2.41.2";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.2";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.2";
-import { parseDialogueLine } from "../src/protocol.js?v=2.41.2";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.2";
-import { createExtension } from "../src/extension.js?v=2.41.2";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.2";
+import { ImageService } from "../src/image-service.js?v=2.41.3";
+import { importExplore } from "../src/nai-import.js?v=2.41.3";
+import { AvatarDB } from "../src/storage.js?v=2.41.3";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.3";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.3";
+import { parseDialogueLine } from "../src/protocol.js?v=2.41.3";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.3";
+import { createExtension } from "../src/extension.js?v=2.41.3";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.3";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.2";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.2";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.3";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.3";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.2");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.3");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -2707,7 +2707,7 @@ test('NAI reference choices survive a refresh and WebP alpha checks ignore metad
   } finally {host.restore();await f.close();}
 });
 
-test('Explore import previews a public style locally and only saves the chosen tags and thumbnail after confirmation',async()=>{
+test('Explore import keeps a canonical work ID with its thumbnail, including after a rename',async()=>{
   const f=await fixture();
   const host=imageHost(f.context);
   try {
@@ -2774,7 +2774,7 @@ test('Explore import previews a public style locally and only saves the chosen t
     find('.bam-nai-store').click();
     await tick();
     assert.equal(host.templateRequests.length,1);
-    assert.deepEqual(host.templateRequests[0].body,{name:'冬日',model:'nai-diffusion-5-full',
+    assert.deepEqual(host.templateRequests[0].body,{name:'冬日',model:'nai-diffusion-5-full',importSource:{kind:'explore',id},
       artists:'',style:'anime coloring, 1.2::year 2025 ::',preview:'ZmFrZQ==',negative:'watermark, film grain',
       styleOptions:{source:'anime coloring, 1.2::year 2025 ::, fuzzy shading',words:['fuzzy shading']},
       sampling:{sampler:'k_euler_ancestral',noise_schedule:'karras',steps:23,scale:5,cfg_rescale:0}});
@@ -2798,6 +2798,13 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.equal(find('.bam-nai-tags').value,'');
     assert.equal(find('.bam-nai-style').value,'anime coloring, 1.2::year 2025 ::');
     find('.bam-nai-tags').value='artist:example';
+    assert.equal(find('.bam-nai-source a').href,link);
+    assert.equal(find('.bam-nai-source a').getAttribute('referrerpolicy'),'no-referrer');
+    let copied;
+    Object.defineProperty(win.navigator,'clipboard',{value:{writeText:async text=>{copied=text;}}});
+    find('.bam-nai-copy').click();await tick();
+    assert.equal(copied,link);
+    find('.bam-nai-name').value='新名字';
     const change=(selector,value)=>{
       find(selector).value=value;
       find(selector).dispatchEvent(new win.Event('change',{bubbles:true}));
@@ -2825,6 +2832,9 @@ test('Explore import previews a public style locally and only saves the chosen t
     assert.deepEqual(host.templateRequests[1].body.sampling,{sampler:'k_dpmpp_2m',noise_schedule:'exponential',steps:32,scale:5.7,cfg_rescale:0.39});
     assert.equal(host.templateRequests[1].body.negative,'');
     find('.bam-nai-edit').click();
+    assert.equal(find('.bam-nai-name').value,'新名字');
+    assert.equal(find('.bam-nai-source a').href,link);
+    assert.equal(requests.length,4);
     assert.equal(find('.bam-nai-negative').value,'');
     assert.equal(find('.bam-nai-advanced').open,false);
     assert.equal(find('[name=steps]').value,'32');
@@ -3118,6 +3128,8 @@ test('NAI style selection and import control the model and scope tag instruction
     await selectFile(new Blob([jpeg,'NovelAI Diffusion V4.5 4BDE2A90',meta]));
     assert.equal(host.templateRequests.length,0);
     assert.equal(find('.bam-nai-name').value,'绘境测试');
+    assert.equal(find('.bam-nai-source span').textContent,'绘境测试.jpg');
+    assert.ok(find('.bam-nai-source a').hidden && find('.bam-nai-recheck').hidden);
     assert.equal(find('.bam-nai-tags').value,'1.2::artist:example::');
     assert.equal(find('.bam-nai-style').value,'1.2::anime coloring::, film grain');
     assert.equal(find('.bam-nai-negative').value,'lowres, blurry');
@@ -3137,6 +3149,7 @@ test('NAI style selection and import control the model and scope tag instruction
     assert.equal(host.templateRequests.length,1);
     assert.equal(host.templateRequests[0].body.preview,'ZmFrZQ==');
     assert.equal(host.templateRequests[0].body.artists,'1.2::artist:example::');
+    assert.deepEqual(host.templateRequests[0].body.importSource,{kind:'file',name:'绘境测试.jpg'});
     assert.equal(host.templateRequests[0].body.style,'1.2::anime coloring::, film grain');
     assert.equal(host.templateRequests[0].body.negative,'lowres, blurry');
     assert.equal(host.templateRequests[0].body.sampling.sampler,'k_dpmpp_2m_sde');
@@ -3478,6 +3491,53 @@ test('NAI imports ask the configured chat only about ambiguous terms, merge loca
     q('.bam-nai-suggestions button:first-child').click();
     assert.equal(q('.bam-nai-style').value,'1.3::anime coloring::');
     assert.equal(calls.length,4);
+    assert.equal(host.requests.length,0);
+  } finally {host.restore();await f.close();}
+});
+
+test('checking an Explore source only offers missing tags, leaving edits, unchecked choices and saved settings intact',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window,doc=win.document,id='ab123456-1234-4321-8000-0123456789ab';
+    const find=s=>doc.querySelector('.bam-gallery-overlay '+s);
+    const saved={name:'原名',model:'nai-diffusion-5-full',artists:'artist:mine',style:'1.2::anime coloring::',
+      negative:'my own UC',importSource:{kind:'explore',id},styleOptions:{source:'1.2::anime coloring, fuzzy shading::',words:['1.2::fuzzy shading::']}};
+    await f.app.controller.imageService.post('nai-save',saved);
+    host.settings.api.format='novelai';
+    const oldFetch=globalThis.fetch,requests=[];
+    let missing=false;
+    globalThis.fetch=async (url,options)=>{
+      if (!url.startsWith('https://explore.novelai.net/')) return oldFetch(url,options);
+      requests.push(url);
+      if (missing) return new Response(null,{status:404});
+      const meta={Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:{
+        prompt:'artist:new, 1.2::anime coloring, fuzzy shading, smooth shading::, 1girl, new lighting',
+        uc:'different negative',steps:12}};
+      return Response.json({id,title:'new',image:{nai_metadata:meta}});
+    };
+    await f.app.openManager({tab:'gallery'});await tick();
+    doc.querySelector('.bam-nai-open').click();
+    find('.bam-nai-grid button:last-child').click();find('.bam-nai-edit').click();
+    assert.equal(requests.length,0);
+    find('.bam-nai-recheck').click();await tick();
+    assert.deepEqual(requests,['https://explore.novelai.net/post/'+id]);
+    assert.match(find('.bam-nai-note').textContent,/发现 2 个/);
+    assert.equal(find('.bam-nai-style').value,saved.style);
+    assert.equal(find('.bam-nai-tags').value,saved.artists);
+    assert.equal(find('.bam-nai-negative').value,saved.negative);
+    assert.equal(find('.bam-nai-suggestions summary').textContent,'备选标签 · 已选 0 / 3');
+    find('.bam-nai-recheck').click();await tick();
+    assert.match(find('.bam-nai-note').textContent,/没有新的/);
+    missing=true;
+    find('.bam-nai-recheck').click();await tick();
+    assert.match(find('.bam-nai-note').textContent,/找不到公开作品/);
+    assert.equal(host.templateRequests.length,1);
+    find('.bam-nai-suggestions button:nth-child(2)').click();
+    assert.equal(find('.bam-nai-style').value,'1.2::anime coloring, smooth shading::');
+    find('.bam-nai-store').click();await tick();
+    assert.equal(host.templateRequests[1].body.styleOptions.words.length,3);
+    find('.bam-nai-edit').click();
+    assert.equal(find('.bam-nai-suggestions summary').textContent,'备选标签 · 已选 1 / 3');
     assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });

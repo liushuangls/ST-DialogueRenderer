@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.2";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.2";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.3";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.3";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.41.2";
-import { registerImages } from "../server/index.mjs?v=2.41.2";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.41.2";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.41.2";
-import { openaiImages } from "../server/openai-images.mjs?v=2.41.2";
-import { publicError } from "../server/errors.mjs?v=2.41.2";
+import { toWebP } from "../server/webp.mjs?v=2.41.3";
+import { registerImages } from "../server/index.mjs?v=2.41.3";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.41.3";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.41.3";
+import { openaiImages } from "../server/openai-images.mjs?v=2.41.3";
+import { publicError } from "../server/errors.mjs?v=2.41.3";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -1838,4 +1838,37 @@ test('unselected style candidates stay in the private library, never in the rend
   assert.equal((await send('generate',{...payload,id:nextId})).code,202);
   await result(nextId);
   assert.ok(JSON.parse(network.at(-1).options.body).input.includes(source));
+});
+
+test('template origins persist privately and never become URL fields or generation parameters',async t=>{
+  const {send,api,mount,result,network}=await fixture(t);
+  const draft={name:'初雪',model:naiV5,artists:'artist:sample',preview:webp.toString('base64')};
+  const source={kind:'explore',id:'ab123456-1234-4321-8000-0123456789ab'};
+  for (const bad of [null,{},'https://example.org/',{kind:'file',name:'../private.png'},
+    {kind:'file',name:'C:\\folder\\file.png'}, {kind:'file',name:'secret\n.png'},
+    {kind:'url',id:source.id},{...source,id:source.id+'?token=private'}]) {
+    assert.equal((await send('nai-save',{...draft,importSource:bad})).code,400);
+  }
+  const created=(await send('nai-save',{...draft,importSource:{...source,id:source.id.toUpperCase(),url:'https://example.org/?secret'}})).body;
+  assert.deepEqual(created.importSource,source);
+  const file={kind:'file',name:'雨后.png'};
+  const fromFile=(await send('nai-save',{...draft,importSource:{...file,path:'/private'}})).body;
+  assert.deepEqual(fromFile.importSource,file);
+  assert.equal((await send('nai-save',{...created,importSource:file})).code,409);
+  const changed=(await send('nai-save',{...draft,id:created.id,revision:created.revision,name:'改名'})).body;
+  assert.deepEqual(changed.importSource,source);
+  const paused=(await send('nai-status',{id:changed.id,revision:changed.revision,disabled:true})).body;
+  assert.deepEqual(paused.importSource,source);
+  const lib=(await mount()('one','nai-templates',{includeDisabled:true})).body;
+  assert.equal(lib.canKeepSource,true);
+  assert.deepEqual(lib.items.find(r=>r.id===created.id).importSource,source);
+  assert.deepEqual((await api('two','nai-templates',{includeDisabled:true})).body.items,[]);
+  assert.equal((await send('nai-templates')).body.items[0].importSource,undefined);
+  await send('nai-status',{id:changed.id,revision:paused.revision,disabled:false});
+  const settings=(await send('settings')).body;
+  await send('settings',{save:{...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'test-nai'},
+    revision:settings.api.revision,styleId:created.id}});
+  assert.equal((await send('generate',payload)).code,202);
+  await result();
+  assert.doesNotMatch(network.at(-1).options.body,/ab123456|importSource|example.org/);
 });

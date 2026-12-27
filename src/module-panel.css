@@ -249,6 +249,14 @@
 #bam-panel .bam-nai-ident { display:grid;grid-template-columns:30% minmax(0,1fr);gap:12px }
 #bam-panel .bam-nai-ident img { width:100%;align-self:center;max-height:172px;object-fit:contain;border-radius:10px }
 #bam-panel .bam-nai-ident>div { display:grid;gap:8px }
+#bam-panel .bam-nai-source { background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:8px 10px;overflow-wrap:anywhere }
+#bam-panel .bam-nai-source :is(span,a) { color:var(--ink);font-size:13px;font-weight:550 }
+#bam-panel .bam-nai-source a { display:inline-block;color:var(--accent);padding-block:3px;text-decoration:none }
+#bam-panel .bam-nai-source .bam-nai-recheck { background:var(--tint);border-color:transparent;color:var(--accent) }
+@media(max-width:420px) {
+  #bam-panel .bam-nai-source button { padding-inline:7px }
+  #bam-panel .bam-nai-source .bam-grow small { font-size:11px }
+}
 #bam-panel .bam-nai-editor { display:grid;grid-template-columns:minmax(0,1fr);gap:10px }
 #bam-panel .bam-nai-advanced summary { text-align:left;padding-block:6px }
 #bam-panel .bam-nai-sampling { margin-top:3px;white-space:normal;overflow-wrap:anywhere }

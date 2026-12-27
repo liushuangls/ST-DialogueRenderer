@@ -1,4 +1,4 @@
-import { inspectStyle, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.2";
+import { inspectStyle, styleFromMetadata, templateSource } from "../server/nai-metadata.mjs?v=2.41.3";
 
 const maxPixels=16*1024*1024;
 const maxBytes=12*1024*1024;
@@ -36,7 +36,13 @@ async function readExplore(path,signal,image=false) {
   }
 }
 
-export async function importExplore(doc,url) {
+export function exploreURL(source) {
+  const origin=templateSource(source);
+  if (origin?.kind!=='explore') throw new Error('没有有效的 Explore 来源');
+  return 'https://novelai.net/explore/image/'+origin.id;
+}
+
+export async function importExplore(doc,url,{checkOnly=false}={}) {
   const id=exploreLink.exec(url.trim())?.[1].toLowerCase();
   if (!id) throw new Error('请粘贴 NovelAI Explore 的作品链接，格式为 https://novelai.net/explore/image/作品编号');
   const signal=AbortSignal.timeout(20000);
@@ -46,11 +52,12 @@ export async function importExplore(doc,url) {
   catch { throw new Error('无法读取作品信息，请改用原图导入。'); }
   if (post?.id!==id || post.deleted || !post.image) throw new Error('作品已删除或不可用，请检查链接。');
   const meta=styleFromMetadata(post.image.nai_metadata,{suggest:true});
+  if (checkOnly && meta.issue!=='missing') return meta;
   const file=await readExplore('blob/'+id,signal,true);
   const name=typeof post.title==='string' && post.title.trim() || 'Explore · '+id.slice(0,8);
   try {
     const row=await importTemplate(doc,file,meta.issue==='missing' ? undefined : meta);
-    return {...row,name:name.slice(0,64)};
+    return {...row,name:name.slice(0,64),importSource:{kind:'explore',id}};
   } catch (error) {
     if (error.name==='Error') throw error;
     throw new Error('无法解码作品预览图，请改用原图导入。');
@@ -93,7 +100,10 @@ export async function importTemplate(doc,file,metadata) {
     let url=canvas.toDataURL('image/webp',0.87);
     if (!url.startsWith('data:image/webp;')) url=canvas.toDataURL('image/jpeg',0.88);
     if (!/^data:image\/(webp|jpeg);base64,/.test(url)) throw new Error('无法制作模板预览图，请重新选图。');
-    return {...meta,preview:url.split(',')[1],previewUrl:url};
+    const name=file.name?.split(/[/\\]/).pop();
+    const importSource=name && templateSource({kind:'file',name});
+    if (file.name && !importSource) throw new Error('无法记录原文件名，请检查文件名后重试。');
+    return {...meta,...(importSource && {importSource}),preview:url.split(',')[1],previewUrl:url};
   } finally {
     bitmap.close();
     canvas.width=canvas.height=0;

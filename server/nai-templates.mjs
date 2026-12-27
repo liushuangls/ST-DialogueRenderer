@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RequestError } from './errors.mjs';
-import { artistTags, naiStyleGroup, naiStyleGroups, negativeLimit, samplingOf, styleTags, validateStyleOptions } from './nai-metadata.mjs';
+import { artistTags, naiStyleGroup, naiStyleGroups, negativeLimit, samplingOf, styleTags, templateSource, validateStyleOptions } from './nai-metadata.mjs';
 import { inspectTemplate, toWebP } from './webp.mjs';
 
 export const naiModels=naiStyleGroups.flatMap(group=>group.models);
@@ -34,8 +34,9 @@ export async function readActiveTemplate(scope,id) {
   return row;
 }
 
-const summary=({id,name,artists,style='',model,negative,sampling,revision,created,disabled=false,randomEligible=true,styleOptions},library=true)=>
-  ({id,name,artists,style,model,negative,sampling,revision,created,disabled,randomEligible,...(library && styleOptions && {styleOptions})});
+const summary=({id,name,artists,style='',model,negative,sampling,revision,created,disabled=false,randomEligible=true,styleOptions,importSource},library=true)=>
+  ({id,name,artists,style,model,negative,sampling,revision,created,disabled,randomEligible,
+    ...(library && styleOptions && {styleOptions}),...(library && importSource && {importSource})});
 
 async function templateIds(scope) {
   try {
@@ -96,7 +97,7 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
       for (const item of items) item.imageCount=styles.get(item.id)?.count ?? 0;
       items.sort((a,b)=>b.imageCount-a.imageCount || a.created-b.created || a.id.localeCompare(b.id));
     }
-    res.json({items,separateStyle:true,advancedSettings:true,canDisable:true,canPool:true,canKeepOptions:true});
+    res.json({items,separateStyle:true,advancedSettings:true,canDisable:true,canPool:true,canKeepOptions:true,canKeepSource:true});
   });
   route('get','/nai-preview/:id',async(scope,req,res)=>{
     const {preview}=await readTemplate(scope,req.params.id);
@@ -115,6 +116,12 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
     const {id,name,model,artists='',style='',revision,preview}=req.body || {};
     const previous=id ? await readTemplate(scope,id) : null;
     if (previous && previous.revision!==revision) throw new RequestError(409,'模板已变更，请刷新');
+    const source=templateSource(req.body.importSource);
+    if (req.body.importSource!==undefined && !source) throw new RequestError(400,'模板来源无效，请重新导入');
+    if (previous?.importSource && source && (previous.importSource.kind!==source.kind ||
+        previous.importSource.id!==source.id || previous.importSource.name!==source.name)) {
+      throw new RequestError(409,'不能改写已有的模板来源，请另行导入');
+    }
     if (typeof name!=='string' || !name.trim() || name.length>64) throw new RequestError(400,'请填写模板名称，最多 64 字');
     if (!naiModels.includes(model)) throw new RequestError(400,'请确认模板使用的 NAI 版本');
     if (previous && previous.model!==model) await protectChoice(scope,(await connections.load(scope)).public,previous,model);
@@ -142,6 +149,7 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
     }
     const template={id:previous?.id ?? randomUUID(),model,name:name.trim(),artists:artists.trim(),style:style.trim(),
       preview:cover,negative,sampling,revision:randomUUID(),created:previous?.created ?? Date.now()};
+    if (previous?.importSource || source) template.importSource=previous?.importSource || source;
     if (req.body.styleOptions!==undefined) {
       template.styleOptions=validateStyleOptions(req.body.styleOptions,style);
       if (!template.styleOptions) throw new RequestError(400,'备选画风标签或权重分组无效，请检查原图后重新导入');

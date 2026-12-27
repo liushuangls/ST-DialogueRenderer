@@ -1,4 +1,4 @@
-import { imageErrorMessage } from "./image-service.js?v=2.41.2";
+import { imageErrorMessage } from "./image-service.js?v=2.41.3";
 
 const labels={queued:'排队中',running:'生成中',failed:'失败',done:'已完成',cancelled:'已取消'};
 const types={avatar:'头像',story:'剧情配图',trial:'外貌试画'};

@@ -5,6 +5,18 @@ export const naiStyleGroups=[
 ];
 export const naiStyleGroup=version=>naiStyleGroups.find(group=>group.version===version);
 
+// Keep a public work ID or a basename. Never retain a pasted URL, its query, or a filesystem path.
+export function templateSource(input) {
+  if (input?.kind==='explore' && typeof input.id==='string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(input.id)) {
+    return {kind:'explore',id:input.id.toLowerCase()};
+  }
+  if (input?.kind==='file' && typeof input.name==='string' && input.name.trim() && input.name.length<=512 &&
+      !/[/\\\u0000-\u001f\u007f]/.test(input.name)) {
+    return {kind:'file',name:input.name};
+  }
+  return null;
+}
+
 // The browser and the legacy inspection route read the same bounded metadata formats.
 const limit = 1024*1024;
 const utf8=new TextDecoder();
@@ -242,6 +254,24 @@ export function mergeStyleChoices(current,source,choices) {
   }
   const extra=weightedTags(source,tag=>selected.has(styleKey(tag)) && !existing.has(styleKey(tag)));
   return [current,extra].filter(Boolean).join(', ');
+}
+
+// A newer dictionary can recognize additional tags. Keep old choices, including
+// deselected ones. Never replace custom text or adopt new terms during a check.
+export function newStyleChoices(current,previous,fresh) {
+  const parsed=fresh.styleSource || fresh.style || '';
+  const oldKeys=styleKeys(previous?.source || '');
+  const active=styleKeys(current);
+  const additions=[...styleKeys(parsed)].filter(k=>!oldKeys.has(k) && !active.has(k));
+  if (!additions.length) return null;
+  const original=weightedTags(parsed,tag=>oldKeys.has(styleKey(tag)));
+  const source=!previous || original===previous.source ? parsed :
+    previous.source+', '+weightedTags(parsed,tag=>additions.includes(styleKey(tag)));
+  const words=[...(previous?.words || []),...additions.map(key=>weightedTags(source,tag=>styleKey(tag)===key))];
+  if (words.length>16) throw new Error('合并后超过 16 个备选标签，已保留原设置。可另行导入新模板。');
+  const options=validateStyleOptions({source,words},current);
+  if (!options) throw new Error('无法完整保留原有权重分组，未修改模板。');
+  return {options,count:additions.length};
 }
 
 function json(text) {
