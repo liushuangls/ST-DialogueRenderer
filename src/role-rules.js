@@ -1,5 +1,5 @@
-import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope } from "./context.js?v=2.41.8";
-import { parseDialogueLine } from "./protocol.js?v=2.41.8";
+import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope } from "./context.js?v=2.41.9";
+import { parseDialogueLine } from "./protocol.js?v=2.41.9";
 
 export const nameKey = value => value.trim().normalize('NFKC').toLowerCase();
 
@@ -29,6 +29,15 @@ export function updateAliases(rule, name, input, assigned = []) {
 
 export function speakerName(name, userName = '') {
   return /^(我|\{\{user\}\})$/i.test(name) ? userName || '我' : name;
+}
+
+// Keep the original room and sender for gallery lookup, even for an attached photo.
+export function isFeedImage(entry, parent, userName) {
+  if (entry.type !== 'image' || !parent) return false;
+  if (!entry.room) return ['moment','post','news'].includes(parent.type);
+  const platform = parent.type === 'moment' ? '朋友圈' : parent.type === 'post' ? parent.platform : null;
+  return !!platform && nameKey(entry.room) === nameKey(platform)
+    && nameKey(speakerName(entry.name,userName)) === nameKey(speakerName(parent.name,userName));
 }
 
 export function roleResolver(context, settings, globalFallback) {

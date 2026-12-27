@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.41.8";
+import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.41.9";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.41.8";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.8";
-import { DialogueController } from "../src/controller.js?v=2.41.8";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.41.8";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.41.9";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.9";
+import { DialogueController } from "../src/controller.js?v=2.41.9";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.41.9";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
@@ -742,6 +742,26 @@ test('profiles group across paragraphs, preserve unknown counts, render real zer
   f.dom.window.close();
 });
 
+test('profile identity labels keep the pinned item without inventing verification or repeating the joined suffix',()=>{
+  const f=fixture();
+  const msg=addMessage(f.document,0,[
+    '@profile:社区|林雪|snow|12|34|5|6|摄影日记',
+    '@account:摄影师、设计师|公开|已关注|杭州|2023年7月加入','',
+    '@profileitem:置顶|周五|**夏日胶片**',
+  ].join('\n'));
+  const raw=msg.innerHTML;
+  const view=decorateMessage(msg,f.assets);
+  assert.deepEqual(view.diagnostics,[]);
+  assert.equal(msg.querySelector('.bd-profile-verified'),null);
+  assert.deepEqual([...msg.querySelectorAll('.bd-profile-meta span')].map(el=>el.textContent),
+    ['摄影师、设计师','杭州','2023年7月加入']);
+  assert.equal(msg.querySelector('.bd-profile-item strong').textContent,'夏日胶片');
+  assert.doesNotMatch(msg.textContent,/@account:|@profileitem:/);
+  view.dispose();
+  assert.equal(msg.innerHTML,raw);
+  f.dom.window.close();
+});
+
 test('post and reply avatars use the active chat history even when the profile is outside the rendering window',()=>{
   const f=fixture();
   const history='@profile:论坛|小雪|snow|32|108|-|-|早上好';
@@ -959,7 +979,8 @@ test('contact dialog aggregates only this conversation and links to the avatar e
   const chat=[
     {mes:'@contact:林雪|小雪|snow|东京|同学|喜欢摄影\n@friend:林雪|已通过|摄影社|你好'},
     {mes:'@chat:林雪|我|先走了\n@chat:摄影社|林雪|群消息\n@chat:摄影社|我|收到\n@chat:别的群|林雪|你好\n@chat:路人|我|另一个人的秘密'},
-    {mes:'@moment:林雪|昨天|日出\n@phone:未接来电|林雪|08:30|-\n@rtc:视频|已挂断|林雪|02:36|-|-'},
+    {mes:'@moment:林雪|昨天|日出\n@image:朋友圈|林雪|-|海岸\n@moment:我|今天|出发\n@image:朋友圈|我|-|车站'},
+    {mes:'@phone:未接来电|林雪|08:30|-\n@rtc:视频|已挂断|林雪|02:36|-|-'},
     {mes:'@contact:林雪|假的|-|-|-|-',is_user:true},
     {mes:'<think>\n@chat:林雪|林雪|隐藏内容\n</think>\n```\n@chat:林雪|林雪|示例\n```'},
     {mes:'@friend:林雪|被删除|-|-\n@chat:林雪|林雪|改天见'},
@@ -977,6 +998,7 @@ test('contact dialog aggregates only this conversation and links to the avatar e
   const dialog=f.document.querySelector('.bd-contact-dialog[open]');
   assert.match(dialog.textContent,/小雪被删除/);
   assert.match(dialog.textContent,/东京/);
+  assert.equal([...dialog.querySelectorAll('.bd-person-line')].some(row=>row.textContent==='朋友圈'),false);
   for (const text of ['共同群聊','摄影社','日出','先走了','改天见','02:36','未接来电']) assert.ok(dialog.textContent.includes(text),text);
   assert.doesNotMatch(dialog.textContent,/另一个人的秘密|别的群|假的|隐藏内容|示例/);
   dialog.querySelector('.dc-msg-avatar').click();
@@ -992,7 +1014,7 @@ test('contact dialog aggregates only this conversation and links to the avatar e
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.41.8");
+  const {MODULES}=await import("../src/modules.js?v=2.41.9");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');
@@ -1177,6 +1199,50 @@ test('image descriptions attach to feeds and news across paragraphs, preserve re
   const noChat=decorateMessage(msg,f.assets,{onlineEnabled:false});
   assert.equal(msg.querySelectorAll('.bd-story-image').length,5);
   noChat.dispose();
+  f.dom.window.close();
+});
+
+test('long-form feed photos preserve stored image keys and keep interactions with the matching author',()=>{
+  const f=fixture();
+  const msg=addMessage(f.document,0,[
+    '@moment:林雪|现在|早餐','','@image:朋友圈|林雪|-|热粥 @frame:square @rating:sfw','',
+    '@like:夏树','@comment:夏树|-|好香','@comment:林雪|夏树|来吃吧',
+    '@post:社区|我|me|刚刚|出门','@image:社区|小陈|-|花园','@stats:1|2|3|4',
+  ].join('\n'));
+  const raw=msg.innerHTML;
+  for (const onlineEnabled of [true,false]) {
+    const calls=[];
+    const imageService={config:{mode:'manual'},picture(scope,entry){
+      calls.push([entry.room,entry.name,entry.participants,entry.text,entry.frame,entry.rating]);
+      return {load:async()=>null};
+    }};
+    const view=decorateMessage(msg,f.assets,{onlineEnabled,userName:'小陈',imageService});
+    assert.deepEqual(view.diagnostics,[]);
+    assert.deepEqual(calls,[['朋友圈','林雪',[],'热粥','square','sfw'],['社区','小陈',[],'花园',undefined,undefined]]);
+    assert.equal(msg.querySelector('.bd-chat'),null);
+    assert.ok(msg.querySelector('.bd-moment .bd-story-image + .bd-post-time + .bd-reactions .bd-likes'));
+    assert.equal(msg.querySelectorAll('.bd-moment .bd-comment').length,2);
+    assert.ok(msg.querySelector('.bd-post .bd-story-image + .bd-reactions .bd-post-stats'));
+    assert.doesNotMatch(msg.textContent,/@like:|@comment:|@stats:/);
+    view.dispose();
+    assert.equal(msg.innerHTML,raw);
+  }
+  f.dom.window.close();
+});
+
+test('a different sender, different room or intervening narrative keeps a chat image separate',()=>{
+  const f=fixture();
+  const msg=addMessage(f.document,0,[
+    '@moment:林雪|现在|早餐','@image:朋友圈|小陈|-|车站',
+    '@moment:林雪|现在|午餐','@image:同学群|林雪|-|春游',
+    '@moment:林雪|现在|晚餐','她打开群聊。','@image:朋友圈|林雪|-|夜景','@receipt:朋友圈|已读',
+  ].join('\n'));
+  const view=decorateMessage(msg,f.assets);
+  assert.deepEqual(view.diagnostics,[]);
+  assert.equal(msg.querySelectorAll('.bd-chat .bd-story-image').length,3);
+  assert.equal(msg.querySelector('.bd-moment .bd-story-image'),null);
+  assert.equal(msg.querySelector('.bd-receipt').textContent,'已读');
+  view.dispose();
   f.dom.window.close();
 });
 

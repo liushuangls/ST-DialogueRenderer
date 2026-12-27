@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.41.8";
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.41.8";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.41.8";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.41.8";
-import { findProfile, profileKey } from "../src/social-profile.js?v=2.41.8";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.41.9";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "../src/config.js?v=2.41.9";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.41.9";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.41.9";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.41.9";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -73,6 +73,8 @@ test('profile lookup is limited to the current story, platform and account and u
   assert.equal(lines,entry+'\n@account:认证|私密|已关注|东京|去年\n@profileitem:置顶|昨日|置顶内容\n@profileitem:帖子|刚刚|第二条\n@profileitem:帖子|昨天|第一条');
   assert.equal(findProfile({chat},{...author,handle:'-'}),null);
   assert.equal(findProfile({chat:[]},author),null);
+  const withIdentity=entry+'\n@account:摄影师|公开|已关注|-|-\n@profileitem:置顶|-|海报';
+  assert.equal(findProfile({chat:[{mes:withIdentity}]},author),withIdentity);
   assert.equal(findProfile({chat:[{mes:entry}]},{...author,handle:'-'}),entry);
   const namesakes=[{mes:entry.replace('snow','-')},{mes:'@post:社区|小雪|othersnow|-|同名'}];
   assert.equal(findProfile({chat:namesakes},author),null);

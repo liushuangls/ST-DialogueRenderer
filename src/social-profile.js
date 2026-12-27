@@ -1,6 +1,6 @@
-import { parseDialogueLine } from "./protocol.js?v=2.41.8";
-import { nameKey, socialLines, speakerName } from "./role-rules.js?v=2.41.8";
-import { button, icon, multilineBody, node } from "./story-cards.js?v=2.41.8";
+import { parseDialogueLine } from "./protocol.js?v=2.41.9";
+import { nameKey, socialLines, speakerName } from "./role-rules.js?v=2.41.9";
+import { button, icon, multilineBody, node } from "./story-cards.js?v=2.41.9";
 
 const handleOf = value => value === '-' ? '' : nameKey(value).replace(/^@/,'');
 const categories = ['帖子','回复','媒体','喜欢'];
@@ -115,10 +115,12 @@ function accountInfo(card, entry) {
     title.append(mark);
   }
   if (entry.relation !== '-') top.append(node(doc,'span','bd-profile-relation',entry.relation));
-  for (const [type,value,suffix] of [['pin',entry.location,''],['calendar',entry.joined,' 加入']]) {
+  if (entry.identity) meta.append(node(doc,'span','bd-profile-identity',entry.identity));
+  const suffix = entry.joined.includes('加入') ? '' : ' 加入';
+  for (const [type,value,ending] of [['pin',entry.location,''],['calendar',entry.joined,suffix]]) {
     if (value === '-') continue;
     const line = node(doc,'span','',icon(doc,type));
-    line.append(value + suffix);
+    line.append(value + ending);
     meta.append(line);
   }
 }

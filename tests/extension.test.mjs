@@ -1,27 +1,27 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.8";
-import { mergeAppearance } from "../src/appearance.js?v=2.41.8";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.41.8";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.41.8";
-import { portraitDownload } from "../server/webp.mjs?v=2.41.8";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.9";
+import { mergeAppearance } from "../src/appearance.js?v=2.41.9";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.41.9";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.41.9";
+import { portraitDownload } from "../server/webp.mjs?v=2.41.9";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.41.8";
-import { contentId } from "../src/portrait-sources.js?v=2.41.8";
+import { imageHost } from "./image-host.js?v=2.41.9";
+import { contentId } from "../src/portrait-sources.js?v=2.41.9";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.41.8";
-import { importExplore } from "../src/nai-import.js?v=2.41.8";
-import { AvatarDB } from "../src/storage.js?v=2.41.8";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.8";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.8";
-import { parseDialogueLine } from "../src/protocol.js?v=2.41.8";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.8";
-import { createExtension } from "../src/extension.js?v=2.41.8";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.8";
+import { ImageService } from "../src/image-service.js?v=2.41.9";
+import { importExplore } from "../src/nai-import.js?v=2.41.9";
+import { AvatarDB } from "../src/storage.js?v=2.41.9";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.9";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.9";
+import { parseDialogueLine } from "../src/protocol.js?v=2.41.9";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.9";
+import { createExtension } from "../src/extension.js?v=2.41.9";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.9";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.8";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.8";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.9";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.9";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -259,7 +259,9 @@ test('a group owns its preset across speakers, missing identities only edit the 
     await switchChat({groupId:null});
     assert.equal(get('.bam-preset-grid').hidden,true);
     assert.equal(panel.getSettings().onlineEnabled,true);
-    assert.match(prompt(),/动态、帖子、新闻/);
+    assert.match(prompt(),/朋友圈动态、帖子、新闻.*两栏 @image:出镜角色\|画面描述/);
+    assert.match(f.prompts.get(PROMPT_IDS.chat).text,/仅私聊和群聊发图用四栏 @image:会话\|发送者/);
+    assert.match(f.prompts.get(PROMPT_IDS.post).text,/职业写入简介/);
     assert.equal(preview(),prompt());
     get('#bd-scene').click(); await tick();
     assert.equal(context.extensionSettings.dialogue_renderer.sceneEnabled,false);
@@ -1092,7 +1094,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.8");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.9");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

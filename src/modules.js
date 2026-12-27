@@ -14,8 +14,8 @@ export const IMAGE_PACING = {
 };
 
 function attachmentRule({momentsEnabled=true,socialEnabled=true,newsEnabled=true}={}) {
-  const feeds = [momentsEnabled && '动态',socialEnabled && '帖子',newsEnabled && '新闻'].filter(Boolean);
-  return feeds.length ? feeds.join('、')+'的配图紧跟原文，放在互动前。' : '';
+  const feeds = [momentsEnabled && '朋友圈动态',socialEnabled && '帖子',newsEnabled && '新闻'].filter(Boolean);
+  return feeds.length ? feeds.join('、')+'的配图紧跟原文，放在互动前。用两栏 @image:出镜角色|画面描述，无人出镜填 -，不加平台名、会话名或作者。' : '';
 }
 
 const imageMoments=(level='medium',settings)=>`根据配图节奏，从以下画面中挑选。
@@ -51,7 +51,7 @@ ${imageMoments(level,settings)}
 
 export const NAI_IMAGE_PROMPT = {
   id:'imageNai', name:'NAI 剧情图片',
-  chatPrompt:'聊天发图沿用剧情图片的场景和人物分组，发送者不一定出镜。格式为 @image:会话|发送者|出镜角色|中文图注 @frame:square @nai:场景提示词;人物标签',
+  chatPrompt:'仅私聊和群聊发图用四栏 @image:会话|发送者|出镜角色|中文图注 @frame:square @nai:场景提示词;人物标签。沿用剧情图片的场景和人物分组，发送者不一定出镜。',
   prompt:naiPrompt(),
 };
 
@@ -67,7 +67,7 @@ ${imageMoments(level,settings)}
 
 export const ROUTED_IMAGE_PROMPT={
   id:'imageRouted',name:'分类配图',
-  chatPrompt:'聊天发图用 @image:会话|发送者|出镜角色|中文画面描述 @frame:square @rating:sfw，分类、画幅与追加提示词按剧情图片规则逐张选择。发送者不一定出镜。',
+  chatPrompt:'仅私聊和群聊发图用四栏 @image:会话|发送者|出镜角色|中文画面描述 @frame:square @rating:sfw，分类、画幅与追加提示词按剧情图片规则逐张选择。发送者不一定出镜。',
   prompt:routedPrompt(),
 };
 
@@ -166,7 +166,7 @@ export const MODULES = [
 @friend:姓名|收到申请|来源|验证消息
 状态可换发出申请、已通过、已拒绝、已拉黑、被拉黑、已删除、被删除。` },
   { id:'image', key:'imagesEnabled', name:'剧情图片', icon:'image', hint:'聊天发图、动态配图与剧情插图',
-    chatPrompt:'聊天发图用 @image:会话|发送者|出镜角色|画面描述 @frame:square，按构图选择画幅，发送者不一定出镜。',
+    chatPrompt:'仅私聊和群聊发图用四栏 @image:会话|发送者|出镜角色|画面描述 @frame:square，按构图选择画幅，发送者不一定出镜。',
     previewLabel:'插图',
     sample:'@image:-|雨后的书店门口，蓝伞靠着木门，玻璃上挂着水珠。',
     examples:[['聊天','@image:摄影社|林雪|陈砚|陈砚站在书店窗前，举着刚买的画册。']],
@@ -225,7 +225,7 @@ export const MODULES = [
 @stats:8|12|246|3,120
 @postreply:陈砚|chenyan|下次带上三脚架！`,
     prompt:`[社交媒体]
-剧情中的社交平台，每条一行，内容中换行用 \\n。未知填 -，勿代用户发布或互动。仅查看主页时写资料，账号信息和条目按需紧跟主页。未认证填 -，公开可换成私密，关系如互相关注、关注了你、已拉黑。置顶可换成帖子、回复、媒体或喜欢。
+剧情中的社交平台，每条一行，内容中换行用 \\n。未知填 -，勿代用户发布或互动。仅查看主页时写资料，账号信息和条目按需紧跟主页。认证栏只填「认证」或 -，职业写入简介。公开可换成私密，关系如互相关注、关注了你、已拉黑。置顶可换成帖子、回复、媒体或喜欢。
 @profile:平台|昵称|账号|关注数|粉丝数|作品数|获赞数|简介
 @account:认证|公开|关注关系|所在地|加入时间
 @profileitem:置顶|时间|内容

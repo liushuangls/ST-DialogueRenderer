@@ -1,6 +1,6 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.41.8";
+import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.41.9";
 
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.41.8";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.41.9";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -173,7 +173,11 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     if (requiresWholeUnits(entry.currency) && entry.cents%100) return invalid(entry.currency+' 金额需为整数');
   }
   if (type === 'account') {
-    if (!['认证','已认证','未认证','-'].includes(entry.verified)) return invalid('认证状态应为认证、未认证或 -');
+    // Some profiles give a profession in the badge field. Display it without claiming verification.
+    if (!['认证','已认证','未认证','-'].includes(entry.verified)) {
+      entry.identity = entry.verified;
+      entry.verified = '-';
+    }
     if (!['私密','公开','-'].includes(entry.privacy)) return invalid('账号可见性应为私密、公开或 -');
   }
   if (type === 'profileitem' && !['置顶','帖子','回复','媒体','喜欢'].includes(entry.category)) {

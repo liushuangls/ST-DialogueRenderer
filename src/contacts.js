@@ -1,6 +1,7 @@
-import { parseDialogueLine, receiptTypes } from "./protocol.js?v=2.41.8";
-import { nameKey, roleResolver, socialLines, speakerName } from "./role-rules.js?v=2.41.8";
-import { icon, node } from "./story-cards.js?v=2.41.8";
+import { parseDialogueLine, receiptTypes } from "./protocol.js?v=2.41.9";
+import { isFeedImage, nameKey, roleResolver, socialLines, speakerName } from "./role-rules.js?v=2.41.9";
+import { PARENT } from "./modules.js?v=2.41.9";
+import { icon, node } from "./story-cards.js?v=2.41.9";
 
 const labels = {image:'图片',location:'位置',forward:'聊天记录',voice:'语音',sticker:'表情',pay:'转账',gift:'红包',poll:'群投票',announce:'群公告'};
 
@@ -29,10 +30,14 @@ export function contactHistory(context, name, settings, globalFallback) {
   };
   for (const message of context.chat || []) {
     if (!String(message?.mes || '').includes('@')) continue;
-    let roomTime;
+    let roomTime, feed;
     for (const line of socialLines(message)) {
       if (!line.trim()) continue;
       const item = parseDialogueLine(line);
+      // A caption with a platform and author does not establish a shared chat.
+      if (isFeedImage(item,feed,user)) continue;
+      if (item.type === 'moment' || item.type === 'post') feed = item;
+      else if (feed && PARENT[item.type] !== feed.type && item.type !== 'appearance') feed = null;
       if (item.kind !== 'dialogue') { roomTime = null; continue; }
       if (item.type === 'time') { roomTime = item; continue; }
       if (!item.room || item.room !== roomTime?.room) roomTime = null;

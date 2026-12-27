@@ -1,18 +1,18 @@
-import { storyImage } from "./story-image.js?v=2.41.8";
-import { bankCard } from "./bank-card.js?v=2.41.8";
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.41.8";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.41.8";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.41.8";
+import { storyImage } from "./story-image.js?v=2.41.9";
+import { bankCard } from "./bank-card.js?v=2.41.9";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.41.9";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.41.9";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.41.9";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.41.8";
-import { speakerName, nameKey } from "./role-rules.js?v=2.41.8";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.41.8";
-import { bindPicture } from "./personal-image.js?v=2.41.8";
-import { callScreen } from "./call-screen.js?v=2.41.8";
-import { attachment, receipt } from "./chat-extras.js?v=2.41.8";
-import { contactCard, friendCard } from "./contacts.js?v=2.41.8";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.41.9";
+import { isFeedImage, speakerName, nameKey } from "./role-rules.js?v=2.41.9";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.41.9";
+import { bindPicture } from "./personal-image.js?v=2.41.9";
+import { callScreen } from "./call-screen.js?v=2.41.9";
+import { attachment, receipt } from "./chat-extras.js?v=2.41.9";
+import { contactCard, friendCard } from "./contacts.js?v=2.41.9";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.41.8";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.41.9";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -214,7 +214,7 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   const content = inlineContent(doc,entry,line);
   const name = entry.name && speakerName(entry.name, options.userName);
   const type = entry.type;
-  if (type === 'image' && !entry.room) return storyImage(doc,entry,content,options,isAlive);
+  if (type === 'image' && (!entry.room || entry.attached)) return storyImage(doc,entry,content,options,isAlive);
   if (type === 'rtc') {
     const portrait = participant => {
       const tile = createAvatar(doc,participant);
@@ -391,10 +391,6 @@ export function decorateMessage(root, assets, options = {}) {
       if (result.type === 'rtc' && result.participants.every(n=>nameKey(speakerName(n,settings.userName)) === nameKey(settings.userName))) {
         result = {kind:incomplete ? 'incomplete' : 'invalid',reason:'通话需填写对方姓名'};
       }
-      if (result.type === 'image' && result.room && !settings.onlineEnabled) {
-        parent = null;
-        return {kind:'text'};
-      }
       if (incomplete && (result.type === 'bank' || result.type === 'txn')) return {kind:'incomplete'};
       if (result.type === 'bank') {
         result.name = resolveOwner(result.name);
@@ -411,8 +407,11 @@ export function decorateMessage(root, assets, options = {}) {
           if (nameKey(resolveOwner(result.time))===nameKey(parent.name)) result.time = '';
           parent.transactions.push(result);
         }
-      } else if (result.type === 'image' && !result.room && ['moment','post','news'].includes(parent?.type)) {
+      } else if (isFeedImage(result,parent,settings.userName)) {
         result.attached = true;
+      } else if (result.type === 'image' && result.room && !settings.onlineEnabled) {
+        parent = null;
+        return {kind:'text'};
       } else if (result.type === 'receipt') {
         if (receiptTypes.has(parent?.type) && parent.room === result.room) parent.receipt = result.state;
         else result = {kind:incomplete ? 'incomplete' : 'invalid',reason:'回执需要紧跟同一会话的消息'};
