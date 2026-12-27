@@ -7,6 +7,7 @@ export function imageHost(context,generate) {
   const templateRequests=[];
   const batchRequests=[];
   const galleryRequests=[];
+  const styleKey=i=>i.styleId || (i.styleName ? 'name:'+i.styleName : '-');
   const styles=[
     {id:'1',name:'酒吧暖光',artists:'artist:one',model:'nai-diffusion-5-full',revision:'a'},
     {id:'2',name:'东京街拍',artists:'artist:two',model:'nai-diffusion-5-full',revision:'a'},
@@ -32,7 +33,10 @@ export function imageHost(context,generate) {
     }
     const body=JSON.parse(options.body);
     const id=body.id;
-    if (url.endsWith('/nai-templates')) return Response.json({items:styles,separateStyle:true,advancedSettings:true});
+    if (url.endsWith('/nai-templates')) {
+      const items=styles.map(s=>({...s,imageCount:[...pictures.values()].filter(i=>styleKey(i)===s.id).length}));
+      return Response.json({items:items.sort((a,b)=>b.imageCount-a.imageCount),separateStyle:true,advancedSettings:true});
+    }
     if (url.endsWith('/nai-inspect') || url.endsWith('/nai-save')) templateRequests.push({url,body});
     if (url.endsWith('/nai-save')) {
       const item={...body,id:body.id || String(styles.length+1)};
@@ -89,13 +93,22 @@ export function imageHost(context,generate) {
     }
     if (url.endsWith('/gallery')) {
       galleryRequests.push(body);
-      const {type,card,actor,limit,cursor}=body;
+      const {type,card,actor,model,styleId,limit,cursor}=body;
       const all=[...pictures.values()].sort((a,b)=>b.time-a.time || b.id.localeCompare(a.id));
       const scoped=all.filter(i=>!card || (i.card || '-')===card);
-      const filtered=scoped.filter(i=>(!body.favorite || i.favorite) && (type==='all' || (i.type || 'story')===type) && (!actor || i.participants.includes(actor)));
+      const filtered=scoped.filter(i=>(!model || (i.model || '-')===model) && (!styleId || styleKey(i)===styleId)
+        && (!body.favorite || i.favorite) && (type==='all' || (i.type || 'story')===type) && (!actor || i.participants.includes(actor)));
       const start=cursor ? filtered.findIndex(i=>i.id===cursor)+1 : 0;
       const items=filtered.slice(start,start+limit);
       const options=cursor ? {} : {cards:[...new Set(all.map(i=>i.card || '-'))],actors:[...new Set(scoped.flatMap(i=>i.participants))]};
+      if (!cursor) {
+        options.models=[...new Set(all.map(i=>i.model || '-'))];
+        options.styles=[...new Set(all.map(styleKey))].map(id=>{
+          const matches=all.filter(i=>styleKey(i)===id);
+          const name=styles.find(s=>s.id===id)?.name ?? matches[0].styleName;
+          return {id,name,count:matches.length,models:[...new Set(matches.map(i=>i.model || '-'))]};
+        });
+      }
       return Response.json({items,total:filtered.length,nextCursor:start+limit<filtered.length ? items.at(-1).id : null,...options});
     }
     if (url.endsWith('/delete-many')) {

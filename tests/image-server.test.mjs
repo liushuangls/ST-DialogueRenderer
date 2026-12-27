@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.7";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.7";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.8";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.8";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.40.7";
-import { registerImages } from "../server/index.mjs?v=2.40.7";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.40.7";
-import { openaiImages } from "../server/openai-images.mjs?v=2.40.7";
-import { publicError } from "../server/errors.mjs?v=2.40.7";
+import { toWebP } from "../server/webp.mjs?v=2.40.8";
+import { registerImages } from "../server/index.mjs?v=2.40.8";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.40.8";
+import { openaiImages } from "../server/openai-images.mjs?v=2.40.8";
+import { publicError } from "../server/errors.mjs?v=2.40.8";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -673,6 +673,56 @@ test('favorites are private versioned metadata, survive restart and stay with th
   assert.deepEqual(await favorites(),[]);
 });
 
+test('gallery counts by template identity and filters by recorded style and model across pages',async t=>{
+  const {send,api,dir,mount}=await fixture(t);
+  const folder=join(dir,'one','huijing-images','pictures');
+  await mkdir(folder);
+  const create=async name=>(await send('nai-save',{name,model:naiV5,artists:'artist:first',preview:webp.toString('base64')})).body;
+  const first=await create('同名'),popular=await create('同名'),unused=await create('空白');
+  const seed=async (i,meta)=>{
+    const id=String(i).padStart(64,'0');
+    const path=join(folder,id+'.webp');
+    await writeFile(path,webp);
+    const {mtimeNs}=await stat(path,{bigint:true});
+    await writeFile(path+'.'+mtimeNs+'.json',JSON.stringify(meta));
+  };
+  await Promise.all(Array.from({length:27},(_,i)=>seed(i,{model:i===0?naiV45:naiV5,styleId:popular.id,
+    styleName:popular.name,type:i%2?'avatar':'story',card:'group:7',participants:['甲'],favorite:i===1})));
+  await seed(27,{model:naiV5,styleId:first.id,styleName:first.name});
+  await seed(28,{model:naiV5,styleName:popular.name});
+  await seed(29,{model:prefs.model});
+  await seed(30,{});
+  const counts=async ()=>(await send('nai-templates')).body.items.map(t=>[t.id,t.imageCount]);
+  assert.deepEqual(await counts(),[[popular.id,27],[first.id,1],[unused.id,0]]);
+  assert.equal((await send('nai-save',{...popular,name:'新版'})).code,200);
+  const filters={model:naiV5,styleId:popular.id};
+  const page=(await send('gallery',filters)).body;
+  assert.equal(page.total,26);
+  assert.equal(page.items.length,24);
+  assert.deepEqual(new Set(page.models),new Set([naiV5,naiV45,prefs.model,'-']));
+  assert.equal(page.styles[0].name,'新版');
+  assert.equal(page.styles[0].count,27);
+  assert.deepEqual(new Set(page.styles[0].models),new Set([naiV5,naiV45]));
+  const last=(await send('gallery',{...filters,cursor:page.nextCursor})).body;
+  assert.equal(last.items.length,2);
+  assert.equal(last.styles,undefined);
+  assert.equal(last.models,undefined);
+  assert.equal((await send('gallery',{...filters,type:'avatar',actor:'甲',card:'group:7',favorite:true})).body.total,1);
+  assert.equal((await send('gallery',{model:'-'})).body.total,1);
+  assert.equal((await send('gallery',{styleId:'-'})).body.total,2);
+  assert.equal((await send('gallery',{styleId:'name:同名'})).body.total,1);
+  assert.equal((await send('gallery',{model:prefs.model,styleId:popular.id})).body.total,0);
+  assert.equal((await send('delete',page.items[0])).code,200);
+  assert.equal((await counts())[0][1],26);
+  assert.equal((await send('nai-delete',popular)).code,409);
+  assert.equal((await send('nai-delete',first)).code,200);
+  const history=(await mount()('one','gallery',{styleId:first.id})).body;
+  assert.equal(history.total,1);
+  assert.equal(history.styles.find(s=>s.id===first.id).deleted,true);
+  assert.deepEqual(await counts(),[[popular.id,26],[unused.id,0]]);
+  assert.deepEqual((await api('two','gallery',filters)).body.styles,[]);
+});
+
 test('gallery pages use a stable cursor and filter the whole account before slicing',async t=>{
   const {send,api,dir}=await fixture(t);
   const folder=join(dir,'one','huijing-images','pictures');
@@ -698,7 +748,7 @@ test('gallery pages use a stable cursor and filter the whole account before slic
   assert.ok(first.nextCursor);
   assert.deepEqual(new Set(first.cards),new Set(['card:常用.png','global','group:7','-']));
   assert.deepEqual(new Set(first.actors),new Set(['甲','乙','稀有']));
-  assert.deepEqual((await api('two','gallery')).body,{items:[],total:0,nextCursor:null,cards:[],actors:[]});
+  assert.deepEqual((await api('two','gallery')).body,{items:[],total:0,nextCursor:null,cards:[],actors:[],models:[],styles:[]});
   const filters={type:'avatar',card:'group:7',actor:'稀有',limit:1};
   const filtered=(await send('gallery',filters)).body;
   assert.equal(filtered.total,2);
@@ -735,7 +785,7 @@ test('gallery pages use a stable cursor and filter the whole account before slic
   assert.deepEqual([...first.items,...next.items,...end.items].map(i=>i.id),Array.from({length:52},(_,i)=>key(51-i)));
   assert.equal((await send('gallery')).body.items[0].id,key(52));
   for (const invalid of [{type:'other'},{limit:0},{limit:25},{limit:1.5},{card:'../'},
-    {card:[]},{actor:42},{actor:'a'.repeat(129)},{cursor:'invalid'},{cursor:{}}]) {
+    {card:[]},{actor:42},{actor:'a'.repeat(129)},{model:42},{styleId:[]},{model:'a'.repeat(129)},{cursor:'invalid'},{cursor:{}}]) {
     assert.equal((await send('gallery',invalid)).code,400);
   }
 });

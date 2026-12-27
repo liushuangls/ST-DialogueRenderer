@@ -2,6 +2,7 @@ import { link, readFile, readdir, rename, stat, unlink, writeFile } from 'node:f
 import { dirname, join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { RequestError } from './errors.mjs';
+import { readTemplate } from './nai-templates.mjs';
 
 export function picturePath(dir,id) {
   if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new RequestError(400,'图片编号无效');
@@ -95,15 +96,15 @@ const pageSize = 24;
 
 function galleryQuery(body) {
   if (body != null && (typeof body !== 'object' || Array.isArray(body))) throw new RequestError(400,'图库查询格式无效');
-  const {type='all',card='',actor='',favorite=false,cursor=null,limit=pageSize} = body || {};
+  const {type='all',card='',actor='',model='',styleId='',favorite=false,cursor=null,limit=pageSize} = body || {};
   if (!['all','story','avatar'].includes(type) || typeof card !== 'string' || typeof favorite!=='boolean'
-      || typeof actor !== 'string' || actor.length > 128 || /[\r\n]/.test(actor)
+      || [actor,model,styleId].some(value=>typeof value!=='string' || value.length>128 || /[\r\n]/.test(value))
       || !Number.isInteger(limit) || limit < 1 || limit > pageSize
       || (cursor !== null && (typeof cursor !== 'string' || !/^\d{20}:[a-f0-9]{64}$/.test(cursor)))) {
     throw new RequestError(400,'图库筛选条件或分页参数无效');
   }
   if (card !== '-' && card !== 'global') cardScope(card);
-  return {type,card,actor,favorite,cursor,limit};
+  return {type,card,actor,model,styleId,favorite,cursor,limit};
 }
 
 // Keep only fields needed to sort and filter. Full prompts are read for the requested page.
@@ -118,31 +119,59 @@ async function scanIndex(dir,previous) {
       const state = await result(path);
       if (!state.version) return null;
       if (old.get(id)?.version === state.version) return old.get(id);
-      const {version,type,card,participants,favorite} = await readItem(path,id,state);
+      const {version,type,card,participants,favorite,model,styleId,styleName} = await readItem(path,id,state);
       // The ID breaks ties even on volumes where many files share an mtime.
-      return {id,version,type,card:card || '-',participants,favorite,key:version.padStart(20,'0')+':'+id};
+      return {id,version,type,card:card || '-',participants,favorite,key:version.padStart(20,'0')+':'+id,
+        // A name alone cannot identify a template after a rename or reimport.
+        model:model || '-',styleId:styleId || (styleName ? 'name:'+styleName : '-'),styleName};
     }));
     rows.push(...batch.filter(Boolean));
   }
   return rows.sort((a,b)=>a.key===b.key ? 0 : a.key>b.key ? -1 : 1);
 }
 
-function selectPage(rows,{type,card,actor,favorite,cursor,limit}) {
+function styleStats(rows) {
+  const styles=new Map();
+  for (const {styleId:id,styleName,model} of rows) {
+    if (!styles.has(id)) styles.set(id,{id,name:styleName || '',count:0,models:[]});
+    const style=styles.get(id);
+    style.count++;
+    if (!style.models.includes(model)) style.models.push(model);
+  }
+  return styles;
+}
+
+async function styleOptions(scope,rows) {
+  const styles=[...styleStats(rows).values()];
+  for (const style of styles) {
+    if (style.id==='-' || style.id.startsWith('name:')) continue;
+    try { style.name=(await readTemplate(scope,style.id)).name; }
+    catch (error) {
+      if (!(error instanceof RequestError && error.status===404)) throw error;
+      style.deleted=true;
+    }
+  }
+  return styles.sort((a,b)=>(a.id==='-')-(b.id==='-') || b.count-a.count);
+}
+
+function selectPage(rows,{type,card,actor,model,styleId,favorite,cursor,limit}) {
   const cards = new Set();
   const actors = new Set();
+  const models = new Set();
   const page = [];
   let total = 0;
   for (const row of rows) {
-    if (!cursor) cards.add(row.card);
+    if (!cursor) { cards.add(row.card); models.add(row.model); }
     if (card && card !== row.card) continue;
     if (!cursor) for (const name of row.participants) actors.add(name);
+    if ((model && model!==row.model) || (styleId && styleId!==row.styleId)) continue;
     if (favorite && !row.favorite) continue;
     if ((type !== 'all' && row.type !== type) || (actor && !row.participants.includes(actor))) continue;
     total++;
     if (page.length <= limit && (!cursor || row.key < cursor)) page.push(row);
   }
   const nextCursor = page.length > limit ? page[limit-1].key : null;
-  const options = cursor ? {} : {cards:[...cards],actors:[...actors]};
+  const options = cursor ? {} : {cards:[...cards],actors:[...actors],models:[...models]};
   return {page:page.slice(0,limit),total,nextCursor,...options};
 }
 
@@ -173,7 +202,9 @@ export function registerGallery(route,running,failures,atomicWrite) {
 
   route('post','/gallery',async(scope,req,res)=>{
     const query = galleryQuery(req.body);
-    const {page,...info} = selectPage(await indexFor(scope.dir),query);
+    const rows=await indexFor(scope.dir);
+    const {page,...info} = selectPage(rows,query);
+    if (!query.cursor) info.styles=await styleOptions(scope,rows);
     const items = await Promise.all(page.map(row=>galleryItem(scope.dir,row.id)));
     if (items.some((item,i)=>item?.version !== page[i].version || item.favorite!==page[i].favorite)) {
       indexes.delete(scope.dir);
@@ -248,4 +279,6 @@ export function registerGallery(route,running,failures,atomicWrite) {
     }
     res.json(counts);
   });
+
+  return async dir=>styleStats(await indexFor(dir));
 }

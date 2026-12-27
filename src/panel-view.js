@@ -1,4 +1,4 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.40.7";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.40.8";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')

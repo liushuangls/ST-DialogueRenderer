@@ -102,8 +102,8 @@ export function registerImages(router,readSecret,options={}) {
       }
     });
   }
-  registerGallery(route,running,failures,atomicWrite);
-  registerTemplates(route,{mime,atomicWrite,connections});
+  const galleryStyles=registerGallery(route,running,failures,atomicWrite);
+  registerTemplates(route,{mime,atomicWrite,connections,galleryStyles});
   route('post','/settings',async(scope,req,res)=>{
     res.json(req.body?.save ? await connections.save(scope,req.body.save) : (await connections.load(scope)).public);
   });

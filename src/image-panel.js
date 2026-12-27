@@ -1,5 +1,5 @@
-import { bindTemplates } from "./nai-templates.js?v=2.40.7";
-import { bindImageRoutes } from "./image-routes.js?v=2.40.7";
+import { bindTemplates } from "./nai-templates.js?v=2.40.8";
+import { bindImageRoutes } from "./image-routes.js?v=2.40.8";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -224,4 +224,5 @@ export function bindImagePanel(root,panel,onDirty) {
     void commit(prefs);
   });
   populate();
+  return {updateTemplateCounts:templates.updateCounts};
 }

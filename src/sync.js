@@ -1,11 +1,11 @@
-import { SOURCE_STORE, PORTRAIT_STORES, bindingTombstone, dropPortraitSource, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, pruneUnusedSource } from "./portrait-sources.js?v=2.40.7";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.40.7";
-import { STYLE_DEFAULTS, STYLE_CONFIG_KEYS, writeStyleSnapshot } from "./config.js?v=2.40.7";
-import { BANNER_SCOPE, STICKER_SCOPE, AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, storageCharIdFromSyncScope, getCurrentCharacterSyncScope, getAvatarSyncScopeForCharId, getCurrentContext } from "./context.js?v=2.40.7";
-import { STORE_AVATARS, STORE_CONFIG, STORE_MOOD_AVATARS, STORE_LOCAL_FONTS } from "./storage.js?v=2.40.7";
-import { LOCAL_FONT_MAX_SIZE } from "./fonts.js?v=2.40.7";
+import { SOURCE_STORE, PORTRAIT_STORES, bindingTombstone, dropPortraitSource, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, pruneUnusedSource } from "./portrait-sources.js?v=2.40.8";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.40.8";
+import { STYLE_DEFAULTS, STYLE_CONFIG_KEYS, writeStyleSnapshot } from "./config.js?v=2.40.8";
+import { BANNER_SCOPE, STICKER_SCOPE, AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, storageCharIdFromSyncScope, getCurrentCharacterSyncScope, getAvatarSyncScopeForCharId, getCurrentContext } from "./context.js?v=2.40.8";
+import { STORE_AVATARS, STORE_CONFIG, STORE_MOOD_AVATARS, STORE_LOCAL_FONTS } from "./storage.js?v=2.40.8";
+import { LOCAL_FONT_MAX_SIZE } from "./fonts.js?v=2.40.8";
 
-import { POOL_LAYOUT_KEY, poolSettingNewer } from "./pool-groups.js?v=2.40.7";
+import { POOL_LAYOUT_KEY, poolSettingNewer } from "./pool-groups.js?v=2.40.8";
 
 const AVATAR_SYNC_SCHEMA = 'bubble-dialogue-avatar-v8';
 const AVATAR_SYNC_PREFIX = 'bdv8';

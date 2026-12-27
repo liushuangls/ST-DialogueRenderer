@@ -204,6 +204,7 @@
 #bam-panel .bam-nai-grid button[aria-pressed=true] :is(span,small) { margin-right:34px }
 #bam-panel .bam-nai-grid span { margin-top:6px;font-weight:600;font-size:13px }
 #bam-panel .bam-nai-grid small { font-size:11px }
+#bam-panel .bam-nai-grid button .bam-nai-count { position:absolute;top:7px;left:7px;margin:0;padding:2px 7px;border-radius:10px;background:rgba(15,24,22,.72);color:#fff;font:500 11px/16px system-ui;font-variant-numeric:tabular-nums }
 #bam-panel .bam-nai-ident { display:grid;grid-template-columns:30% minmax(0,1fr);gap:12px }
 #bam-panel .bam-nai-ident img { width:100%;align-self:center;max-height:172px;object-fit:contain;border-radius:10px }
 #bam-panel .bam-nai-ident>div { display:grid;gap:8px }

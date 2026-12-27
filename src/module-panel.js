@@ -1,11 +1,11 @@
-import { bindImagePanel } from "./image-panel.js?v=2.40.7";
-import { connectionProfiles } from "./appearance-ai.js?v=2.40.7";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.7";
-import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.40.7";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.7";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.7";
-import { decorateMessage } from "./dom-renderer.js?v=2.40.7";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.7";
+import { bindImagePanel } from "./image-panel.js?v=2.40.8";
+import { connectionProfiles } from "./appearance-ai.js?v=2.40.8";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.8";
+import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt } from "./modules.js?v=2.40.8";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.8";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.8";
+import { decorateMessage } from "./dom-renderer.js?v=2.40.8";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.8";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -239,7 +239,7 @@ export function bindModules(panel) {
     panel.document.getElementById('bam-nav-modules')?.classList.toggle('bam-dirty',!!root.querySelector('.bam-dirty'));
     panel.document.getElementById('bam-nav-gallery')?.classList.toggle('bam-dirty',!!gallery.querySelector('.bam-dirty'));
   };
-  bindImagePanel(gallery.querySelector('.bam-image-settings'),panel,markDirty);
+  const {updateTemplateCounts}=bindImagePanel(gallery.querySelector('.bam-image-settings'),panel,markDirty);
   for (const module of MODULES) {
     const card = cardFor(module);
     const toggle = card.querySelector(':scope > .bam-line > [role=switch]');
@@ -347,6 +347,6 @@ export function bindModules(panel) {
   bindStickers(root.querySelector('#bam-stickers'),panel);
   updateImagePrompt();
   update();
-  return { dirty, update, updateImagePrompt, markDirty,
+  return { dirty, update, updateImagePrompt, markDirty, updateTemplateCounts,
     dispose() { for (const view of previews.values()) view.dispose(); } };
 }

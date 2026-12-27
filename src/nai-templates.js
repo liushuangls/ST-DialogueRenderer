@@ -1,6 +1,6 @@
-import { importExplore, importTemplate } from "./nai-import.js?v=2.40.7";
-import { imageErrorMessage } from "./image-service.js?v=2.40.7";
-import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.7";
+import { importExplore, importTemplate } from "./nai-import.js?v=2.40.8";
+import { imageErrorMessage } from "./image-service.js?v=2.40.8";
+import { defaultNegative, defaultSampling, negativeLimit, samplers, samplingOf, samplingRanges, schedulesFor, separateWeightEnds } from "../server/nai-metadata.mjs?v=2.40.8";
 
 const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 export {label as naiModelLabel};
@@ -180,7 +180,7 @@ export function bindTemplates(root,panel,changed) {
       <button type="button" class="bam-nai-edit">编辑</button>
       <button type="button" class="bam-nai-remove bam-danger">删除</button>
     </div>
-    <small>模板决定模型版本。样图仅供预览，不会随请求发送。</small>
+    <small>按图库图片数从多到少排列，包含剧情配图和头像。模板决定模型版本，样图仅供预览。</small>
     <div class="bam-nai-editor bam-image-fields" hidden>
       <small role="status" class="bam-nai-note bam-nai-duplicate is-warning"></small>
       <div class="bam-nai-note bam-nai-similar"></div>
@@ -273,6 +273,12 @@ export function bindTemplates(root,panel,changed) {
       const detail=doc.createElement('small');
       detail.textContent=label(row.model);
       btn.append(img,title,detail);
+      if (Number.isInteger(row.imageCount)) {
+        const count=doc.createElement('em');
+        count.className='bam-nai-count';
+        count.textContent=row.imageCount+' 张';
+        btn.append(count);
+      }
       btn.onclick=()=>{selected=row.id;note.textContent='';draw();};
       grid.append(btn);
     }
@@ -447,7 +453,8 @@ export function bindTemplates(root,panel,changed) {
       const item=await post('save',{id,revision,preview,name:title,...draft});
       return ()=>{
         const i=rows.findIndex(old=>old.id===item.id);
-        if (i===-1) rows.push(item); else rows[i]=item;
+        if (i===-1) rows.push({...item,imageCount:0});
+        else rows[i]={...item,imageCount:rows[i].imageCount};
         selected=item.id;
         closeEditor();
         draw();
@@ -505,5 +512,13 @@ export function bindTemplates(root,panel,changed) {
       };
     });
   }
-  return {show,active,get items(){return rows;},get pending(){return pending;},get editing(){return !!editing || !explore.hidden;}};
+  function updateCounts(styles) {
+    if (!rows.length || pending) return;
+    const counts=new Map(styles.map(s=>[s.id,s.count]));
+    if (rows.every(row=>row.imageCount===(counts.get(row.id) ?? 0))) return;
+    rows=rows.map(row=>({...row,imageCount:counts.get(row.id) ?? 0}))
+      .sort((a,b)=>b.imageCount-a.imageCount || a.created-b.created || a.id.localeCompare(b.id));
+    draw();
+  }
+  return {show,active,updateCounts,get items(){return rows;},get pending(){return pending;},get editing(){return !!editing || !explore.hidden;}};
 }

@@ -30,7 +30,7 @@ export async function readTemplate(scope,id) {
 }
 const summary=({id,name,artists,style='',model,negative,sampling,revision,created})=>({id,name,artists,style,model,negative,sampling,revision,created});
 
-export function registerTemplates(route,{mime,atomicWrite,connections}) {
+export function registerTemplates(route,{mime,atomicWrite,connections,galleryStyles}) {
   route('post','/nai-templates',async(scope,req,res)=>{
     const files=await readdir(directory(scope)).catch(error=>{
       if (error.code==='ENOENT') return [];
@@ -40,7 +40,12 @@ export function registerTemplates(route,{mime,atomicWrite,connections}) {
     for (const file of files) {
       if (/^[a-f0-9-]{36}\.json$/.test(file)) items.push(summary(await readTemplate(scope,file.slice(0,-5))));
     }
-    res.json({items:items.sort((a,b)=>a.created-b.created),separateStyle:true,advancedSettings:true});
+    if (items.length) {
+      const styles=await galleryStyles(scope.dir);
+      for (const item of items) item.imageCount=styles.get(item.id)?.count ?? 0;
+      items.sort((a,b)=>b.imageCount-a.imageCount || a.created-b.created || a.id.localeCompare(b.id));
+    }
+    res.json({items,separateStyle:true,advancedSettings:true});
   });
   route('get','/nai-preview/:id',async(scope,req,res)=>{
     const {preview}=await readTemplate(scope,req.params.id);

@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.7";
-import { createExtension } from "../src/extension.js?v=2.40.7";
-import { MODULES } from "../src/modules.js?v=2.40.7";
-import { AvatarDB } from "../src/storage.js?v=2.40.7";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.7";
+import { imageHost } from "./image-host.js?v=2.40.8";
+import { createExtension } from "../src/extension.js?v=2.40.8";
+import { MODULES } from "../src/modules.js?v=2.40.8";
+import { AvatarDB } from "../src/storage.js?v=2.40.8";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.8";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -882,6 +882,8 @@ try {
     };
     const count=()=>refreshed.querySelectorAll('.bam-gallery-tile').length;
     check(count()===4 && fits(refreshed.querySelector('.bam-gallery-types')),'gallery after leaving preview');
+    const filters=refreshed.querySelector('.bam-gallery-filters');
+    check(filters.querySelectorAll('select:not([hidden])').length===4 && fits(filters),'gallery filter layout');
     await filterType('avatar');
     check(count()===2 && refreshed.querySelector('.bam-gallery-tile img').alt===abandoned.value,'unadopted portrait missing');
     await manager.gallery.refresh();
