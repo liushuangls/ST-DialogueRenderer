@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.40.10";
-import { createExtension } from "../src/extension.js?v=2.40.10";
-import { MODULES } from "../src/modules.js?v=2.40.10";
-import { AvatarDB } from "../src/storage.js?v=2.40.10";
-import { buildColorConfigKey } from "../src/context.js?v=2.40.10";
+import { imageHost } from "./image-host.js?v=2.40.11";
+import { createExtension } from "../src/extension.js?v=2.40.11";
+import { MODULES } from "../src/modules.js?v=2.40.11";
+import { AvatarDB } from "../src/storage.js?v=2.40.11";
+import { buildColorConfigKey } from "../src/context.js?v=2.40.11";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -994,11 +994,24 @@ try {
     manager.close();
     passes.push('PASS 首次出镜建档、画幅切换、编辑重绘和原图保留');
     images.settings.api.followNaiStyle=true;
+    images.settings.api.randomNaiStyle=true;
     images.settings.routes={sfw:{format:'openai',model:'gpt-image-2.6-sunburst'},nsfw:{format:'novelai',styleId:'1'}};
     await app.openManager({tab:'gallery'});
     document.querySelector('#bam-tab-gallery .bam-module-open').click();
     const routes=document.querySelector('.bam-route-choices');
     await until(()=>document.querySelectorAll('.bam-nai-grid button').length===6);
+    const activeBefore=document.querySelector('.bam-nai-grid [aria-pressed=true] span').textContent;
+    for (const [rating,version] of [['sfw','v4.5'],['nsfw','v5']]) {
+      const choice=routes.querySelector('select[name='+rating+']');
+      const random=[...choice.options].filter(o=>o.textContent.includes('随机画风'));
+      check(random.length===2 && random.every(o=>JSON.parse(o.value).format==='novelai'),'random routes missing');
+      choice.value=random.find(o=>JSON.parse(o.value).randomVersion===version).value;
+      choice.dispatchEvent(new Event('change',{bubbles:true}));
+      check(fits(choice) && fits(routes),'random route overflow');
+    }
+    check(document.querySelector('.bam-nai-grid [aria-pressed=true] span').textContent===activeBefore
+      && !document.querySelector('.bam-nai').textContent.includes('随机画风'),'random route changed default template');
+    passes.push('PASS SFW 和 NSFW 各自选择 NAI 随机画风，保留默认模板');
     const refPrefs=document.querySelector('.bam-nai-reference');
     const outfit=refPrefs.querySelector('#bam-image-outfit');
     check(fits(refPrefs) && refPrefs.offsetWidth>0 && outfit.getBoundingClientRect().right>refPrefs.getBoundingClientRect().right-10,'NAI reference control layout');

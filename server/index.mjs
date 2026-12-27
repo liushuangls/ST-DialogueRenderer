@@ -1,4 +1,4 @@
-import { readTemplate, registerTemplates } from './nai-templates.mjs';
+import { registerTemplates } from './nai-templates.mjs';
 import { defaultNegative, negativeLimit } from './nai-metadata.mjs';
 import { cardScope, galleryItem, picturePath, registerGallery, result, savePicture } from './gallery.mjs';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
@@ -61,7 +61,7 @@ function parseInput(body,allowReferences) {
   return {description,participants,references:images,naiTags};
 }
 
-async function storyOptions(scope,body,input,connection) {
+function storyOptions(body,input,connection) {
   const {frame,styleId,negative,seed}=body;
   if (frame!==undefined) {
     if (!['portrait','square','landscape'].includes(frame)) throw new RequestError(400,'画幅无效，请重新选择');
@@ -71,12 +71,6 @@ async function storyOptions(scope,body,input,connection) {
   if (!connection.style) {
     if (styleId!==undefined || negative!==undefined || seed!==undefined) throw new RequestError(409,'生图接口已切换，请重新打开编辑器');
     return;
-  }
-  if (styleId!==undefined) {
-    const style=await readTemplate(scope,styleId);
-    // This connection belongs to this job only. Never change the account's default template.
-    connection.style=style;
-    connection.model=style.model;
   }
   if (negative!==undefined && (typeof negative!=='string' || negative.length>negativeLimit)) throw new RequestError(400,'负面提示词无效');
   if (seed!==undefined && (!Number.isSafeInteger(seed) || seed<0 || seed>0xffffffff)) throw new RequestError(400,'Seed 必须为 0 至 4294967295 的整数');
@@ -228,13 +222,13 @@ export function registerImages(router,readSecret,options={}) {
       return res.status(202).json(pendingState(path));
     };
     if (running.has(path)) return pending();
-    const {provider,connection,public:state} = await connections.generation(scope,{rating:body.rating,revision:body.revision});
+    const {provider,connection,public:state} = await connections.generation(scope,{rating:body.rating,revision:body.revision,styleId:body.styleId});
     if (state.mode === 'off' || (body.automatic && state.mode !== 'auto')) throw new RequestError(409,'生图模式已变更，请刷新');
     const input = parseInput(body,state.references);
     const card = cardScope(body.card);
     const format=state.routes ? state.routes[body.rating].format : state.api.format;
     if ((state.routes || body.format) && body.format!==format) throw new RequestError(409,'生图接口已切换，请刷新后再试');
-    await storyOptions(scope,body,input,connection);
+    storyOptions(body,input,connection);
     if (body.replace && (await galleryItem(scope.dir,body.id))?.type === 'avatar') {
       throw new RequestError(409,'无法用剧情配图覆盖头像，请更新绘境后重新生成');
     }

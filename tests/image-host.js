@@ -21,7 +21,7 @@ export function imageHost(context,generate) {
     {id:'gemini',label:'Google Gemini（Nano Banana）',base:'http://cli-proxy-api:8317/v1beta',models:['gemini-nano-banana-3'],host:true},
     {id:'novelai',label:'NovelAI（NAI）',base:'https://image.novelai.net',models:['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'],host:false},
   ];
-  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false,imageFavorites:true};
+  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false,imageFavorites:true,randomNaiStyle:true};
   const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true,naiStrength:'balanced',naiSameOutfit:false};
   context.getRequestHeaders=()=>({'Content-Type':'application/json','X-CSRF-Token':'test-csrf'});
   const previous=globalThis.fetch;
@@ -60,7 +60,7 @@ export function imageHost(context,generate) {
       if (api) {
         settings.models=api.models;
         settings.provider=formats.find(f=>f.id===api.format).label;
-        settings.api={formats,format:api.format,base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true};
+        settings.api={formats,format:api.format,base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true,randomNaiStyle:true};
       }
       if (restore) settings.api={...preset};
       Object.assign(settings,prefs);

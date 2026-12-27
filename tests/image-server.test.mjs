@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.10";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.10";
+import { artistTags, defaultNegative, inspectStyle, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.40.11";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.40.11";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.40.10";
-import { registerImages } from "../server/index.mjs?v=2.40.10";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.40.10";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.40.10";
-import { openaiImages } from "../server/openai-images.mjs?v=2.40.10";
-import { publicError } from "../server/errors.mjs?v=2.40.10";
+import { toWebP } from "../server/webp.mjs?v=2.40.11";
+import { registerImages } from "../server/index.mjs?v=2.40.11";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.40.11";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.40.11";
+import { openaiImages } from "../server/openai-images.mjs?v=2.40.11";
+import { publicError } from "../server/errors.mjs?v=2.40.11";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -1514,4 +1514,98 @@ test('NAI import distinguishes missing and partial metadata and accepts browser 
   const uploaded=(await send('nai-save',{model:naiV5,name:'风景',artists:'artist:one',preview:b64})).body;
   assert.equal((await send('nai-preview/:id',uploaded)).mime,'image/webp');
   assert.deepEqual((await send('nai-preview/:id',uploaded)).body,await toWebP(png,'image/png',87));
+});
+
+test('random NAI routes use complete templates and store only the chosen style in the gallery',async t=>{
+  const {send,network,result,mount}=await fixture(t);
+  const cfg=(await send('settings')).body;
+  assert.equal(cfg.api.randomNaiStyle,true);
+  const template=async (name,model,steps)=>(await send('nai-save',{name,model,artists:'artist:'+name,
+    negative:'avoid '+name,sampling:{steps},preview:webp.toString('base64')})).body;
+  const old=await template('older',naiV45,19);
+  const routes={sfw:{format:'novelai',randomVersion:'v5'},nsfw:{format:'novelai',randomVersion:'v4.5'}};
+  const base={...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'test-nai'},
+    revision:cfg.api.revision,styleId:old.id,routes};
+  assert.equal((await send('settings',{save:base})).code,409);
+  for (const patch of [{randomVersion:'v6'},{styleId:old.id},{followStyle:true},{format:'openai',model:prefs.model},
+    {format:'gemini',model:'gemini-nano-banana-3'}]) {
+    const invalid={...routes,sfw:{...routes.sfw,...patch}};
+    assert.equal((await send('settings',{save:{...base,routes:invalid}})).code,400);
+  }
+  const first=await template('first',naiV5,20);
+  const second=await template('second','nai-diffusion-5-curated',23);
+  const settings=(await send('settings',{save:base})).body;
+  assert.equal(settings.styleName,old.name);
+  assert.deepEqual(settings.routes,routes);
+  assert.equal(settings.styleId,base.styleId);
+  assert.deepEqual((await mount()('one','settings')).body,settings);
+  assert.equal(network.length,0);
+  const scene=['1girl, street. She smiles.','girl, dark hair'];
+  const job={...payload,participants:['甲'],naiTags:scene,format:'novelai',rating:'sfw',revision:settings.api.revision};
+  const verify=async(imageId,candidates)=>{
+    const item=(await send('gallery')).body.items.find(i=>i.id===imageId);
+    const chosen=candidates.find(t=>t.id===item.styleId);
+    assert.ok(chosen);
+    const body=JSON.parse(network.at(-1).options.body);
+    assert.equal(item.styleName,chosen.name);
+    assert.equal(item.model,chosen.model);
+    assert.equal(body.model,chosen.model);
+    assert.ok(body.input.includes(chosen.artists));
+    assert.equal(body.parameters.negative_prompt,chosen.negative);
+    assert.equal(body.parameters.steps,chosen.sampling.steps);
+  };
+  assert.equal((await send('generate',job)).code,202);
+  const initial=await result();
+  await verify(id,[first,second]);
+  assert.equal((await send('generate',{...job,replace:initial.version,keepOriginal:true,edited:true,styleId:old.id})).code,202);
+  const edit=await result();
+  await verify(id,[old]);
+  assert.equal((await send('generate',{...job,replace:edit.version,keepOriginal:true})).code,202);
+  await result();await verify(id,[first,second]);
+  const avatar=await send('avatar',{...payload,participants:['甲']});
+  await verify(avatar.headers['X-Huijing-Image-Id'],[old]);
+  const override=await send('avatar',{...payload,participants:['甲'],revision:settings.api.revision,
+    avatarRoute:{format:'novelai',randomVersion:'v5'}});
+  assert.equal(override.code,400);
+  const list=(await send('nai-templates')).body.items;
+  assert.equal(list.length,3);
+  assert.equal(list.reduce((sum,row)=>sum+row.imageCount,0),4);
+  assert.ok((await send('gallery')).body.styles.every(t=>list.some(row=>row.id===t.id)));
+  assert.equal(network.length,4);
+  assert.equal((await send('nai-delete',first)).code,200);
+  assert.equal((await send('nai-delete',second)).code,409);
+  assert.equal((await send('nai-save',{...second,model:naiV45})).code,409);
+  assert.equal((await send('settings')).body.styleId,old.id);
+  assert.equal((await send('generate',{...job,id:'f'.repeat(64)})).code,202);
+  await result('f'.repeat(64));await verify('f'.repeat(64),[second]);
+});
+
+test('random routes use only the NAI profile and follow the saved version even with GPT as default',async t=>{
+  const {send,network,upstream,result}=await fixture(t);
+  const cfg=(await send('settings')).body;
+  const template=async (name,model)=>(await send('nai-save',{name,model,artists:'artist:'+name,
+    preview:webp.toString('base64')})).body;
+  const a=await template('A',naiV45),b=await template('B',naiV5);
+  const routes={sfw:{format:'novelai',randomVersion:'v4.5'},nsfw:{format:'novelai',randomVersion:'v5'}};
+  const saved=(await send('settings',{save:{...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'test-nai'},
+    revision:cfg.api.revision,styleId:a.id,routes}})).body;
+  const gpt=(await send('settings',{save:{...prefs,api:{format:'openai',base:cfg.api.base,models:cfg.models},
+    revision:saved.api.revision}})).body;
+  assert.deepEqual(gpt.routes,routes);
+  const request={...payload,format:'novelai',revision:gpt.api.revision};
+  for (const [rating,item] of [['sfw',a],['nsfw',b]]) {
+    const id=(rating==='sfw'?'a':'b').repeat(64);
+    assert.equal((await send('generate',{...request,id,rating})).code,202);
+    assert.equal((await result(id)).state,'ready');
+    assert.equal(JSON.parse(network.at(-1).options.body).model,item.model);
+    assert.equal((await send('nai-delete',item)).code,409);
+  }
+  assert.equal(upstream.length,0);
+  const normal=(await send('settings',{save:{...prefs,revision:gpt.api.revision,routes:null}})).body;
+  assert.equal(normal.api.format,'openai');
+  assert.equal((await send('generate',{...payload,id:'c'.repeat(64),styleId:'random-v5'})).code,409);
+  assert.equal((await send('generate',{...payload,id:'d'.repeat(64)})).code,202);
+  assert.equal((await result('d'.repeat(64))).state,'ready');
+  assert.equal(JSON.parse(upstream.at(-1).data).model,prefs.model);
+  assert.equal(network.length,2);
 });

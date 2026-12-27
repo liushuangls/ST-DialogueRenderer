@@ -1,3 +1,10 @@
+// Version pools are only selectable for story routing, never as template IDs.
+export const naiStyleGroups=[
+  {version:'v5',name:'V5 随机画风',models:['nai-diffusion-5-full','nai-diffusion-5-curated']},
+  {version:'v4.5',name:'V4.5 随机画风',models:['nai-diffusion-4-5-full','nai-diffusion-4-5-curated']},
+];
+export const naiStyleGroup=version=>naiStyleGroups.find(group=>group.version===version);
+
 // The browser and the legacy inspection route read the same bounded metadata formats.
 const limit = 1024*1024;
 const utf8=new TextDecoder();

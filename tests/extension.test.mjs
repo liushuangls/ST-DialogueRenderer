@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.10";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.10";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.40.10";
-import { imageHost } from "./image-host.js?v=2.40.10";
-import { contentId } from "../src/portrait-sources.js?v=2.40.10";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.11";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.11";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.40.11";
+import { imageHost } from "./image-host.js?v=2.40.11";
+import { contentId } from "../src/portrait-sources.js?v=2.40.11";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.10";
-import { importExplore } from "../src/nai-import.js?v=2.40.10";
-import { AvatarDB } from "../src/storage.js?v=2.40.10";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.10";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.10";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.10";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.10";
-import { createExtension } from "../src/extension.js?v=2.40.10";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.10";
+import { ImageService } from "../src/image-service.js?v=2.40.11";
+import { importExplore } from "../src/nai-import.js?v=2.40.11";
+import { AvatarDB } from "../src/storage.js?v=2.40.11";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.11";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.11";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.11";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.11";
+import { createExtension } from "../src/extension.js?v=2.40.11";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.11";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.10";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.10";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.11";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.11";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.10");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.11");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1788,6 +1788,58 @@ test('SFW and NSFW share a reply but route independently, and unlabeled images w
     assert.equal(host.requests[5].body.rating,'sfw');
     assert.equal(host.requests[5].body.naiTags,undefined);
     assert.equal(host.settings.api.format,'novelai');
+  } finally {host.restore();await f.close();}
+});
+
+test('only NAI classification menus offer random versions and redraw follows the class without old negative tags',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const win=f.dom.window,doc=win.document;
+    const find=s=>doc.querySelector(s);
+    const change=el=>el.dispatchEvent(new win.Event('change',{bubbles:true}));
+    Object.assign(host.settings.api,{format:'novelai',followNaiStyle:true,avatarModel:true});
+    const fixed={format:'novelai',styleId:'1'};
+    Object.assign(host.settings,{mode:'manual',model:'nai-diffusion-5-full',models:host.settings.api.formats[2].models,
+      styleId:'1',routes:{sfw:fixed,nsfw:fixed}});
+    const id='a'.repeat(64);
+    host.pictures.set(id,{id,version:'1',time:1,type:'story',rating:'sfw',description:'书店',participants:[],
+      styleId:'1',negative:'old style only',naiTags:['bookstore']});
+    const panel=await f.app.openManager({tab:'gallery'});await tick();
+    assert.doesNotMatch(find('.bam-nai').textContent,/随机画风/);
+    const sfw=find('.bam-route-choices [name=sfw]'),nsfw=find('.bam-route-choices [name=nsfw]');
+    for (const [select,version] of [[sfw,'v4.5'],[nsfw,'v5']]) {
+      const options=[...select.options].filter(o=>o.textContent.includes('随机画风'));
+      assert.equal(options.length,2);
+      assert.ok(options.every(o=>JSON.parse(o.value).format==='novelai'));
+      select.value=options.find(o=>JSON.parse(o.value).randomVersion===version).value;
+      change(select);
+    }
+    assert.match(find('.bam-route-choices [role=status]').textContent,/SFW（1 个模板）.*NSFW（5 个模板）/);
+    find('.bam-image-settings .bam-primary').click();await tick();
+    find('.bam-reload-images').click();await tick();
+    assert.equal(host.settings.styleId,'1');
+    assert.deepEqual(JSON.parse(sfw.value),{format:'novelai',randomVersion:'v4.5'});
+    assert.deepEqual(JSON.parse(nsfw.value),{format:'novelai',randomVersion:'v5'});
+    find('.bam-gallery-tile').click();await tick();
+    find('[data-action=edit]').click();await tick();
+    const rating=find('.bd-redraw-rating'),style=find('.bd-redraw-nai select'),uc=find('.bd-redraw-negative');
+    assert.match(rating.selectedOptions[0].textContent,/V4.5 随机画风/);
+    assert.doesNotMatch(style.textContent,/随机画风/);
+    assert.equal(style.value,'');
+    assert.equal(uc.value,'');
+    style.value='1';change(style);
+    assert.equal(uc.value,'old style only');
+    rating.value='nsfw';change(rating);
+    assert.equal(uc.value,'');
+    assert.equal(style.value,'');
+    find('.bd-redraw-submit').click();await tick();
+    assert.equal(host.requests[0].body.styleId,undefined);
+    assert.equal(host.requests[0].body.negative,undefined);
+    assert.equal(host.requests[0].body.rating,'nsfw');
+    find('.bam-gallery-overlay .bam-back').click();
+    await panel._switchTab('avatar');panel.roles.open('林雪');await tick();
+    assert.doesNotMatch(find('.bam-avatar-model').textContent,/随机画风/);
+    assert.equal(host.settings.styleId,'1');
   } finally {host.restore();await f.close();}
 });
 

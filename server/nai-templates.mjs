@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RequestError } from './errors.mjs';
-import { artistTags, negativeLimit, samplingOf, styleTags } from './nai-metadata.mjs';
+import { artistTags, naiStyleGroup, naiStyleGroups, negativeLimit, samplingOf, styleTags } from './nai-metadata.mjs';
 import { inspectTemplate, toWebP } from './webp.mjs';
 
-export const naiModels=['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'];
+export const naiModels=naiStyleGroups.flatMap(group=>group.models);
 const directory=scope=>join(scope.dir,'novelai-templates');
 function pathOf(scope,id) {
   if (typeof id!=='string' || !/^[a-f0-9-]{36}$/.test(id)) throw new RequestError(400,'请选择画风模板');
@@ -30,16 +30,50 @@ export async function readTemplate(scope,id) {
 }
 const summary=({id,name,artists,style='',model,negative,sampling,revision,created})=>({id,name,artists,style,model,negative,sampling,revision,created});
 
+async function templateIds(scope) {
+  try {
+    const files=await readdir(directory(scope));
+    return files.filter(file=>/^[a-f0-9-]{36}\.json$/.test(file)).map(file=>file.slice(0,-5));
+  } catch (error) {
+    if (error.code==='ENOENT') return [];
+    throw error;
+  }
+}
+
+// Sampling without replacement until the first eligible match is uniform over
+// eligible files. Most draws don't need to read every template's embedded cover.
+export async function versionTemplate(scope,version,models,{draw=false,exclude}={}) {
+  const group=naiStyleGroup(version);
+  if (!group) throw new RequestError(400,'随机画风版本无效');
+  const ids=await templateIds(scope);
+  while (ids.length) {
+    const index=draw ? randomInt(ids.length) : ids.length-1;
+    const id=ids[index];
+    ids[index]=ids.at(-1);
+    ids.pop();
+    if (id===exclude) continue;
+    const item=await readTemplate(scope,id);
+    if (group.models.includes(item.model) && models.includes(item.model)) return item;
+  }
+  throw new RequestError(409,exclude ? group.name+'正在使用，请保留至少一个可用模板或先切换画风'
+    : group.name+'没有可用模板，请先导入对应版本的画风');
+}
+
+async function protectChoice(scope,config,item,nextModel) {
+  const profile=config.api.format==='novelai' ? config : config.api.formats.find(p=>p.id==='novelai');
+  const versions=new Set(Object.values(config.routes || {}).map(r=>r.randomVersion));
+  for (const version of versions) {
+    const group=naiStyleGroup(version);
+    if (!group?.models.includes(item.model) || !profile.models.includes(item.model)) continue;
+    if (group.models.includes(nextModel) && profile.models.includes(nextModel)) continue;
+    await versionTemplate(scope,version,profile.models,{exclude:item.id});
+  }
+}
+
 export function registerTemplates(route,{mime,atomicWrite,connections,galleryStyles}) {
   route('post','/nai-templates',async(scope,req,res)=>{
-    const files=await readdir(directory(scope)).catch(error=>{
-      if (error.code==='ENOENT') return [];
-      throw error;
-    });
     const items=[];
-    for (const file of files) {
-      if (/^[a-f0-9-]{36}\.json$/.test(file)) items.push(summary(await readTemplate(scope,file.slice(0,-5))));
-    }
+    for (const id of await templateIds(scope)) items.push(summary(await readTemplate(scope,id)));
     if (items.length) {
       const styles=await galleryStyles(scope.dir);
       for (const item of items) item.imageCount=styles.get(item.id)?.count ?? 0;
@@ -66,6 +100,7 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
     if (previous && previous.revision!==revision) throw new RequestError(409,'模板已变更，请刷新');
     if (typeof name!=='string' || !name.trim() || name.length>64) throw new RequestError(400,'请填写模板名称，最多 64 字');
     if (!naiModels.includes(model)) throw new RequestError(400,'请确认模板使用的 NAI 版本');
+    if (previous && previous.model!==model) await protectChoice(scope,(await connections.load(scope)).public,previous,model);
     if (previous?.style && req.body.style===undefined) throw new RequestError(409,'请刷新绘境后再编辑，避免丢失画风标签');
     if (typeof artists!=='string' || typeof style!=='string' || artists.length>4000 || style.length>4000) {
       throw new RequestError(400,'画师串和画风标签每栏最多 4000 字');
@@ -102,6 +137,7 @@ export function registerTemplates(route,{mime,atomicWrite,connections,gallerySty
     if (config.styleId===id || Object.values(config.routes || {}).some(route=>route.styleId===id)) {
       throw new RequestError(409,'请先在生图设置或分类分流中切换模板并保存');
     }
+    await protectChoice(scope,config,item);
     await unlink(pathOf(scope,id));
     res.json({deleted:true});
   }));

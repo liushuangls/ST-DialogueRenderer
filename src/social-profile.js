@@ -1,6 +1,6 @@
-import { parseDialogueLine } from "./protocol.js?v=2.40.10";
-import { nameKey, socialLines, speakerName } from "./role-rules.js?v=2.40.10";
-import { button, icon, multilineBody, node } from "./story-cards.js?v=2.40.10";
+import { parseDialogueLine } from "./protocol.js?v=2.40.11";
+import { nameKey, socialLines, speakerName } from "./role-rules.js?v=2.40.11";
+import { button, icon, multilineBody, node } from "./story-cards.js?v=2.40.11";
 
 const handleOf = value => value === '-' ? '' : nameKey(value).replace(/^@/,'');
 const categories = ['帖子','回复','媒体','喜欢'];

@@ -1,7 +1,7 @@
-import { defaultNegative, negativeLimit } from "../server/nai-metadata.mjs?v=2.40.10";
-import { frameFor } from "./appearance.js?v=2.40.10";
-import { storyCardScope } from "./context.js?v=2.40.10";
-import { usesNai } from "./modules.js?v=2.40.10";
+import { defaultNegative, negativeLimit, naiStyleGroup } from "../server/nai-metadata.mjs?v=2.40.11";
+import { frameFor } from "./appearance.js?v=2.40.11";
+import { storyCardScope } from "./context.js?v=2.40.11";
+import { usesNai } from "./modules.js?v=2.40.11";
 
 const frames=[
   ['portrait','竖图','832 × 1216','2:3'],
@@ -46,7 +46,7 @@ export async function editImage(doc,service,item,signal) {
     for (const [value,route] of Object.entries(routes)) {
       const option=doc.createElement('option');
       option.value=value;
-      const style=templates.find(t=>t.id===route.styleId);
+      const style=naiStyleGroup(route.randomVersion) || templates.find(t=>t.id===route.styleId);
       option.textContent=value.toUpperCase()+' · '+(style?'NAI / '+style.name+(route.followStyle?'（跟随）':''):route.model);
       rating.append(option);
     }
@@ -72,8 +72,12 @@ export async function editImage(doc,service,item,signal) {
   }
   const select=find('.bd-redraw-nai select'),negative=find('.bd-redraw-negative'),seed=find('input');
   const tagInputs=[];
+  const inherit=doc.createElement('option');
+  inherit.value='';
+  inherit.textContent='沿用分类分流设置';
   if (!hasNai) find('.bd-redraw-nai').remove();
   else {
+    if (Object.values(routes || {}).some(r=>r.randomVersion)) select.append(inherit);
     for (const t of templates) {
       const option=doc.createElement('option');
       option.value=t.id;
@@ -86,19 +90,21 @@ export async function editImage(doc,service,item,signal) {
     const current=templates.find(t=>t.id===route?.styleId);
     const initial=route?.followStyle ? current : original || current ||
       templates.find(t=>routes && Object.values(routes).some(r=>r.styleId===t.id));
-    if (!initial) throw new Error('画风模板已变化，请刷新图库');
-    select.value=initial.id;
+    if (nai && !initial && !route?.randomVersion) throw new Error('画风模板已变化，请刷新图库');
+    inherit.hidden=!route?.randomVersion;
+    select.value=route?.randomVersion ? '' : initial?.id ?? '';
     negative.maxLength=negativeLimit;
-    const keepNegative=!route?.followStyle || original===initial;
-    negative.value=(keepNegative ? item.negative : undefined) ?? initial.negative ?? defaultNegative;
     const drafts=new Map();
-    if (!keepNegative && original && item.negative!=null) drafts.set(original.id,item.negative);
-    let active=initial.id;
+    if (original && item.negative!=null) drafts.set(original.id,item.negative);
+    else if (initial && !route?.followStyle && !route?.randomVersion && item.negative!=null) drafts.set(initial.id,item.negative);
+    let active;
     select.onchange=()=>{
-      drafts.set(active,negative.value);
-      active=select.value;
-      negative.value=drafts.get(active) ?? templates.find(t=>t.id===active).negative ?? defaultNegative;
+      if (active) drafts.set(active,negative.value);
+      active=select.value || rating.value;
+      negative.placeholder=select.value ? '' : '留空使用抽中模板的负面提示词，也可以为本图单独填写。';
+      negative.value=drafts.get(active) ?? (select.value ? templates.find(t=>t.id===active)?.negative ?? defaultNegative : '');
     };
+    select.onchange();
     for (const [i,name] of ['场景',...item.participants].entries()) {
       const label=doc.createElement('label');
       label.textContent=i===0?'场景提示词':name+'标签';
@@ -126,9 +132,10 @@ export async function editImage(doc,service,item,signal) {
     submit.disabled=!route;
     nai=route?.format==='novelai';
     if (hasNai) find('.bd-redraw-nai').hidden=!nai;
-    if (nai && select.value!==route.styleId) {
-      select.value=route.styleId;
-      if (!select.value) {submit.disabled=true;return;}
+    if (nai) {
+      inherit.hidden=!route.randomVersion;
+      select.value=route.randomVersion ? '' : route.styleId;
+      if (!select.value && !route.randomVersion) {submit.disabled=true;return;}
       select.onchange();
     }
     for (const [i,button] of [...group.children].entries()) button.querySelector('small').textContent=frames[i][nai?2:3];
@@ -181,8 +188,8 @@ export async function editImage(doc,service,item,signal) {
           status.textContent='Seed 应为 0 至 4294967295 的整数';return;
         }
         result.naiTags=tags.length?tags:undefined;
-        result.styleId=select.value;
-        result.negative=negative.value;
+        if (select.value) result.styleId=select.value;
+        if (select.value || negative.value.trim()) result.negative=negative.value;
         if (number) result.seed=Number(number);
       }
       exit(result);

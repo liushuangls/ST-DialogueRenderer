@@ -1,13 +1,13 @@
-import { portraitCopy } from "./image-utils.js?v=2.40.10";
-import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.10";
-import { editImage } from "./image-editor.js?v=2.40.10";
-import { naiModelLabel } from "./nai-templates.js?v=2.40.10";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.10";
-import { canonicalName } from "./role-rules.js?v=2.40.10";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.10";
-import { icon } from "./panel-view.js?v=2.40.10";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.10";
-import { icon as storyIcon } from "./story-cards.js?v=2.40.10";
+import { portraitCopy } from "./image-utils.js?v=2.40.11";
+import { imageErrorMessage, pictureUrl } from "./image-service.js?v=2.40.11";
+import { editImage } from "./image-editor.js?v=2.40.11";
+import { naiModelLabel } from "./nai-templates.js?v=2.40.11";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.40.11";
+import { canonicalName } from "./role-rules.js?v=2.40.11";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.40.11";
+import { icon } from "./panel-view.js?v=2.40.11";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.40.11";
+import { icon as storyIcon } from "./story-cards.js?v=2.40.11";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');

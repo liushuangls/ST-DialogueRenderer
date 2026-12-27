@@ -1,3 +1,5 @@
+import { naiStyleGroups } from "../server/nai-metadata.mjs?v=2.40.11";
+
 // Each choice points to a saved API profile. URLs and credentials stay in the API editor.
 export function imageProfiles(config) {
   const {api,models,styleId}=config;
@@ -55,6 +57,7 @@ export function bindImageRoutes(root,service,changed) {
     choices.hidden=!toggle.checked;
     if (!toggle.checked) return;
     const options=[];
+    const pools=new Map();
     currentStyle=undefined;
     for (const f of imageProfiles(config)) {
       if (f.id==='novelai') {
@@ -63,6 +66,14 @@ export function bindImageRoutes(root,service,changed) {
         const styleId=activeTemplates ? activeStyleId : f.styleId;
         currentStyle=storedTemplates?.find(item=>item.id===styleId);
         if (config.api.followNaiStyle) options.push([follow,'跟随当前 NAI 画风']);
+        if (config.api.randomNaiStyle && storedTemplates) {
+          for (const group of naiStyleGroups) {
+            const count=storedTemplates.filter(t=>group.models.includes(t.model) && f.models.includes(t.model)).length;
+            const value=token({format:f.id,randomVersion:group.version});
+            pools.set(value,count);
+            options.push([value,'NAI · '+group.name+(count?'':'（暂无模板）'),!count]);
+          }
+        }
         for (const item of storedTemplates || []) {
           options.push([token({format:f.id,styleId:item.id}),'NAI · '+item.name]);
         }
@@ -77,10 +88,11 @@ export function bindImageRoutes(root,service,changed) {
       lastOptions=signature;
       for (const select of selectors) {
         select.replaceChildren();
-        for (const [value,title] of [['','请选择模型或画风模板'],...options]) {
+        for (const [value,title,disabled] of [['','请选择模型或画风模板'],...options]) {
           const option=doc.createElement('option');
           option.value=value;
           option.textContent=title;
+          option.disabled=!!disabled;
           select.append(option);
         }
         select.value=draft[select.name];
@@ -88,14 +100,19 @@ export function bindImageRoutes(root,service,changed) {
       }
     }
     const following=selectors.filter(s=>s.value===follow).map(s=>s.name.toUpperCase());
+    const random=selectors.filter(s=>pools.has(s.value)).map(s=>s.name.toUpperCase()+'（'+pools.get(s.value)+' 个模板）');
     if (error || loading) status.textContent=error || '正在读取画风模板…';
-    else if (!following.length) status.textContent='缺少选项时，请先在下方配置接口并保存。';
-    else if (!currentStyle) status.textContent='请先在 NovelAI 接口中选择并保存画风模板。';
-    else status.textContent=following.join('、')+' 跟随「'+currentStyle.name+'」。切换画风后点「保存设置」生效。';
+    else if (following.length && !currentStyle) status.textContent='请先在 NovelAI 接口中选择并保存画风模板。';
+    else {
+      const hints=[];
+      if (following.length) hints.push(following.join('、')+' 跟随「'+currentStyle.name+'」。切换画风后点「保存设置」生效。');
+      if (random.length) hints.push(random.join('、')+' 按版本随机选用模板，含 Full 和 Curated。重新生成会再抽。');
+      status.textContent=hints.join(' ') || '缺少选项时，请先在下方配置接口并保存。';
+    }
   }
   function read() {
     if (!toggle.checked) return null;
-    if (selectors.some(s=>!s.value || (s.value===follow && !currentStyle))) return undefined;
+    if (selectors.some(s=>!s.value || s.selectedOptions[0]?.disabled || (s.value===follow && !currentStyle))) return undefined;
     return Object.fromEntries(selectors.map(s=>[s.name,JSON.parse(s.value)]));
   }
   return {show,update,read,

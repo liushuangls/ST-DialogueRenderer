@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { novelaiImages } from './novelai-images.mjs';
-import { readTemplate } from './nai-templates.mjs';
+import { readTemplate, versionTemplate } from './nai-templates.mjs';
+import { naiStyleGroup } from './nai-metadata.mjs';
 import { geminiImages } from './gemini-images.mjs';
 import { openaiImages } from './openai-images.mjs';
 import { RequestError } from './errors.mjs';
@@ -67,7 +68,13 @@ function storyRoutes(value) {
   if (value==null) return null;
   return Object.fromEntries(['sfw','nsfw'].map(rating=>{
     const route=value[rating] ?? {};
-    const {format,followStyle}=route;
+    const {format,followStyle,randomVersion}=route;
+    if (randomVersion!==undefined) {
+      if (format!=='novelai' || !naiStyleGroup(randomVersion) || followStyle!==undefined || route.styleId!==undefined || route.model!==undefined) {
+        throw new RequestError(400,'随机画风只支持 NAI 分流，请选择一个有效版本');
+      }
+      return [rating,{format,randomVersion}];
+    }
     if (followStyle!==undefined) {
       if (format!=='novelai' || followStyle!==true) throw new RequestError(400,'只有 NAI 分流能跟随当前画风');
       // Discard any previously resolved ID when saving the follow choice.
@@ -132,7 +139,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
         host:!!host && !stored?.binding,hasKey:!!stored?.binding,model:stored?.model,styleId:stored?.styleId};
     });
     const api = {format,formats,base,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,
-      revision,followNaiStyle:true,avatarModel:true,imageFavorites:true};
+      revision,followNaiStyle:true,randomNaiStyle:true,avatarModel:true,imageFavorites:true};
     const routes=storyRoutes(saved?.routes);
     // Expose the effective template for redraw, previews and deletion checks. Only the choice is stored.
     const currentStyleId=format==='novelai' ? prefs.styleId : saved?.profiles?.novelai?.styleId;
@@ -223,7 +230,8 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
           if (!profile) throw new RequestError(400,'请先配置并保存分流所需的生图接口');
           draft(state,{format:route.format,base:profile.base});
         }
-        if (route.format==='novelai') await readTemplate(scope,routeStyleId(route,active ? prefs.styleId : profile.styleId));
+        if (route.randomVersion) await versionTemplate(scope,route.randomVersion,active ? models : profile.models);
+        else if (route.format==='novelai') await readTemplate(scope,routeStyleId(route,active ? prefs.styleId : profile.styleId));
         else if (!(active ? models : profile.models).includes(route.model)) throw new RequestError(400,'分流模型不在可用列表中，请重新选择');
       }
       await mkdir(scope.dir,{mode:0o700,recursive:true});
@@ -261,7 +269,8 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     const {api,models}=state.public;
     const profile=route.format===api.format ? {...api,models} : api.formats.find(item=>item.id===route.format);
     const {provider,base,key,request}=draft(state,{format:route.format,base:profile.base});
-    const style=route.styleId ? await readTemplate(state.scope,route.styleId) : null;
+    const style=route.randomVersion ? await versionTemplate(state.scope,route.randomVersion,profile.models,{draw:true})
+      : route.styleId ? await readTemplate(state.scope,route.styleId) : null;
     const model=style?.model ?? route.model;
     if (!profile.models.includes(model)) throw new RequestError(409,'模型已变更，请刷新生图设置');
     const {naiStrength,naiSameOutfit}=state.public;
@@ -297,14 +306,21 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
       const {rating,revision}=story;
       if (rating!=='sfw' && rating!=='nsfw') throw new RequestError(409,'请先选择图片分类 SFW 或 NSFW');
       checkRevision(state,revision);
-      return routedConnection(state,routes[rating]);
+      const route=routes[rating];
+      // Resolve an explicit one-off redraw before drawing a random template.
+      if (route.format==='novelai' && story.styleId!==undefined) {
+        return routedConnection(state,imageRoute({format:route.format,styleId:story.styleId}));
+      }
+      return routedConnection(state,route);
     }
     if (story?.rating!=null) throw new RequestError(409,'图片分流已关闭，请刷新生图设置');
     if (!state.key) throw new RequestError(409,'请在生图 API 配置中填写密钥');
-    const {model,api:{format,base}} = state.public;
+    const {model,models,api:{format,base}} = state.public;
     if (format==='novelai' && !state.style) throw new RequestError(409,'请先选择并保存 NAI 画风模板');
     const {naiStrength,naiSameOutfit}=state.public;
-    return {provider:state.provider,public:state.public,connection:{base,key:state.key,model,style:state.style,prepareReference,naiStrength,naiSameOutfit,request:requestFor(state,format,base)}};
+    const style=state.style && story?.styleId!==undefined ? await readTemplate(scope,story.styleId) : state.style;
+    if (style && !models.includes(style.model)) throw new RequestError(409,'模型已变更，请刷新生图设置');
+    return {provider:state.provider,public:state.public,connection:{base,key:state.key,model:style?.model ?? model,style,prepareReference,naiStrength,naiSameOutfit,request:requestFor(state,format,base)}};
   }
 
   return {load,save,test,generation,avatar,appearancePreview,edit};
