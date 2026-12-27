@@ -1,20 +1,21 @@
-import { openImageTasks } from "./image-tasks.js?v=2.41.7";
-import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.41.7";
-import { portraitCopy } from "./image-utils.js?v=2.41.7";
-import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.41.7";
-import { editImage } from "./image-editor.js?v=2.41.7";
-import { naiModelLabel } from "./nai-templates.js?v=2.41.7";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.41.7";
-import { canonicalName } from "./role-rules.js?v=2.41.7";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.7";
-import { bindPortraitTags, editableProfile, galleryAppearance } from "./portrait-tags.js?v=2.41.7";
-import { icon } from "./panel-view.js?v=2.41.7";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.7";
-import { icon as storyIcon } from "./story-cards.js?v=2.41.7";
+import { openImageTasks } from "./image-tasks.js?v=2.41.8";
+import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.41.8";
+import { portraitCopy } from "./image-utils.js?v=2.41.8";
+import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.41.8";
+import { editImage } from "./image-editor.js?v=2.41.8";
+import { naiModelLabel } from "./nai-templates.js?v=2.41.8";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.41.8";
+import { canonicalName } from "./role-rules.js?v=2.41.8";
+import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.8";
+import { bindPortraitTags, editableProfile, galleryAppearance } from "./portrait-tags.js?v=2.41.8";
+import { icon } from "./panel-view.js?v=2.41.8";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.8";
+import { icon as storyIcon } from "./story-cards.js?v=2.41.8";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
-const typeName = item=>item.type==='avatar' ? '生成头像' : '剧情配图';
+const trialName = item=>item.trial==='original' ? '原档案' : item.trial==='proposal' ? '新方案' : '';
+const typeName = item=>trialName(item) ? '生成头像 · 试画'+trialName(item) : item.type==='avatar' ? '生成头像' : '剧情配图';
 function modelName(id) {
   if (id==='-') return '未记录模型';
   if (id.startsWith('nai-diffusion-')) return 'NAI '+naiModelLabel(id);
@@ -284,7 +285,7 @@ export function bindGallery(panel) {
         label.textContent = people(item) || cardName(item.card);
         if (type==='all' && item.type==='avatar') label.className = 'bam-gallery-avatar';
         const date = doc.createElement('small');
-        date.textContent = formatTime(item.time);
+        date.textContent = (trialName(item) ? trialName(item)+' · ' : '')+formatTime(item.time);
         tile.append(image,label,date);
         mark(tile,item);
         tile.onclick = ()=>{
@@ -434,7 +435,7 @@ export function bindGallery(panel) {
         <div class="bam-gallery-actions">
           ${picker ? '<button class="bam-primary" data-action="pick">选用此图</button>' : `
           <button data-action="avatar">设为头像</button><button data-action="reference">设为参考图</button>
-          <button data-action="download">下载</button><button data-action="edit">编辑重绘</button><button data-action="redraw">重新生成</button>
+          <button data-action="download">下载</button><button data-action="parameters" title="下载包含提示词和生成参数的 WebP" hidden>带参数下载</button><button data-action="edit">编辑重绘</button><button data-action="redraw">重新生成</button>
           <button class="bam-danger" data-action="delete">删除</button>`}
         </div>
         <div class="bam-gallery-target" hidden>
@@ -496,6 +497,7 @@ export function bindGallery(panel) {
       prev.disabled = index===0;
       next.disabled = index===items.length-1 && !album.nextCursor;
       if (redraw) {
+        find('[data-action=parameters]').hidden=item.type!=='avatar' || !service.config.api?.trialGallery;
         avatarOptions(item);
         redraw.hidden=!!album.onlyStyle;
         redraw.textContent = item.type==='avatar' ? '再生成一张' : '重新生成';
@@ -646,10 +648,10 @@ export function bindGallery(panel) {
           if (!root.isConnected) return;
           view.close(); picker.view.close();
           await picker.selected(blob,item);
-        } else if (action==='download') {
+        } else if (action==='download' || action==='parameters') {
           const link = doc.createElement('a');
-          link.href = pictureUrl(item);
-          link.download = '绘境-'+item.time+'.webp';
+          link.href = pictureUrl(item)+(action==='parameters'?'&parameters=1':'');
+          link.download = '绘境-'+item.time+(action==='parameters'?'-含参数':'')+'.webp';
           link.click();
         } else if (action==='delete' || action==='redraw' || action==='edit') {
           const avatar = item.type==='avatar';

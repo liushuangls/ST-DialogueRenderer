@@ -4,6 +4,7 @@ export const naiStyleGroups=[
   {version:'v4.5',name:'V4.5 随机画风',models:['nai-diffusion-4-5-full','nai-diffusion-4-5-curated']},
 ];
 export const naiStyleGroup=version=>naiStyleGroups.find(group=>group.version===version);
+const isNaiModel=id=>naiStyleGroups.some(group=>group.models.includes(id));
 
 // Keep a public work ID or a basename. Never retain a pasted URL, its query, or a filesystem path.
 export function templateSource(input) {
@@ -290,6 +291,27 @@ function exif(bytes) {
   return {Source:source,Comment:direct<0 ? null : json(text.slice(direct).split('\0')[0])};
 }
 
+// Only inspect the EXIF chunk for our own portable avatar records. Never
+// interpret text from compressed pixels or an unrelated XMP block as a profile.
+export function portraitParameters(bytes) {
+  if (utf8.decode(bytes.subarray(0,4))!=='RIFF' || utf8.decode(bytes.subarray(8,12))!=='WEBP') return;
+  for (let p=12;p+8<=bytes.length;) {
+    const size=new DataView(bytes.buffer,bytes.byteOffset+p+4,4).getUint32(0,true);
+    const start=p+8;
+    if (start+size>bytes.length) return;
+    if (size<=limit && utf8.decode(bytes.subarray(p,p+4))==='EXIF') {
+      const text=utf8.decode(bytes.subarray(start,start+size));
+      const offset=text.indexOf('{"Software":"Huijing",');
+      if (offset<0) return;
+      const meta=json(text.slice(offset).split('\0',1)[0]);
+      const detail=json(meta?.Comment);
+      if (detail?.huijing?.version===1) return detail;
+      return;
+    }
+    p=start+size+(size&1);
+  }
+}
+
 async function pngText(bytes) {
   const fields = {};
   let remaining = limit;
@@ -377,17 +399,61 @@ export function samplingOf(value,model,{importing=false}={}) {
   return Object.keys(picked).length ? picked : null;
 }
 
-export async function inspectStyle(bytes,format,image,options) {
+async function imageMetadata(bytes,format,image) {
   let meta;
-  try { meta = format==='image/png' ? await pngText(bytes) : exif(bytes); }
+  try { meta=format==='image/png' ? await pngText(bytes) : exif(bytes); }
   catch { meta={}; }
-  if (format==='image/png' && image && (!meta.Source || (!meta.Comment && !meta.Description))) {
-    try {
-      // Skip the full-resolution pixel read for PNGs with ordinary text metadata.
-      const embedded=await hidden(typeof image==='function' ? image() : image);
-      if (embedded) meta={...embedded,...meta};
-    } catch { return {model:'',artists:'',issue:'unreadable'}; }
+  if ((format==='image/png' || format==='image/webp') && image && (!meta.Source || (!meta.Comment && !meta.Description))) {
+    // WebP with lossless alpha can still carry the original hidden PNG data.
+    const embedded=await hidden(typeof image==='function' ? image() : image);
+    if (embedded) {
+      for (const key of ['Source','Software','Description','Comment']) {
+        if (!meta[key] && embedded[key]) meta[key]=embedded[key];
+      }
+    }
   }
+  return meta;
+}
+
+// Keep provider-reported generation options that aren't in the request. Never
+// copy arbitrary upstream fields, reference blobs or a signature for the old PNG.
+export async function nativePortraitSettings(bytes,image) {
+  let meta;
+  try { meta=await imageMetadata(bytes,'image/png',image); }
+  catch { return {unreadable:true}; }
+  const details=json(meta.Comment);
+  if (!details || typeof details!=='object') return;
+  const out={};
+  for (const key of ['version','model_name','model_hash','request_type','uncond_scale','n_samples',
+    'legacy_v3_extend','upscale','straight_alpha','quality_boost','dynamic_thresholding',
+    'dynamic_thresholding_percentile','dynamic_thresholding_mimic_scale','sm','sm_dyn','skip_cfg_above_sigma',
+    'skip_cfg_below_sigma','deliberate_euler_ancestral_bug','prefer_brownian','cfg_sched_eligibility',
+    'explike_fine_detail','minimize_sigma_inf','tag_hint_transparent_background','tag_hint_uc_preset',
+    'tag_hint_qt','pure_t2i']) {
+    const v=details[key];
+    if (typeof v==='boolean' || Number.isFinite(v) || (typeof v==='string' && v.length<=128)) out[key]=v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export async function inspectStyle(bytes,format,image,options) {
+  if (format==='image/webp') {
+    const detail=portraitParameters(bytes);
+    if (detail) {
+      const {format:provider,model,artists,style}=detail.huijing;
+      if (provider!=='novelai' || !isNaiModel(model)) return {model:'',artists:'',issue:'missing'};
+      // Reuse the original template instead of guessing style from the subject.
+      if (typeof artists==='string' && typeof style==='string' && artists.length<=4000 && style.length<=4000 && (artists || style)) {
+        const sampling=samplingOf(detail,model,{importing:true});
+        const negative=typeof detail.uc==='string' && detail.uc.length<=negativeLimit ? detail.uc : undefined;
+        return {model,artists,style,...(sampling && {sampling}),...(negative!==undefined && {negative})};
+      }
+      return styleFromMetadata({Source:model,Comment:detail},options);
+    }
+  }
+  let meta;
+  try { meta=await imageMetadata(bytes,format,image); }
+  catch { return {model:'',artists:'',issue:'unreadable'}; }
   return styleFromMetadata(meta,options);
 }
 
@@ -398,7 +464,7 @@ export function styleFromMetadata(value,{suggest=false}={}) {
   const source = String(meta.Source || detail?.model_name || '');
   const hash=String(detail?.model_hash || source.split(' ').at(-1)).toUpperCase();
   const variant=/V(4\.5|5) (Full|Curated)\b/i.exec(source);
-  const model=modelHashes[hash] || (variant ? 'nai-diffusion-'+variant[1].replace('.','-')+'-'+variant[2].toLowerCase() : '');
+  const model=modelHashes[hash] || (isNaiModel(source) ? source : variant ? 'nai-diffusion-'+variant[1].replace('.','-')+'-'+variant[2].toLowerCase() : '');
   const prompt=detail?.v4_prompt?.caption?.base_caption || detail?.prompt || meta.Description;
   const artists=artistTags(prompt);
   const nai=!!model || /NovelAI/i.test(source+' '+(meta.Software || '')) || !!detail?.v4_prompt?.caption;

@@ -21,7 +21,7 @@ export function imageHost(context,generate) {
     {id:'gemini',label:'Google Gemini（Nano Banana）',base:'http://cli-proxy-api:8317/v1beta',models:['gemini-nano-banana-3'],host:true},
     {id:'novelai',label:'NovelAI（NAI）',base:'https://image.novelai.net',models:['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'],host:false},
   ];
-  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false,imageFavorites:true,randomNaiStyle:true};
+  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false,imageFavorites:true,randomNaiStyle:true,trialGallery:true};
   const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true,naiStrength:'balanced',naiSameOutfit:false};
   context.getRequestHeaders=()=>({'Content-Type':'application/json','X-CSRF-Token':'test-csrf'});
   const previous=globalThis.fetch;
@@ -95,7 +95,13 @@ export function imageHost(context,generate) {
     }
     if (url.endsWith('/appearance-preview')) {
       requests.push({url,options,body});
-      return new Response(new Blob(['trial'],{type:'image/webp'}));
+      const version=String(requests.length),imageId=version.padStart(64,'0');
+      const blob=new Blob(['trial'],{type:'image/webp'});
+      portraits.set(imageId,blob);
+      pictures.set(imageId,{id:imageId,type:'avatar',version,fileSize:blob.size,card:body.card,time:Date.now(),
+        trial:body.trial,description:body.tags,participants:[body.name],format:'novelai',avatarAppearance:{tags:body.tags},
+        seed:body.seed,styleId:body.styleId,model:styles.find(t=>t.id===body.styleId)?.model});
+      return new Response(blob,{headers:{'X-Huijing-Image-Id':imageId,'X-Huijing-Image-Version':version}});
     }
     if (url.endsWith('/avatar')) {
       requests.push({url,options,body});

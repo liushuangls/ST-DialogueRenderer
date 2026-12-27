@@ -1,6 +1,6 @@
-import { imageErrorMessage } from "./image-service.js?v=2.41.7";
+import { imageErrorMessage } from "./image-service.js?v=2.41.8";
 
-export function bindAppearanceTrial(panel,view,existing) {
+export function bindAppearanceTrial(panel,view,{existing,name,card}) {
   const {root,signal}=view;
   const service=panel.imageService;
   const doc=panel.document;
@@ -9,7 +9,7 @@ export function bindAppearanceTrial(panel,view,existing) {
     <div class="bam-list-head"><strong>NAI 试画</strong><small class="bam-trial-seed"></small></div>
     <div class="bam-trial-options">
       <label>画风模板<select></select></label>
-      <small>同一模板、种子和构图，仅比较外貌标签。不发参考图，不存入图库。试画可能消耗 Anlas。</small>
+      <small>使用同一模板、种子和构图，不发参考图。试画会存入「图库 → 生成头像」，可能消耗 Anlas。</small>
       <div class="bam-line">
         <button type="button" class="bam-trial-seed-change">换种子</button>
         <button type="button" class="bam-trial-start bam-grow"></button>
@@ -25,7 +25,7 @@ export function bindAppearanceTrial(panel,view,existing) {
   const status=section.querySelector('[role=status]');
   const results=section.querySelector('.bam-trial-results');
   let styles,seed,design,revision;
-  const slots=[...(existing?[{title:'原档案',tags:existing}]:[]),{title:'新方案'}];
+  const slots=[...(existing?[{title:'原档案',trial:'original',tags:existing}]:[]),{title:'新方案',trial:'proposal'}];
   for (const slot of slots) {
     const button=doc.createElement('button');
     button.type='button';
@@ -74,6 +74,10 @@ export function bindAppearanceTrial(panel,view,existing) {
       status.textContent='试画需在图库中配置 NovelAI 并开启生图。仍可直接采用方案。';
       return;
     }
+    if (!cfg.api.trialGallery) {
+      status.textContent='请更新绘境服务端后再试画，以便自动保存到图库。';
+      return;
+    }
     const subjectChanged=design && design.subject!==next.subject;
     design=next;
     slots.at(-1).tags=next.tags;
@@ -115,9 +119,10 @@ export function bindAppearanceTrial(panel,view,existing) {
       check();
       const active='正在试画'+slot.title+'…';
       status.textContent=active;
-      const {blob}=await service.previewImage('appearance-preview',{revision,styleId:template.id,styleRevision:template.revision,
-        seed,subject:design.subject,tags:slot.tags},signal,text=>{status.textContent=text;},active);
+      const {blob,id,version}=await service.previewImage('appearance-preview',{revision,styleId:template.id,styleRevision:template.revision,
+        card,name,trial:slot.trial,seed,subject:design.subject,tags:slot.tags},signal,text=>{status.textContent=text;},active);
       signal.throwIfAborted();
+      if (!id || !version) throw new Error('未确认试画入库，请先检查图库。');
       slot.url=URL.createObjectURL(blob);
       slot.image.src=slot.url;
       slot.button.hidden=false;

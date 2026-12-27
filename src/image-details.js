@@ -1,5 +1,5 @@
-import { imageProfiles } from "./image-routes.js?v=2.41.7";
-import { galleryAppearance } from "./portrait-tags.js?v=2.41.7";
+import { imageProfiles } from "./image-routes.js?v=2.41.8";
+import { galleryAppearance } from "./portrait-tags.js?v=2.41.8";
 
 export function showParameters(list,item,preview) {
   list.replaceChildren();
@@ -34,6 +34,10 @@ export function showParameters(list,item,preview) {
   }
   const n=item.naiSettings;
   if (n) {
+    field('画师串',n.artists);
+    field('画风标签',n.style);
+    field('模型标识',n.native?.model_hash);
+    if (n.native?.unreadable) field('原图信息','内嵌数据无法读取，已保留本次请求参数');
     field('请求尺寸',n.size);
     field('采样器',n.sampler+' · '+n.schedule);
     field('采样步数',n.steps);

@@ -130,6 +130,14 @@ export const novelaiImages={
       strength:params.director_reference_strength_values?.[0],outfit:params.director_reference_descriptions?.[0].caption.base_caption,
       coordinates:cast.useCoords,
     };
+    // Keep the exact captions and style before future template edits. Do not
+    // spread params here: it can include encoded reference photos.
+    if (input.transparent || input.trial) {
+      input.naiSettings.artists=style.artists || '';
+      input.naiSettings.style=style.style || '';
+      input.naiSettings.positive=params.v4_prompt;
+      input.naiSettings.negativePrompt=params.v4_negative_prompt;
+    }
     const body=JSON.stringify({action:'generate',input:positive,model,parameters:params});
     const headers={Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/zip'};
     return imageResponse(request,base+'/ai/generate-image',{headers,body,signal},!!params.director_reference_images,decode);

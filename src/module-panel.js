@@ -1,12 +1,12 @@
-import { bindImagePanel } from "./image-panel.js?v=2.41.7";
-import { connectionProfiles } from "./ai-connection.js?v=2.41.7";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.41.7";
-import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.41.7";
-import { STICKER_SCOPE, getCurrentContext, storyCardScope } from "./context.js?v=2.41.7";
-import { MODULE_PRESETS, PRESET_MODULES } from "./module-presets.js?v=2.41.7";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.41.7";
-import { decorateMessage } from "./dom-renderer.js?v=2.41.7";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.41.7";
+import { bindImagePanel } from "./image-panel.js?v=2.41.8";
+import { connectionProfiles } from "./ai-connection.js?v=2.41.8";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.41.8";
+import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.41.8";
+import { STICKER_SCOPE, getCurrentContext, storyCardScope } from "./context.js?v=2.41.8";
+import { MODULE_PRESETS, PRESET_MODULES } from "./module-presets.js?v=2.41.8";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.41.8";
+import { decorateMessage } from "./dom-renderer.js?v=2.41.8";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.41.8";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>

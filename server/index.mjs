@@ -6,7 +6,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { toWebP } from './webp.mjs';
+import { portraitDownload, toWebP } from './webp.mjs';
 import { imageConnections } from './connection.mjs';
 import { publicError, RequestError } from './errors.mjs';
 import { createImageQueue, registerImageTasks, registerImageResults } from './image-queue.mjs';
@@ -124,6 +124,13 @@ export function registerImages(router,readSecret,options={}) {
       throw error;
     });
     res.set('X-Content-Type-Options','nosniff');
+    if (req.query?.parameters==='1') {
+      const item=await galleryItem(scope.dir,req.params.id);
+      if (!item || !req.query.v || item.version!==req.query.v) throw new RequestError(409,'图片已变化，请刷新图库');
+      if (item.type!=='avatar') throw new RequestError(400,'仅生成头像支持带参数下载');
+      res.set('Content-Disposition','attachment; filename="huijing-avatar-'+item.time+'.webp"');
+      return res.type('image/webp').send(portraitDownload(bytes,item));
+    }
     res.type(mime(bytes)).send(bytes);
   });
   route('post','/status',async(scope,req,res)=>{
@@ -153,28 +160,47 @@ export function registerImages(router,readSecret,options={}) {
   async function render(provider,connection,input,type) {
     const bytes = await provider.generate(connection,input,AbortSignal.timeout(240000));
     try {
-      return await toWebP(bytes,mime(bytes),WEBP_QUALITY[type]);
+      return await toWebP(bytes,mime(bytes),WEBP_QUALITY[type],type==='avatar' ? input.naiSettings : undefined);
     } catch (error) {
       if (error instanceof RequestError) throw new RequestError(502,'生图服务返回的图片格式无效');
       throw new RequestError(500,'图片解码或 WebP 转换失败');
     }
   }
 
-  // Compare only the profile tags. No reference photo, chat entry, avatar or gallery write.
+  // Both preview paths publish a new, independent gallery item before returning
+  // the image. Closing the browser only ends polling, not the gallery write.
+  function queuePortrait(scope,req,res,provider,connection,input,details) {
+    const id=randomBytes(32).toString('hex');
+    const path=picturePath(scope.dir,id);
+    const job=enqueue(scope.dir,connection,async()=>{
+      const bytes=await renderAndSave(path,provider,connection,input,{type:'avatar',...details});
+      return {bytes,id,version:(await result(path)).version};
+    },{type:details.trial?'trial':'avatar',card:details.card,participants:input.participants});
+    return deliver(scope.dir,job,req.body.poll,res);
+  }
+
   route('post','/appearance-preview',async(scope,req,res)=>{
-    const {subject,tags,seed}=req.body || {};
+    const {subject,tags,seed,name,trial}=req.body || {};
     if (!['girl','boy','other'].includes(subject) || typeof tags!=='string' || !tags.trim() || tags.length>600 ||
         /[|;；<>@\r\n]/.test(tags) || !Number.isInteger(seed) || seed<0 || seed>0xffffffff) {
       throw new RequestError(400,'试画人物、外貌标签或种子无效');
     }
-    const {provider,connection}=await connections.appearancePreview(scope,req.body);
+    if (!['original','proposal'].includes(trial) || typeof name!=='string' || !name.trim() || name.length>128 || /[|<>\r\n]/.test(name)) {
+      throw new RequestError(400,'试画缺少角色或方案信息，请刷新绘境后重试');
+    }
+    const card=req.body.card==='global' ? 'global' : cardScope(req.body.card);
+    if (!card) throw new RequestError(400,'试画缺少所属角色卡或群聊');
+    const {provider,connection,format}=await connections.appearancePreview(scope,req.body);
     const count={girl:'1girl',boy:'1boy',other:'solo'}[subject];
-    const input={seed,references:[],participants:[],frame:'square',naiTags:[
+    const input={seed,trial,references:[],participants:[name.trim()],frame:'square',naiTags:[
       count+', portrait, head and shoulders, front view, centered, plain background, soft daylight',
       subject+', '+tags.trim()+', neutral expression, looking at viewer, plain crew neck shirt',
     ]};
-    const job=enqueue(scope.dir,connection,async()=>({bytes:await render(provider,connection,input,'avatar')}),{type:'trial'});
-    return deliver(scope.dir,job,req.body.poll,res);
+    // Keep the raw profile separate from the fixed trial pose, clothes and light.
+    const description=count+', '+tags.trim()+', neutral expression, looking at viewer, plain crew neck shirt';
+    return queuePortrait(scope,req,res,provider,connection,input,{
+      card,format,trial,description,avatarAppearance:{tags:tags.trim()},
+    });
   });
 
   async function renderAndSave(path,provider,connection,input,details,keepOriginal=false) {
@@ -211,16 +237,10 @@ export function registerImages(router,readSecret,options={}) {
     }
     const card = req.body.card === 'global' ? 'global' : cardScope(req.body.card);
     const {description} = input;
-    const id = randomBytes(32).toString('hex');
     input.size = '1024x1024';
     input.transparent = true;
     if (!connection.style) input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
-    const path=picturePath(scope.dir,id);
-    const job=enqueue(scope.dir,connection,async()=>{
-      const bytes=await renderAndSave(path,provider,connection,input,{type:'avatar',card,format,description,avatarAppearance});
-      return {bytes,id,version:(await result(path)).version};
-    },{type:'avatar',card,participants:input.participants});
-    return deliver(scope.dir,job,req.body.poll,res);
+    return queuePortrait(scope,req,res,provider,connection,input,{card,format,description,avatarAppearance});
   });
 
   // A job belongs to a server-side account and image, not a particular phone or HTTP connection.

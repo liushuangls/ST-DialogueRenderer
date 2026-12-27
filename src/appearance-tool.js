@@ -1,11 +1,11 @@
-import { chosenProfile } from "./ai-connection.js?v=2.41.7";
-import { getCurrentContext } from "./context.js?v=2.41.7";
-import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.41.7";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.41.7";
-import { bindPortraitTool } from "./portrait-tool.js?v=2.41.7";
-import { icon } from "./panel-view.js?v=2.41.7";
+import { chosenProfile } from "./ai-connection.js?v=2.41.8";
+import { getCurrentContext } from "./context.js?v=2.41.8";
+import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.41.8";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.41.8";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.41.8";
+import { icon } from "./panel-view.js?v=2.41.8";
 
-export function openAppearanceTool(panel,{name,scope,scopeLabel,initial,tagProfile,check:checkRole}) {
+export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tagProfile,check:checkRole}) {
   let {tags:existing,locked,local}=tagProfile.current;
   const doc=panel.document;
   let busy=false,saving=false,proposal,trial;
@@ -171,11 +171,11 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,initial,tagProfi
       goal.value='';
       goal.placeholder='继续描述想改的地方，AI 会在刚才的方案上调整。';
       if (!trial) {
-        trial=bindAppearanceTrial(panel,view,existing);
+        trial=bindAppearanceTrial(panel,view,{existing,name,card});
         trial.start.onclick=()=>perform(async()=>{
           message('正在试画，请稍候…');
           await trial.draw(check);
-          message('点图片可放大查看。');
+          message('已存入「图库 → 生成头像」，点图可放大。');
         });
       }
       await trial.show(next);

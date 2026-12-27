@@ -1,10 +1,10 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.41.7";
-import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.41.7";
-import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.41.7";
-import { escapeText, icon } from "./panel-view.js?v=2.41.7";
-import { appearanceBook, appearanceFor, appearanceScope } from "./appearance.js?v=2.41.7";
-import { editableProfile } from "./portrait-tags.js?v=2.41.7";
-import { openAppearanceTool } from "./appearance-tool.js?v=2.41.7";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext, storyCardScope } from "./context.js?v=2.41.8";
+import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.41.8";
+import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.41.8";
+import { escapeText, icon } from "./panel-view.js?v=2.41.8";
+import { appearanceBook, appearanceFor, appearanceScope } from "./appearance.js?v=2.41.8";
+import { editableProfile } from "./portrait-tags.js?v=2.41.8";
+import { openAppearanceTool } from "./appearance-tool.js?v=2.41.8";
 
 export async function assignFromGroup(db, scope, group, names, useGlobal, progress) {
   if (!group?.items.length) throw new Error('这个分组没有可用头像');
@@ -70,7 +70,7 @@ export function bindRoles(panel) {
     };
     close();
     openAppearanceTool(panel,{name:role,scope,scopeLabel:area===GLOBAL_CHAR_ID?'全局':area.startsWith('group:')?'本群':'本卡',
-      initial,check,tagProfile:editableProfile(panel,area,role),
+      initial,check,card:area===GLOBAL_CHAR_ID ? 'global' : storyCardScope(),tagProfile:editableProfile(panel,area,role),
     });
   }
   function aliases(name) {

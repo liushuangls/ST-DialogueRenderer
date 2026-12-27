@@ -1,6 +1,6 @@
-import { GLOBAL_CHAR_ID, getCurrentContext } from "./context.js?v=2.41.7";
-import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.41.7";
-import { explicitAvatarAppearance, validAvatarAppearance } from "../server/nai-guidance.mjs?v=2.41.7";
+import { GLOBAL_CHAR_ID, getCurrentContext } from "./context.js?v=2.41.8";
+import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.41.8";
+import { explicitAvatarAppearance, validAvatarAppearance } from "../server/nai-guidance.mjs?v=2.41.8";
 
 export function galleryAppearance(item) {
   if (item?.type!=='avatar' || item.format!=='novelai') return;

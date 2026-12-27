@@ -20,6 +20,11 @@ async function processImage(bytes,format,quality,operation) {
     image = await decode(bytes);
   } else throw new Error('不支持的图片格式');
   if (operation==='tile') return encode(thumbnail(image,416,false),quality);
+  if (operation==='nai-avatar') {
+    const {nativePortraitSettings}=await import('./nai-metadata.mjs');
+    const native=await nativePortraitSettings(bytes,image);
+    return {image:await encode(image,quality),native};
+  }
   if (operation==='inspect') {
     if (image.width*image.height>maxPixels) throw new Error('图片尺寸无效');
     const {inspectStyle}=await import('./nai-metadata.mjs');
@@ -89,7 +94,7 @@ async function encode(image,quality) {
 if (!isMainThread && workerData?.huijingWebP) {
   const {bytes,format,quality,operation}=workerData;
   const output=await processImage(Buffer.from(bytes),format,quality,operation);
-  parentPort.postMessage(output,operation==='inspect' ? [] : [output]);
+  parentPort.postMessage(output,operation==='inspect' ? [] : [operation==='nai-avatar'?output.image:output]);
 }
 
 function convert(bytes,format,quality,operation) {
@@ -98,7 +103,7 @@ function convert(bytes,format,quality,operation) {
       workerData:{huijingWebP:true,bytes,format,quality,operation},execArgv:[],
     });
     const timer = setTimeout(()=>worker.terminate(),60000);
-    worker.once('message',data=>resolve(operation==='inspect' ? data : Buffer.from(data)));
+    worker.once('message',data=>resolve(operation==='full' || operation==='tile' ? Buffer.from(data) : data));
     worker.once('error',reject);
     worker.once('exit',code=>{
       clearTimeout(timer);
@@ -109,8 +114,13 @@ function convert(bytes,format,quality,operation) {
 
 // Limit peak decoded pixel memory and keep synchronous codecs off the host event loop.
 let queue = Promise.resolve();
-export function toWebP(bytes,format,quality) {
+export async function toWebP(bytes,format,quality,naiPortrait) {
   if (format === 'image/webp') return Promise.resolve(bytes);
+  if (naiPortrait && format==='image/png') {
+    const {image,native}=await enqueue(bytes,format,quality,'nai-avatar');
+    if (native) naiPortrait.native=native;
+    return Buffer.from(image);
+  }
   return enqueue(bytes,format,quality,'full');
 }
 
@@ -121,6 +131,73 @@ export function inspectTemplate(bytes,format) {
 // Thumbnail callers limit concurrency separately so scrolling never blocks a new render.
 export function galleryThumbnail(bytes) {
   return convert(bytes,'image/webp',82,'tile');
+}
+
+// Export only the generation recipe. In particular, omit the account, card,
+// participant names, image IDs, reference records and connection configuration.
+function portraitComment(item) {
+  const {format,model,description,prompt,trial,width,height,time,styleName,negative,seed}=item;
+  const n=item.naiSettings;
+  const appearance=item.avatarAppearance;
+  const info={version:1,format,model,description,prompt,trial,width,height,time,styleName,
+    referenceCount:item.references?.length,
+    avatarAppearance:appearance && {tags:appearance.tags,summary:appearance.summary}};
+  const detail={...n?.native,prompt:n?.positive?.caption?.base_caption ?? prompt,model_name:n?.native?.model_name ?? model,uc:negative,seed,width,height,
+    sampler:n?.sampler,noise_schedule:n?.schedule,steps:n?.steps,scale:n?.cfg,cfg_rescale:n?.rescale,
+    v4_prompt:n?.positive,v4_negative_prompt:n?.negativePrompt,
+    huijing:{...info,artists:n?.artists,style:n?.style,referenceStrength:n?.strength,referenceMode:n?.outfit}};
+  // EXIF UserComment supports ASCII. JSON escapes preserve non-ASCII text.
+  const json=JSON.stringify({Software:'Huijing',Source:model,Comment:JSON.stringify(detail)})
+    .replace(/[^\x20-\x7e]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+  const text=Buffer.from('ASCII\0\0\0'+json+'\0','ascii');
+  // Little-endian TIFF, IFD0 -> ExifIFD -> UserComment (undefined, 0x9286).
+  const tiff=Buffer.alloc(44);
+  tiff.write('II'); tiff.writeUInt16LE(42,2); tiff.writeUInt32LE(8,4);
+  tiff.writeUInt16LE(1,8); tiff.writeUInt16LE(0x8769,10); tiff.writeUInt16LE(4,12);
+  tiff.writeUInt32LE(1,14); tiff.writeUInt32LE(26,18);
+  tiff.writeUInt16LE(1,26); tiff.writeUInt16LE(0x9286,28); tiff.writeUInt16LE(7,30);
+  tiff.writeUInt32LE(text.length,32); tiff.writeUInt32LE(tiff.length,36);
+  return Buffer.concat([tiff,text]);
+}
+
+function riffChunk(name,body) {
+  const chunk=Buffer.alloc(8+body.length+(body.length&1));
+  chunk.write(name,0,'ascii');
+  chunk.writeUInt32LE(body.length,4);
+  body.copy(chunk,8);
+  return chunk;
+}
+
+// Mux a download on demand without decoding, re-encoding or changing the
+// archived WebP. Preserve the compressed pixels, alpha (including NAI data)
+// and all other chunks. A WebP may contain at most one EXIF chunk.
+export function portraitDownload(bytes,item) {
+  const dimensions=webpDimensions(bytes);
+  if (!dimensions || bytes.readUInt32LE(4)!==bytes.length-8) throw new Error('Invalid portrait WebP');
+  const chunks=[];
+  let extended;
+  for (let offset=12;offset<bytes.length;) {
+    const type=bytes.toString('ascii',offset,offset+4);
+    const size=bytes.readUInt32LE(offset+4);
+    const end=offset+8+size+(size&1);
+    if (end>bytes.length) throw new Error('Truncated portrait WebP');
+    if (type==='VP8X') extended=Buffer.from(bytes.subarray(offset+8,offset+8+size));
+    else if (type!=='EXIF') chunks.push(bytes.subarray(offset,end));
+    offset=end;
+  }
+  if (!extended) {
+    extended=Buffer.alloc(10);
+    if (bytes.toString('ascii',12,16)==='VP8L' && (bytes[24]&16)) extended[0]|=0x10;
+    extended.writeUIntLE(dimensions.width-1,4,3);
+    extended.writeUIntLE(dimensions.height-1,7,3);
+  }
+  extended[0]|=0x08;
+  const exif=riffChunk('EXIF',portraitComment({...item,...dimensions}));
+  const xmp=chunks.findIndex(c=>c.toString('ascii',0,4)==='XMP ');
+  chunks.splice(xmp<0 ? chunks.length : xmp,0,exif);
+  const output=Buffer.concat([bytes.subarray(0,12),riffChunk('VP8X',extended),...chunks]);
+  output.writeUInt32LE(output.length-8,4);
+  return output;
 }
 
 // WebP canvas dimensions are in the first chunk. Only a short prefix is needed for old files.

@@ -1,4 +1,4 @@
-import { button, icon, node } from "./story-cards.js?v=2.41.7";
+import { button, icon, node } from "./story-cards.js?v=2.41.8";
 
 const colors = ['jade','ocean','plum','amber','indigo'];
 const formats = new Map();

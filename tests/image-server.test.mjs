@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.7";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.7";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.41.8";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.41.8";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { toWebP } from "../server/webp.mjs?v=2.41.7";
-import { registerImages } from "../server/index.mjs?v=2.41.7";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.41.7";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.41.7";
-import { openaiImages } from "../server/openai-images.mjs?v=2.41.7";
-import { publicError } from "../server/errors.mjs?v=2.41.7";
+import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.41.8";
+import { registerImages } from "../server/index.mjs?v=2.41.8";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.41.8";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.41.8";
+import { openaiImages } from "../server/openai-images.mjs?v=2.41.8";
+import { publicError } from "../server/errors.mjs?v=2.41.8";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -80,7 +80,7 @@ async function fixture(t,output=b64,onNovelRequest) {
       },
     });
     return async (account,route,body={})=>{
-      const req={user:account?{directories:{root:join(dir,account)}}:null,params:{id:body.id},query:{v:body.version},body};
+      const req={user:account?{directories:{root:join(dir,account)}}:null,params:{id:body.id},query:{v:body.version,parameters:body.parameters},body};
       const res={code:200,headers:{},set(key,value){this.headers[key]=value;},status(code){this.code=code;return this;},type(mime){this.mime=mime;return this;},
         send(bytes){this.body=bytes;},json(data){this.body=data;}};
       await routes.get('/'+route)(req,res);
@@ -296,25 +296,65 @@ test('avatar model overrides use saved profiles and templates without changing d
   assert.deepEqual((await send('settings')).body,primary);
 });
 
-test('appearance trials pin NAI template and seed across both draws, even with GPT active, without gallery writes',async t=>{
-  const {send,network,upstream}=await fixture(t);
+test('appearance trials pin NAI template and seed, save each avatar and keep the original tags out of the other record',async t=>{
+  const {send,network,upstream,mount}=await fixture(t);
   const saved=(await send('settings')).body;
   const style=(await send('nai-save',{name:'素描',model:naiV5,style:'pencil (medium)',sampling:{steps:24},preview:webp.toString('base64')})).body;
   const nai=(await send('settings',{save:{...prefs,api:{format:'novelai',base:'https://image.novelai.net',key:'nai-trial'},
     styleId:style.id,revision:saved.api.revision}})).body;
   const primary=(await send('settings',{save:{...prefs,api:{format:'openai',models:saved.models,base:saved.api.base},revision:nai.api.revision}})).body;
-  const trial={subject:'girl',tags:'black hair, long hair',seed:42,revision:primary.api.revision,styleId:style.id,styleRevision:style.revision};
-  for (const patch of [{tags:'bad;tag'},{subject:'invalid'},{seed:-1},{seed:1.5},{tags:'x'.repeat(601)}]) {
+  assert.equal(primary.api.trialGallery,true);
+  const trial={name:'测试人物',card:'group:7',trial:'original',subject:'girl',tags:'black hair, long hair',seed:42,revision:primary.api.revision,styleId:style.id,styleRevision:style.revision};
+  for (const patch of [{tags:'bad;tag'},{subject:'invalid'},{seed:-1},{seed:1.5},{tags:'x'.repeat(601)},{trial:'invalid'},{card:'bad'},{name:''}]) {
     assert.equal((await send('appearance-preview',{...trial,...patch})).code,400);
   }
   assert.equal((await send('appearance-preview',{...trial,styleRevision:'stale'})).code,409);
   assert.equal((await send('appearance-preview',{...trial,revision:'stale'})).code,409);
   assert.equal(network.length,0);
-  for (const tags of [trial.tags,'black hair, short hair']) {
-    const r=await send('appearance-preview',{...trial,tags});
+  const ids=new Set();
+  for (const [variant,tags] of [['original',trial.tags],['proposal','black hair, short hair']]) {
+    const r=await send('appearance-preview',{...trial,trial:variant,tags});
     assert.equal(r.code,200);
     assert.equal(r.mime,'image/webp');
     assert.deepEqual(r.body,await toWebP(png,'image/png',98));
+    const id=r.headers['X-Huijing-Image-Id'];
+    ids.add(id);
+    const {items}= (await send('gallery',{type:'avatar',card:trial.card,actor:trial.name})).body;
+    const item=items.find(row=>row.id===id);
+    assert.equal(item.version,r.headers['X-Huijing-Image-Version']);
+    assert.deepEqual(item.avatarAppearance,{tags});
+    assert.equal(item.trial,variant);
+    assert.equal(item.seed,trial.seed);
+    assert.equal(item.model,naiV5);
+    assert.equal(item.styleId,style.id);
+    assert.equal(item.naiSettings.style,'pencil (medium)');
+    assert.equal(item.naiSettings.steps,24);
+    assert.equal(item.frame,'square');
+    assert.equal(item.format,'novelai');
+    assert.ok(item.naiTags[1].includes(tags));
+    assert.ok(item.prompt.includes(tags));
+    assert.ok(item.description.includes(tags));
+    assert.deepEqual(item.references,[]);
+    assert.deepEqual(item.naiSettings.positive,JSON.parse(network.at(-1).options.body).parameters.v4_prompt);
+    assert.doesNotMatch(JSON.stringify(item),/nai-trial|private-token|director_reference_images/);
+    assert.doesNotMatch(network.at(-1).options.body,/测试人物|group:7/);
+    const file=await send('file/:id',{id,version:item.version,parameters:'1'});
+    assert.equal(file.code,200);
+    assert.match(file.headers['Content-Disposition'],/attachment/);
+    const detail=portraitParameters(file.body);
+    assert.equal(detail.seed,42);
+    assert.equal(detail.huijing.trial,variant);
+    assert.deepEqual(detail.huijing.avatarAppearance,{tags});
+    assert.deepEqual(detail.v4_prompt,item.naiSettings.positive);
+    assert.equal(detail.v4_negative_prompt.caption.base_caption,item.negative);
+    assert.doesNotMatch(JSON.stringify(detail),/测试人物|group:7|nai-trial|private-token|director_reference_images/);
+    const imported=await inspectStyle(file.body,'image/webp');
+    assert.equal(imported.model,naiV5);
+    assert.equal(imported.style,'pencil (medium)');
+    assert.equal(imported.sampling.steps,24);
+    assert.equal(imported.negative,item.negative);
+    assert.deepEqual((await send('file/:id',{id})).body,r.body);
+    assert.equal((await send('file/:id',{id,version:'1',parameters:'1'})).code,409);
   }
   assert.equal(network.length,2);
   assert.equal(upstream.length,0);
@@ -332,7 +372,10 @@ test('appearance trials pin NAI template and seed across both draws, even with G
   assert.match(b.char_caption,/short hair/);
   a.char_caption=b.char_caption;
   assert.deepEqual(requests[0],requests[1]);
-  assert.equal((await send('gallery')).body.items.length,0);
+  assert.equal(ids.size,2);
+  assert.equal((await mount()('one','gallery',{type:'avatar'})).body.total,2);
+  assert.equal((await send('gallery',{type:'story'})).body.total,0);
+  assert.equal((await send('nai-templates')).body.items[0].imageCount,2);
   const off=(await send('settings',{save:{...prefs,mode:'off'}})).body;
   assert.equal((await send('appearance-preview',{...trial,revision:off.api.revision})).code,409);
   assert.equal(network.length,2);
@@ -415,7 +458,7 @@ test('story, avatar and automatic jobs share a FIFO across devices, including pe
   assert.equal(seen[2],'自动出图');
 });
 
-test('NAI queues by final model after template overrides, including trials without gallery writes',async t=>{
+test('NAI queues by final model and stores trial portraits before the result is collected',async t=>{
   let release;
   const gate=new Promise(resolve=>{release=resolve;});
   const {send,network,result}=await fixture(t,b64,async body=>{
@@ -430,7 +473,7 @@ test('NAI queues by final model after template overrides, including trials witho
   const {revision}=saved.api;
   const request={...payload,format:'novelai',revision};
   assert.equal((await send('generate',request)).body.ahead,0);
-  const trial=await send('appearance-preview',{subject:'girl',tags:'black hair',seed:42,
+  const trial=await send('appearance-preview',{subject:'girl',tags:'black hair',seed:42,trial:'proposal',name:'甲',card:'global',
     revision,styleId:b.id,styleRevision:b.revision,poll:true});
   assert.equal(trial.body.ahead,1);
   const secondId='c'.repeat(64);
@@ -440,12 +483,16 @@ test('NAI queues by final model after template overrides, including trials witho
   assert.equal((await send('image-result',{ticket:trial.body.ticket})).body.ahead,1);
   release();
   assert.equal((await result()).state,'ready');
+  for(let i=0;i<100 && !(await send('gallery',{type:'avatar'})).body.total;i++) await wait(10);
+  const {items}= (await send('gallery',{type:'avatar'})).body;
+  assert.equal(items.length,1);
+  assert.equal(items[0].card,'global');
   const preview=await fetchResult(send,trial.body.ticket);
   assert.equal(preview.mime,'image/webp');
-  assert.equal(preview.headers['X-Huijing-Image-Id'],undefined);
+  assert.equal(preview.headers['X-Huijing-Image-Id'],items[0].id);
   assert.equal(network.length,3);
   assert.match(JSON.parse(network.at(-1).options.body).input,/artist:two/);
-  assert.equal((await send('gallery')).body.total,2);
+  assert.equal((await send('gallery')).body.total,3);
 });
 
 test('concurrent devices join one job, completed output survives restart and stale regeneration',async t=>{
@@ -721,6 +768,15 @@ test('every successful avatar preview is saved separately before adoption, even 
   assert.match(data.prompt,/背景完全透明/);
   assert.doesNotMatch(data.prompt,/参考图|核心外貌特征/);
   assert.equal(first.prompt,data.prompt);
+  const portable=await send('file/:id',{id:firstId,version:first.version,parameters:'1'});
+  const info=portraitParameters(portable.body);
+  assert.equal(info.huijing.description,input.description);
+  assert.equal(info.huijing.model,prefs.model);
+  assert.equal(info.prompt,data.prompt);
+  assert.equal((await inspectStyle(portable.body,'image/webp')).issue,'missing');
+  assert.equal(portable.body.readUInt32LE(4),portable.body.length-8);
+  assert.equal(portable.body[20]&8,8);
+  assert.deepEqual((await decodeWebP(new Uint8Array(portable.body).buffer)).data,decoded.data);
   assert.equal(data.model,prefs.model);
   assert.match(data.prompt,/短发，穿米白色夹克/);
   const references=[{name:'林雪',data:b64}];
@@ -1112,6 +1168,7 @@ function hiddenTemplate() {
   const prompt='indoor, 1.2::artist:one, artist:two, mixed media::, 0.5::artist:three::, private subject, year 2025';
   const compressed=gzipSync(JSON.stringify({Source:'NovelAI Diffusion V4.5 4BDE2A90',Comment:JSON.stringify({
     prompt,uc:'lowres, blurry',sampler:'k_dpmpp_2m',noise_schedule:'exponential',steps:24,scale:6.25,cfg_rescale:0.2,
+    model_hash:'4BDE2A90',prefer_brownian:false,uncond_scale:1,ignored:'raw-provider',director_reference_images:['private-photo'],
     v4_prompt:{caption:{base_caption:prompt,char_captions:[{char_caption:'private actor'}]}},
   })}));
   const raw=Buffer.alloc(19+compressed.length);
@@ -1124,6 +1181,32 @@ function hiddenTemplate() {
   }
   return PNG.sync.write(image);
 }
+
+test('avatar export preserves WebP pixels, alpha and a scoped recipe, with native PNG metadata read before conversion',async()=>{
+  const input=hiddenTemplate(),settings={};
+  const converted=await toWebP(input,'image/png',98,settings);
+  assert.deepEqual(settings.native,{model_hash:'4BDE2A90',prefer_brownian:false,uncond_scale:1});
+  await init(await WebAssembly.compile(await readFile(new URL(import.meta.resolve('@jsquash/webp/codec/dec/webp_dec.wasm')))));
+  const decoded=await decodeWebP(new Uint8Array(converted).buffer);
+  assert.equal((await inspectStyle(converted,'image/webp',decoded)).model,naiV45);
+  const recipe={format:'novelai',model:naiV45,trial:'proposal',seed:42,
+    styleName:'淡彩',prompt:'portrait, black hair',description:'black hair',negative:'blurry',
+    avatarAppearance:{tags:'black hair',summary:'黑色头发'},naiSettings:{...settings,steps:24,artists:'artist:abc',style:'watercolor (medium)'},
+    card:'card:private.png',participants:['private-actor'],references:[{digest:'private-digest'}],key:'private-key'};
+  for (const original of [converted,webp]) {
+    const file=portraitDownload(original,recipe);
+    const detail=portraitParameters(file);
+    assert.equal(detail.model_hash,'4BDE2A90');
+    assert.equal(detail.huijing.styleName,recipe.styleName);
+    assert.equal(detail.huijing.referenceCount,1);
+    assert.deepEqual(detail.huijing.avatarAppearance,recipe.avatarAppearance);
+    assert.doesNotMatch(JSON.stringify(detail),/private|raw-provider/);
+    assert.equal((await inspectStyle(file,'image/webp')).artists,'artist:abc');
+    assert.deepEqual(portraitDownload(file,recipe),file);
+    const [before,after]=await Promise.all([original,file].map(bytes=>decodeWebP(new Uint8Array(bytes).buffer)));
+    assert.deepEqual(after.data,before.data);
+  }
+});
 
 test('NAI imports hidden PNG style, global UC and sampler without retaining source scenes or actors',async t=>{
   const {api,send,dir,network}=await fixture(t);

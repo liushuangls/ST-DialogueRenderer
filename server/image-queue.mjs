@@ -81,7 +81,7 @@ function sendImage(res,{bytes,id,version}) {
   res.type('image/webp').send(bytes);
 }
 
-// Portraits and temporary appearance trials normally return binary data.
+// Portraits and appearance trials normally return binary data.
 // Polling clients can wait without holding a connection across other renders.
 export function registerImageResults(route) {
   const results=new Map();
