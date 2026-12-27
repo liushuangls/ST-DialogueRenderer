@@ -1,23 +1,26 @@
-import { ImageService } from "./image-service.js?v=2.41.3";
-import { appearanceBook } from "./appearance.js?v=2.41.3";
-import { AvatarDB } from "./storage.js?v=2.41.3";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.41.3";
-import { configureContext, STICKER_SCOPE } from "./context.js?v=2.41.3";
-import { buildInjectionPrompt } from "./protocol.js?v=2.41.3";
-import { RenderAssets } from "./assets.js?v=2.41.3";
-import { DialogueController } from "./controller.js?v=2.41.3";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.41.3";
+import { ImageService } from "./image-service.js?v=2.41.4";
+import { appearanceBook } from "./appearance.js?v=2.41.4";
+import { AvatarDB } from "./storage.js?v=2.41.4";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.41.4";
+import { configureContext, STICKER_SCOPE, storyCardScope } from "./context.js?v=2.41.4";
+import { MODULE_PRESETS, PRESET_MODULES, routeModuleChanges, settingsForCard } from "./module-presets.js?v=2.41.4";
+import { buildInjectionPrompt } from "./protocol.js?v=2.41.4";
+import { RenderAssets } from "./assets.js?v=2.41.4";
+import { DialogueController } from "./controller.js?v=2.41.4";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.41.4";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.41.3";
-import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.41.3";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.41.4";
+import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.41.4";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
   db = new AvatarDB(), syncEnabled = true } = {}) {
   configureContext(getContext);
   const context = getContext();
-  const settings = readSettings(context.extensionSettings[SETTINGS_KEY]);
-  context.extensionSettings[SETTINGS_KEY] = settings;
+  let saved = readSettings(context.extensionSettings[SETTINGS_KEY]);
+  context.extensionSettings[SETTINGS_KEY] = saved;
+  let scope = storyCardScope(context);
+  let settings = settingsForCard(saved,scope);
   let started = false;
   let disposed = false;
   let panel;
@@ -39,7 +42,7 @@ export function createExtension({ getContext, document = globalThis.document,
   const assets = new RenderAssets(db, { onError: report });
   const imageService = new ImageService(db,assets,getContext);
   const ready = db.init().then(() => Promise.all([assets.refresh(),imageService.init()]));
-  const controller = new DialogueController({ getContext, assets, imageService, document, ready, onError: report, chatSurface,
+  const controller = new DialogueController({ getContext, assets, imageService, document, ready, onError: report, chatSurface, initialSettings:settings,
     onAppearances:portraitRules=>setSettings({portraitRules}),
     onAvatar: name => openManager({speaker:name}).catch(report),
     onDiagnostics: value => { diagnostics = value; renderStatus(); } });
@@ -47,7 +50,9 @@ export function createExtension({ getContext, document = globalThis.document,
   function renderStatus() {
     if (!controls) return;
     const modes = MODULES.filter(module => moduleEnabled(settings,module)).map(module => module.name);
-    controls.status.textContent = modes.length ? `${modes.join('、')}已启用 · 最近 ${settings.recentAiCount} 条 AI 回复` : settings.masterEnabled ? '未启用渲染模块' : '已关闭 · 显示原始消息';
+    const preset = MODULE_PRESETS[saved.cardModules[scope]?.preset];
+    const status = modes.length ? `${modes.join('、')}已启用 · 最近 ${settings.recentAiCount} 条 AI 回复` : settings.masterEnabled ? '未启用渲染模块' : '已关闭 · 显示原始消息';
+    controls.status.textContent = preset ? preset.name + ' · ' + status : status;
     controls.diagnostics.textContent = diagnostics.slice(0, 5)
       .map(issue => `消息 #${issue.mesid}，第 ${issue.marker} 个标记：${issue.reason}`).join('\n');
     if (diagnostics.length > 5) controls.diagnostics.textContent += `\n另有 ${diagnostics.length - 5} 处格式问题。`;
@@ -56,14 +61,15 @@ export function createExtension({ getContext, document = globalThis.document,
   async function syncPrompt() {
     const revision = ++promptRevision;
     await ready;
-    if (disposed) return;
+    if (disposed || revision !== promptRevision) return;
+    applyCardScope();
     const joint = settings.masterEnabled && combinedPrompt(settings);
     const shared = joint ? await buildInjectionPrompt(db) : '';
     const stickers = settings.masterEnabled && settings.onlineEnabled && !settings.modulePrompts.chat
       ? (await db.list(STICKER_SCOPE)).map(item => item.displayName) : [];
-    if (disposed || revision !== promptRevision) return;
+    if (disposed || revision !== promptRevision || scope !== storyCardScope(getContext())) return;
     const effective=imageService.storyConfig();
-    const imageTemplate = imagePrompt(effective,settings.imagePacing);
+    const imageTemplate = imagePrompt(effective,settings.imagePacing,settings);
     // Use the original joint template verbatim until the user splits the two modules.
     for (const module of MODULES) {
       let text = '';
@@ -140,8 +146,9 @@ export function createExtension({ getContext, document = globalThis.document,
   async function openManager(options) {
     await ready;
     if (disposed) throw new Error('绘境已关闭');
+    if (scope !== storyCardScope(getContext())) await syncPrompt();
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.41.3").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.41.4").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:imagesChanged,
@@ -160,16 +167,24 @@ export function createExtension({ getContext, document = globalThis.document,
   }
 
   async function setSettings(next) {
-    const normalized = readSettings({ ...settings, ...next });
-    if ('enabled' in next && !('thoughtEnabled' in next)) normalized.thoughtEnabled = normalized.enabled;
+    if ('enabled' in next && !('thoughtEnabled' in next)) next = {...next,thoughtEnabled:next.enabled};
+    if (scope !== storyCardScope(getContext()) && ('cardModules' in next || PRESET_MODULES.some(m=>m.key in next))) {
+      throw new Error('聊天已切换，请重新选择模块。');
+    }
+    const patch = routeModuleChanges(saved,scope,next);
+    const normalized = readSettings({ ...saved, ...patch });
     const wasEnabled = renderingEnabled(settings);
-    Object.assign(settings, normalized);
-    getContext().extensionSettings[SETTINGS_KEY] = { ...settings };
+    saved = normalized;
+    settings = settingsForCard(saved,scope);
+    getContext().extensionSettings[SETTINGS_KEY] = saved;
     getContext().saveSettingsDebounced();
     await ready;
     if (disposed) return;
     controller.setSettings(settings);
-    if ('imagePacing' in next || 'modulePrompts' in next) panel?.modules?.updateImagePrompt();
+    if ('cardModules' in patch) panel?.modules?.update();
+    if (['imagePacing','modulePrompts','cardModules','momentsEnabled','socialEnabled','newsEnabled'].some(key=>key in patch)) {
+      panel?.modules?.updateImagePrompt();
+    }
     if (panel?.isOpen) panel.design?.refresh();
     if ('portraitRules' in next) { assets.cache.clear(); controller.refresh(); }
     if (!renderingEnabled(settings)) { assets.cache.clear(); db.revokeAllUrls(); }
@@ -179,6 +194,18 @@ export function createExtension({ getContext, document = globalThis.document,
       controls.enabled.checked = settings.masterEnabled;
       controls.count.value = String(settings.recentAiCount);
     }
+  }
+
+  function applyCardScope() {
+    const target = storyCardScope(getContext());
+    if (scope === target) return;
+    scope = target;
+    const wasEnabled = renderingEnabled(settings);
+    settings = settingsForCard(saved,scope);
+    controller.setSettings(settings);
+    panel?.modules?.update();
+    panel?.modules?.updateImagePrompt();
+    if (renderingEnabled(settings) && !wasEnabled) assets.syncFonts(document).catch(report);
   }
 
   function mountControls() {
@@ -249,13 +276,18 @@ export function createExtension({ getContext, document = globalThis.document,
     const event = context.eventTypes.APP_READY;
     context.eventSource.on(event, initialized);
     listeners.push(() => context.eventSource.removeListener(event, initialized));
-    const chatChanged = () => {
+    const chatChanged = async () => {
       assets.cache.clear();
-      syncPrompt().catch(report);
-      if (syncEnabled) avatarSync.refreshCurrentScope({ publishLocal: true }).then(refresh).catch(report);
+      await syncPrompt().catch(report);
+      if (!disposed && syncEnabled) avatarSync.refreshCurrentScope({ publishLocal: true }).then(refresh).catch(report);
     };
     context.eventSource.on(context.eventTypes.CHAT_CHANGED, chatChanged);
     listeners.push(() => context.eventSource.removeListener(context.eventTypes.CHAT_CHANGED, chatChanged));
+    if (context.eventTypes.CHAT_LOADED) {
+      const loaded = () => { if (scope !== storyCardScope(getContext())) return chatChanged(); };
+      context.eventSource.on(context.eventTypes.CHAT_LOADED,loaded);
+      listeners.push(() => context.eventSource.removeListener(context.eventTypes.CHAT_LOADED,loaded));
+    }
     const resume = () => {
       if (document.visibilityState === 'hidden' || disposed) return;
       refreshImages().catch(report);

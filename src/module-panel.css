@@ -3,7 +3,28 @@
 }
 #bam-panel #bam-tab-modules > .bam-list-head { margin-bottom:4px }
 #bam-panel .bam-master-info { margin-bottom:16px }
-#bam-panel .bam-ai-connection { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; padding:14px; margin-bottom:12px; background:var(--surface); border:1px solid var(--line); border-radius:14px }
+#bam-panel :is(.bam-module-presets,.bam-ai-connection) { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; padding:14px; margin-bottom:12px; background:var(--surface); border:1px solid var(--line); border-radius:14px }
+#bam-panel .bam-module-presets .bam-list-head { margin:0 0 3px }
+#bam-panel .bam-module-presets .bam-list-head strong { flex:none }
+#bam-panel .bam-preset-target { display:flex; align-items:center; min-width:0; gap:5px }
+#bam-panel .bam-preset-target svg { width:16px; height:16px }
+#bam-panel .bam-preset-target span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#bam-panel .bam-preset-picker.bam-options { border:none; padding:0 }
+#bam-panel .bam-preset-picker summary { min-height:44px; padding:0 12px; color:var(--accent); background:var(--tint); text-align:left }
+#bam-panel .bam-preset-picker summary small { margin-right:4px; color:var(--accent) }
+#bam-panel .bam-preset-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-top:9px }
+#bam-panel .bam-preset-grid button { display:flex; flex-direction:column; gap:0; align-items:stretch; justify-content:flex-start; padding:9px 10px; text-align:left }
+#bam-panel .bam-preset-grid small span { white-space:nowrap }
+#bam-panel .bam-preset-grid .bam-line { justify-content:space-between; margin-bottom:3px; gap:3px }
+#bam-panel .bam-preset-grid .bam-line small { white-space:nowrap; font-size:11px }
+#bam-panel .bam-preset-picker [data-preset=global] { margin-top:9px; width:100% }
+#bam-panel .bam-preset-picker [aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:var(--tint) }
+#bam-panel .bam-preset-picker[open] + .bam-line { display:none }
+@media(max-width:360px) {
+  #bam-panel .bam-preset-grid button { padding:8px 6px }
+}
+#bam-panel .bam-preset-reset { padding:0 8px; border:none; color:var(--accent); background:var(--tint) }
+#bam-panel .bam-module-presets [role=alert]:empty { display:none }
 #bam-panel .bam-ai-connection label { font-weight:600 }
 #bam-panel .bam-ai-connection select { font-size:16px; text-overflow:ellipsis }
 #bam-panel .bam-module {
@@ -15,6 +36,9 @@
   font-size:14px; border-radius:14px; background:none;
 }
 #bam-panel .bam-module-open small { margin-top:3px }
+#bam-panel .bam-module-edited .bam-module-open strong::after {
+  content:"已调整"; color:var(--accent); margin-left:6px; font-size:11px; font-weight:500;
+}
 #bam-panel .bam-module-open > svg { width:16px; color:var(--muted) }
 #bam-panel .bam-module-open[aria-expanded=true] > svg { transform:rotate(180deg) }
 #bam-panel .bam-module-open[aria-expanded=true] strong { color:var(--accent) }

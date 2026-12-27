@@ -1,6 +1,6 @@
-import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope, storyCardScope } from "./context.js?v=2.41.3";
-import { parseDialogueLine } from "./protocol.js?v=2.41.3";
-import { canonicalName, nameKey, socialLines, speakerName } from "./role-rules.js?v=2.41.3";
+import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope, storyCardScope } from "./context.js?v=2.41.4";
+import { parseDialogueLine } from "./protocol.js?v=2.41.4";
+import { canonicalName, nameKey, socialLines, speakerName } from "./role-rules.js?v=2.41.4";
 
 export function appearanceScope(context) {
   const card=storyCardScope(context);
@@ -58,7 +58,7 @@ export function collectAppearances(context,message,settings,fallback) {
   if (rule!==rules[book.scope]) return {...rules,[book.scope]:rule};
 }
 
-export { mergeAppearance } from "../server/nai-guidance.mjs?v=2.41.3";
+export { mergeAppearance } from "../server/nai-guidance.mjs?v=2.41.4";
 
 export function frameFor(entry) {
   if (entry.frame) return entry.frame;

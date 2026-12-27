@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.3";
-import { mergeAppearance } from "../src/appearance.js?v=2.41.3";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.41.3";
-import { imageHost } from "./image-host.js?v=2.41.3";
-import { contentId } from "../src/portrait-sources.js?v=2.41.3";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.41.4";
+import { mergeAppearance } from "../src/appearance.js?v=2.41.4";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.41.4";
+import { imageHost } from "./image-host.js?v=2.41.4";
+import { contentId } from "../src/portrait-sources.js?v=2.41.4";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.41.3";
-import { importExplore } from "../src/nai-import.js?v=2.41.3";
-import { AvatarDB } from "../src/storage.js?v=2.41.3";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.3";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.3";
-import { parseDialogueLine } from "../src/protocol.js?v=2.41.3";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.3";
-import { createExtension } from "../src/extension.js?v=2.41.3";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.3";
+import { ImageService } from "../src/image-service.js?v=2.41.4";
+import { importExplore } from "../src/nai-import.js?v=2.41.4";
+import { AvatarDB } from "../src/storage.js?v=2.41.4";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.41.4";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.41.4";
+import { parseDialogueLine } from "../src/protocol.js?v=2.41.4";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.41.4";
+import { createExtension } from "../src/extension.js?v=2.41.4";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.41.4";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.3";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.3";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.41.4";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.41.4";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -31,7 +31,7 @@ async function fixture({ syncEnabled = false, settings } = {}) {
   const context = {
     chat: [{ mes: '@say:A|平静|原始内容' }], characterId: 0,
     characters: [{ avatar: 'card.png' }], name1: '测试用户', name2: '测试卡', chatId: 'test', extensionSettings: { dialogue_renderer:settings },
-    eventTypes: { APP_READY: 'ready', CHAT_CHANGED: 'chat', MESSAGE_RECEIVED:'received', GENERATION_ENDED:'done',
+    eventTypes: { APP_READY: 'ready', CHAT_CHANGED: 'chat', CHAT_LOADED:'loaded', MESSAGE_RECEIVED:'received', GENERATION_ENDED:'done',
       GENERATION_AFTER_COMMANDS:'before', MESSAGE_EDITED:'edited', MESSAGE_SWIPED:'swiped', MESSAGE_DELETED:'deleted' },
     eventSource: {
       on(name, callback) { if (!events.has(name)) events.set(name, new Set()); events.get(name).add(callback); },
@@ -47,6 +47,190 @@ async function fixture({ syncEnabled = false, settings } = {}) {
   return { dom, db, app, context, events, prompts, get saves() { return saves; },
     async close() { await app.dispose(); dom.window.close(); } };
 }
+
+test('module presets isolate card switches, preserve each genre and restore rendering and injection on chat changes', async () => {
+  const f = await fixture({settings:{bankEnabled:false,imagesEnabled:false,modulePrompts:{chat:'自定义聊天'}}});
+  const {context,app,dom,events}=f;
+  const doc=dom.window.document;
+  const get=selector=>doc.querySelector(selector);
+  const saved=()=>context.extensionSettings.dialogue_renderer;
+  const pick=async id=>{ get('.bam-preset-picker summary').click(); get('[data-preset='+id+']').click(); await tick(); };
+  const current=()=>get('[data-preset][aria-pressed=true]').dataset.preset;
+  const slot=id=>f.prompts.get(PROMPT_IDS[id]).text;
+  const change=async (patch,event='chat')=>{
+    Object.assign(context,patch);
+    for (const listener of events.get(event)) await listener();
+    await tick();
+  };
+  let persisted;
+  try {
+    const raw='@chat:读书群|小雨|你好';
+    context.chat[0].mes=raw;
+    get('.mes_text').innerHTML='<p>'+raw+'</p>';
+    await tick();
+    await app.openManager({tab:'modules'});
+    assert.equal(current(),'global');
+    assert.equal(get('#bd-bank').checked,false);
+    assert.ok(get('.mes_text .bd-chat'));
+    assert.equal(f.saves,0);
+    const draft=get('[data-module=scene] textarea');
+    draft.value='未保存的场景提示';
+    draft.dispatchEvent(new dom.window.Event('input'));
+    await pick('ancient');
+    assert.equal(current(),'ancient');
+    assert.match(get('.bd-status').textContent,/古代/);
+    assert.equal(get('#bam-module-count').textContent,'已选 4 / 14');
+    assert.equal(get('.mes_text .bd-chat'),null);
+    assert.equal(get('.mes_text').textContent,raw);
+    assert.match(slot('say'),/@think:/);
+    assert.match(slot('letter'),/@letter:/);
+    assert.match(slot('scene'),/@scene:/);
+    for (const id of ['chat','rtc','notify','sms','moment','post','news','bank','trend','memo','image']) assert.equal(slot(id),'',id);
+    get('#bd-say').click(); await tick();
+    assert.equal(slot('say'),'');
+    assert.match(slot('think'),/@think:/);
+    assert.equal(saved().enabled,true);
+    assert.equal(saved().onlineEnabled,true);
+    assert.equal(saved().cardModules['card:card.png'].edits.ancient.enabled,false);
+    await pick('fantasy');
+    assert.equal(get('#bam-module-count').textContent,'已选 5 / 14');
+    assert.match(slot('memo'),/@diary:/);
+    assert.match(slot('say'),/@think:/);
+    get('#bd-online').click(); await tick();
+    assert.ok(get('.mes_text .bd-chat'));
+    assert.equal(slot('chat'),'自定义聊天');
+    await pick('modern');
+    assert.equal(get('#bam-module-count').textContent,'已选 14 / 14');
+    assert.equal(get('#bd-image').checked,false);
+    assert.equal(slot('image'),'');
+    await pick('ancient');
+    assert.equal(slot('say'),'');
+    assert.equal(slot('chat'),'');
+    assert.equal(get('.bam-preset-reset').hidden,false);
+    get('.bam-preset-reset').click(); await tick();
+    assert.equal(get('.bam-preset-reset').hidden,true);
+    assert.match(slot('say'),/@think:/);
+    await pick('global');
+    assert.equal(get('#bd-bank').checked,false);
+    assert.ok(get('.mes_text .bd-chat'));
+    await pick('fantasy');
+    assert.equal(get('#bd-online').checked,true);
+    assert.equal(get('#bd-notify').checked,false);
+    await app.setSettings({recentAiCount:7,masterEnabled:false});
+    assert.ok([...f.prompts.values()].every(p=>!p.text));
+    assert.equal(saved().notificationsEnabled,true);
+    await app.setSettings({masterEnabled:true});
+    assert.equal(slot('chat'),'自定义聊天');
+    context.characters.push({avatar:'other.png'});
+    const before=f.saves;
+    await change({chatId:'other chat'});
+    assert.equal(current(),'fantasy');
+    await change({characterId:1},'loaded');
+    assert.equal(current(),'global');
+    assert.match(slot('notify'),/@phone:/);
+    assert.equal(get('#bd-bank').checked,false);
+    assert.equal(f.saves,before);
+    await pick('ancient');
+    assert.equal(slot('chat'),'');
+    assert.equal(get('.mes_text .bd-chat'),null);
+    await change({characterId:0});
+    assert.equal(current(),'fantasy');
+    assert.ok(get('.mes_text .bd-chat'));
+    assert.equal(slot('chat'),'自定义聊天');
+    assert.equal(draft.value,'未保存的场景提示');
+    assert.equal(context.chat[0].mes,raw);
+    persisted=JSON.parse(JSON.stringify(saved()));
+  } finally { await f.close(); }
+  const again=await fixture({settings:persisted});
+  try {
+    assert.equal(again.app.controller.settings.notificationsEnabled,false);
+    assert.equal(again.app.controller.settings.recentAiCount,7);
+    assert.equal(again.prompts.get(PROMPT_IDS.chat).text,'自定义聊天');
+    assert.equal(again.prompts.get(PROMPT_IDS.notify).text,'');
+    assert.equal(again.saves,0);
+  } finally { await again.close(); }
+});
+
+test('all genres offer distinct switch sets and apply the matching prompt slots without changing global choices', async () => {
+  const f=await fixture({settings:{onlineEnabled:false,thoughtEnabled:false}});
+  const extra={
+    modern:'chat rtc notify sms moment post news bank trend letter memo',
+    ancient:'letter',fantasy:'letter memo',survival:'chat rtc notify sms news letter memo',
+  };
+  try {
+    const panel=await f.app.openManager({tab:'modules'});
+    const root=f.dom.window.document.querySelector('.bam-preset-picker');
+    const buttons=root.querySelectorAll('.bam-preset-grid button');
+    assert.equal(buttons.length,Object.keys(extra).length);
+    for (const button of buttons) {
+      const {preset}=button.dataset;
+      const enabled=['say','think','scene',...extra[preset].split(' ')];
+      root.querySelector('summary').click();
+      button.querySelector('strong').click();
+      await tick();
+      assert.equal(root.open,false);
+      assert.equal(button.getAttribute('aria-pressed'),'true');
+      assert.equal(button.querySelector('small').textContent,enabled.length+' 项');
+      for (const {id,key} of MODULES) {
+        const on=enabled.includes(id) || id==='image';
+        assert.equal(panel.getSettings()[key],on,preset+' '+id);
+        assert.equal(!!f.prompts.get(PROMPT_IDS[id]).text,on && id!=='think',preset+' '+id);
+      }
+      assert.match(f.prompts.get(PROMPT_IDS.say).text,/@think:/);
+      assert.equal(f.context.extensionSettings.dialogue_renderer.onlineEnabled,false);
+      assert.equal(f.context.extensionSettings.dialogue_renderer.thoughtEnabled,false);
+    }
+    root.querySelector('[data-preset=global]').click();await tick();
+    assert.deepEqual(f.context.extensionSettings.dialogue_renderer.cardModules,{});
+    assert.doesNotMatch(f.prompts.get(PROMPT_IDS.say).text,/@think:/);
+    assert.equal(f.prompts.get(PROMPT_IDS.chat).text,'');
+  } finally { await f.close(); }
+});
+
+test('a group owns its preset across speakers, missing identities only edit the global set', async () => {
+  const f=await fixture();
+  const {context,app,dom}=f;
+  const get=s=>dom.window.document.querySelector(s);
+  const switchChat=async patch=>{
+    Object.assign(context,patch);
+    for (const listener of f.events.get('chat')) await listener();
+  };
+  try {
+    const panel=await app.openManager({tab:'modules'});
+    await switchChat({groupId:0,groups:[{id:'0',name:'群聊 <b>甲</b>'}]});
+    assert.match(get('.bam-preset-target').textContent,/<b>甲<\/b>/);
+    assert.equal(get('.bam-preset-target b'),null);
+    get('[data-preset=ancient]').click(); await tick();
+    const prompt=()=>f.prompts.get(PROMPT_IDS.image).text;
+    const preview=()=>get('[data-template=image] textarea').value;
+    assert.match(prompt(),/@image:/);
+    assert.doesNotMatch(prompt(),/动态、帖子、新闻|的配图紧跟原文/);
+    assert.equal(preview(),prompt());
+    get('#bd-news').click(); await tick();
+    assert.match(prompt(),/新闻的配图紧跟原文/);
+    assert.doesNotMatch(prompt(),/动态、帖子/);
+    assert.equal(preview(),prompt());
+    await switchChat({characterId:undefined});
+    assert.equal(panel.getSettings().onlineEnabled,false);
+    assert.equal(context.extensionSettings.dialogue_renderer.cardModules['group:0'].preset,'ancient');
+    await switchChat({groupId:null});
+    assert.equal(get('.bam-preset-picker').hidden,true);
+    assert.equal(panel.getSettings().onlineEnabled,true);
+    assert.match(prompt(),/动态、帖子、新闻/);
+    assert.equal(preview(),prompt());
+    get('#bd-scene').click(); await tick();
+    assert.equal(context.extensionSettings.dialogue_renderer.sceneEnabled,false);
+    await switchChat({characterId:0});
+    assert.equal(get('.bam-preset-picker').hidden,false);
+    assert.equal(panel.getSettings().sceneEnabled,false);
+    await switchChat({groupId:0});
+    assert.equal(panel.getSettings().sceneEnabled,true);
+    assert.equal(panel.getSettings().onlineEnabled,false);
+    await assert.rejects(app.setSettings({onlineEnabled:'bad'}),/角色卡模块开关/);
+    assert.equal(panel.getSettings().onlineEnabled,false);
+    assert.deepEqual(Object.keys(context.extensionSettings.dialogue_renderer.cardModules),['group:0']);
+  } finally { await f.close(); }
+});
 
 test('online chat has an independent persisted switch, injection and rendering lifecycle', async () => {
   const f = await fixture();
@@ -861,7 +1045,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.3");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.41.4");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -2596,10 +2780,13 @@ test('NAI and general image templates keep separate drafts, saves and resets acr
       field.dispatchEvent(new f.dom.window.Event('input',{bubbles:true}));
     };
     const refresh=async(format,mode)=>{
+      const previous=f.prompts.get(PROMPT_IDS.image);
       host.settings.api.format=format;
       host.settings.mode=mode;
       f.dom.window.dispatchEvent(new f.dom.window.Event('online'));
-      await tick();
+      // The editor updates before the asynchronous prompt rebuild has finished.
+      for (let i=0;i<25 && previous===f.prompts.get(PROMPT_IDS.image);i++) await tick();
+      assert.notEqual(f.prompts.get(PROMPT_IDS.image),previous,'image prompt was not refreshed');
     };
     assert.equal(prompt(),general);
     assert.equal(nai.hidden,true);

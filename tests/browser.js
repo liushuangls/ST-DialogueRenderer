@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.41.3";
-import { createExtension } from "../src/extension.js?v=2.41.3";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.41.3";
-import { AvatarDB } from "../src/storage.js?v=2.41.3";
-import { buildColorConfigKey } from "../src/context.js?v=2.41.3";
+import { imageHost } from "./image-host.js?v=2.41.4";
+import { createExtension } from "../src/extension.js?v=2.41.4";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.41.4";
+import { AvatarDB } from "../src/storage.js?v=2.41.4";
+import { buildColorConfigKey } from "../src/context.js?v=2.41.4";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -461,6 +461,24 @@ try {
   const enabledModules = document.querySelectorAll('#bam-panel .bam-module > .bam-line > [role=switch]:checked');
   check(enabledModules.length === MODULES.length, 'all rendering modules should start enabled');
   check(onlineSwitch.checked && prompts.get('dialogue-renderer/online-chat')?.includes('@chat:'), 'online chat should start enabled');
+  const presets=document.querySelector('.bam-module-presets');
+  const selectGenre=async value=>{
+    presets.querySelector('summary').click();
+    check(fits(presets) && [...presets.querySelectorAll('[data-preset]:not([hidden])')].every(fits),'preset choices overflow');
+    presets.querySelector('[data-preset='+value+']').click();await tick();
+  };
+  await selectGenre('ancient');
+  check(!onlineSwitch.checked && !online.querySelector('.bd-chat') && !prompts.get(PROMPT_IDS.chat),'ancient chat');
+  check(!prompts.get(PROMPT_IDS.memo) && !prompts.get(PROMPT_IDS.image).includes('动态、帖子、新闻'),'ancient defaults');
+  await selectGenre('fantasy');
+  check(prompts.get(PROMPT_IDS.memo).includes('@diary:') && !onlineSwitch.checked,'fantasy diary');
+  onlineSwitch.click(); await tick();
+  check(presets.querySelector('.bam-preset-reset').offsetWidth && fits(presets) && online.querySelector('.bd-chat'),'local chat override');
+  presets.querySelector('.bam-preset-reset').click();await tick();
+  check(!onlineSwitch.checked && presets.querySelector('.bam-preset-reset').hidden,'restore genre');
+  await selectGenre('global');
+  check(onlineSwitch.checked && prompts.get(PROMPT_IDS.image).includes('动态、帖子、新闻'),'global prompts');
+  passes.push('PASS 本卡预设、手动调整、恢复预设与全局模块切换');
   await until(() => online.querySelectorAll('.bd-chat-row .dc-msg-avatar img').length === 3);
   check(online.querySelectorAll('.bd-chat').length === 1, 'consecutive messages share a single chat');
   const [incoming, own, other] = online.querySelectorAll('.bd-chat-row');
