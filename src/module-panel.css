@@ -158,6 +158,9 @@
 }
 
 #bam-panel .bam-module[data-module=image] .bam-badge { background:#e5effb; color:#3963a0 }
+#bam-panel .bam-nai-pacing { display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin-top:16px }
+#bam-panel .bam-nai-pacing .bam-list-head { margin:0 }
+#bam-panel .bam-nai-pacing label:has(:focus-visible) { outline:2px solid var(--accent) }
 #bam-panel .bam-image-settings { display:grid; gap:9px; margin:16px 0 10px; grid-template-columns:minmax(0,1fr) }
 #bam-panel .bam-image-connection { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); margin:4px 0 }
 #bam-panel .bam-nai-reference { display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding-block:12px;border-block:1px solid var(--line) }

@@ -1,9 +1,24 @@
 const standardPacing='不同场景或画面变化明显的关键时刻可分别配图。避免重复相似画面，不为配图刻意改变剧情。';
-const naiPacing=`有鲜明画面的正文主动写 @image，日常里不经意的回眸、忍不住的笑也值得画，不必等到剧情高潮。
-普通回复通常不超过 3 张，按实际看点取舍，不必凑满。短对白、平淡过渡可不画。同一动作的连续细节只挑最精彩的瞬间，避免仅换角度重复画。
-同一场景里，动作和对方的反应各有看点时可分别配图。长剧情有明显转场或新的关键事件时可酌情多配，不为配图刻意改变剧情。`;
+export const NAI_PACING = {
+  low:{
+    label:'少',hint:'只画关键转折和特别值得定格的瞬间。',
+    prompt:'克制配图。仅在剧情出现关键转折、重要人物首次亮相或关系发生明显变化时写 @image。日常动作、普通交谈和一般转场用文字带过。',
+  },
+  medium:{
+    label:'中',hint:'优先画精彩互动、人物神态和有氛围的场景。',
+    prompt:'遇到有表现力的瞬间就主动地配图，写 @image。优先画关键互动、场景变化和能展现人物魅力的日常神态。同一场景挑最有看点的瞬间，后续出现新的情绪转折或关键动作再配图。',
+  },
+  high:{
+    label:'多',hint:'跟随剧情变化，动作和反应各有看点时分开画。',
+    prompt:'沿剧情推进积极写 @image。人物登场、造型变化、关键动作、细腻的表情和氛围变化都值得画。同一场景里，动作和对方的反应各有看点时分别配图，例如递出礼物时微微发抖的手、对方拆开后忍不住的笑。',
+  },
+};
 
-const imageMoments=(pacing=standardPacing)=>`根据剧情自然、主动地配图，优先捕捉以下画面。
+function naiPacing(level='medium') {
+  return NAI_PACING[level].prompt+'短对白和平淡过渡可以不画。相似瞬间择优，不为换角度重复画，也不为配图改变剧情。';
+}
+
+const imageMoments=(pacing=standardPacing)=>`${pacing===standardPacing?'根据剧情自然、主动地配图，优先捕捉以下画面。':'根据配图节奏，从以下画面中挑选。'}
 - 人物登场、造型变化、关键动作、情绪转折、重要互动。
 - 能展现人物外貌、身材、气质、穿搭、神态和独特魅力的瞬间，包括日常中不经意流露的吸引力与反差感。
 - 富有氛围感、视觉冲击力或情感张力的场景，以及具有剧情意义的环境和物品。
@@ -21,11 +36,9 @@ const naiGroups=`先写场景组，再按出镜顺序每人一组。英文分号
 - 只列实际出镜的人，从左到右用顿号分隔。人物组以 girl、boy 或 other 开头，用英文 Danbooru 标签写各自的位置、姿态、视线、表情、画内衣着和临时造型。固定外貌由档案补入。把关键动作和接触部位写回对应人物组，与英文叙述一致。递物时只给持有者写 holding，接物者还没碰到时写 reaching out。主动拥抱者写 source#hug，被拥抱者写 target#hug，互相拥抱都写 mutual#hug。
 - 多人分开且站位明确时，每个人物组末尾加 pos:X/Y，填人物可见部分中心距左、距上的百分数（1到99的整数），例如左侧 pos:28/48、右侧 pos:72/52。与叙述、人物顺序保持一致。单人、拥抱、交叠或不确定时整张图省略定位。`;
 
-export const NAI_IMAGE_PROMPT = {
-  id:'imageNai', name:'NAI 剧情图片',
-  chatPrompt:'聊天发图沿用剧情图片的场景和人物分组，发送者不一定出镜。格式为 @image:会话|发送者|出镜角色|中文图注 @frame:square @nai:场景提示词;人物标签',
-  prompt:`[剧情图片 · NovelAI]
-${imageMoments(naiPacing)}
+export function naiPrompt(level) {
+  return `[剧情图片 · NovelAI]
+${imageMoments(naiPacing(level))}
 @image:出镜角色|中文图注 @frame:portrait @nai:场景提示词;人物标签
 每张图用中文简述一个可见瞬间，图注后空格接画幅，再空格接 @nai:，整条写在同一行。${naiGroups}
 
@@ -33,17 +46,23 @@ ${imageMoments(naiPacing)}
 @image:林雪、陈砚|书店窗边，林雪笑着把书递给陈砚，他的指尖还差一点就碰到书脊。 @frame:landscape @nai:1girl, 1boy, upper body, two-shot, eye level. Soft light streams through the bookstore window. The woman on the left smiles at the man and offers him a book. He looks down at the book and reaches for it, his fingertips just short of the spine.;girl, standing, on the left, looking right, smiling, holding book, arm extended, white sweater, pos:30/48;boy, standing, on the right, looking down, reaching out, blue shirt, pos:70/52
 @image:-|雨后，蓝伞靠在书店门边。 @frame:landscape @nai:no humans, wide shot, eye level. A blue umbrella leans against the bookstore door. Warm light reflects off the wet pavement.
 @appearance:林雪|long hair, black hair, brown eyes
-@appearance:陈砚|short hair, brown hair`,
+@appearance:陈砚|short hair, brown hair`;
+}
+
+export const NAI_IMAGE_PROMPT = {
+  id:'imageNai', name:'NAI 剧情图片',
+  chatPrompt:'聊天发图沿用剧情图片的场景和人物分组，发送者不一定出镜。格式为 @image:会话|发送者|出镜角色|中文图注 @frame:square @nai:场景提示词;人物标签',
+  prompt:naiPrompt(),
 };
 
 const naiRatings=routes=>Object.keys(routes).filter(r=>routes[r].format==='novelai');
 
-export function routedPrompt(routes) {
+export function routedPrompt(routes,level) {
   const nai=routes ? naiRatings(routes) : [];
   let pacing=standardPacing;
-  if (nai.length===2) pacing=naiPacing;
+  if (nai.length===2) pacing=naiPacing(level);
   else if (nai.length===1) {
-    pacing+=`\n先按画面内容如实分类，不为配图改变分类。仅对 @rating:${nai[0]} 的画面采用以下节奏。\n${naiPacing}`;
+    pacing+=`\n先按画面内容如实分类，不为配图改变分类。仅对 @rating:${nai[0]} 的画面采用以下节奏。\n${naiPacing(level)}`;
   }
   return `[剧情图片 · 逐张分类]
 ${imageMoments(pacing)}
@@ -68,9 +87,10 @@ export function routedInstructions(routes) {
   return '\n仅'+nai.map(r=>' @rating:'+r).join(' 和')+' 的图片在分类后同一行追加 @nai:场景提示词;人物标签。其他分类只用中文画面描述。\n'+naiGroups;
 }
 
-export function imagePrompt(config) {
-  if (config.mode!=='off' && config.routes) return {...ROUTED_IMAGE_PROMPT,prompt:routedPrompt(config.routes)};
-  return config.mode !== 'off' && config.api?.format === 'novelai' ? NAI_IMAGE_PROMPT : moduleFor('image');
+export function imagePrompt(config,level) {
+  if (config.mode!=='off' && config.routes) return {...ROUTED_IMAGE_PROMPT,prompt:routedPrompt(config.routes,level)};
+  if (config.mode!=='off' && config.api?.format==='novelai') return {...NAI_IMAGE_PROMPT,prompt:naiPrompt(level)};
+  return moduleFor('image');
 }
 
 export const MODULES = [

@@ -1,11 +1,11 @@
-import { bindImagePanel } from "./image-panel.js?v=2.40.12";
-import { connectionProfiles } from "./appearance-ai.js?v=2.40.12";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.12";
-import { MODULES, NAI_IMAGE_PROMPT, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, routedPrompt } from "./modules.js?v=2.40.12";
-import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.12";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.12";
-import { decorateMessage } from "./dom-renderer.js?v=2.40.12";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.12";
+import { bindImagePanel } from "./image-panel.js?v=2.40.13";
+import { connectionProfiles } from "./appearance-ai.js?v=2.40.13";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.40.13";
+import { MODULES, NAI_IMAGE_PROMPT, NAI_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, naiPrompt, routedPrompt, usesNai } from "./modules.js?v=2.40.13";
+import { STICKER_SCOPE, getCurrentContext } from "./context.js?v=2.40.13";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.40.13";
+import { decorateMessage } from "./dom-renderer.js?v=2.40.13";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.40.13";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -31,7 +31,16 @@ function moduleHTML(module) {
     </div>
     <div class="bam-module-content" id="bam-module-${id}" hidden>
       <div class="bam-module-preview" aria-label="${name}预览"></div>
-      ${id === 'image' ? '<div class="bam-image-settings"></div>' : ''}
+      ${id === 'image' ? `
+        <div class="bam-nai-pacing" hidden>
+          <div class="bam-list-head"><strong>NAI 配图节奏</strong><small>自动保存</small></div>
+          <div class="bam-scope" role="radiogroup" aria-label="NAI 配图节奏" aria-describedby="bam-pacing-hint">
+            ${Object.entries(NAI_PACING).map(([level,choice])=>
+              `<label><input type="radio" name="bam-nai-pacing" value="${level}">${choice.label}</label>`).join('')}
+          </div>
+          <small id="bam-pacing-hint" role="status"></small>
+        </div>
+        <div class="bam-image-settings"></div>` : ''}
       ${id === 'bank' ? '<small class="bam-profile-tip">余额由 AI 按当时的剧情给出，流水仅供查看。点眼睛可隐藏金额。</small>' : ''}
       ${id === 'chat' ? '<small class="bam-profile-tip">点聊天头像看联系人资料，再点资料页头像可换图。点转发记录可展开。</small>' : ''}
       ${id === 'rtc' ? '<small class="bam-profile-tip">剧情通话仅供展示。在聊天正文中点画面上的相机可换图，不会启用设备摄像头。</small>' : ''}
@@ -203,16 +212,34 @@ export function bindModules(panel) {
     catch (error) {profileHint.textContent=error.message;}
     finally {profile.disabled=false;}
   };
+  const pacing=gallery.querySelector('.bam-nai-pacing');
+  const paceHint=pacing.querySelector('[role=status]');
+  pacing.addEventListener('change',async event=>{
+    const naiPacing=event.target.value;
+    if (naiPacing===panel.getSettings().naiPacing) return;
+    try { await panel.updateSettings({naiPacing}); }
+    catch (error) {
+      updateImagePrompt();
+      paceHint.textContent=error.message;
+    }
+  });
   function updateImagePrompt() {
-    const active = imagePrompt(panel.imageService.config);
+    const config=panel.imageService.config;
+    const {naiPacing,modulePrompts}=panel.getSettings();
+    const active=imagePrompt(config,naiPacing);
+    pacing.hidden=config.mode==='off' || !usesNai(config);
+    for (const radio of pacing.querySelectorAll('input')) radio.checked=radio.value===naiPacing;
+    paceHint.textContent=modulePrompts[active.id]
+      ? '当前使用自定义提示词，恢复默认并保存后采用所选节奏。'
+      : NAI_PACING[naiPacing].hint;
     for (const template of gallery.querySelectorAll('.bam-template')) {
       const id = template.dataset.template;
       const label = id === NAI_IMAGE_PROMPT.id ? 'NAI' : id === ROUTED_IMAGE_PROMPT.id ? '分类配图' : '通用';
       // A settings refresh on another device must not discard a draft or switch its save target.
       template.hidden = id !== active.id && !template.classList.contains('bam-dirty');
-      if (id===ROUTED_IMAGE_PROMPT.id && id===active.id && !template.classList.contains('bam-dirty')) {
+      if (id===active.id && !template.classList.contains('bam-dirty')) {
         const editor=template.querySelector('textarea');
-        const value=panel.getSettings().modulePrompts[id] ?? active.prompt;
+        const value=modulePrompts[id] ?? active.prompt;
         if (editor.value!==value) editor.value=value;
       }
       template.querySelector('summary').textContent = id === active.id
@@ -321,7 +348,12 @@ export function bindModules(panel) {
     const note = template.querySelector('[role=status]');
     const editor = template.querySelector('textarea');
     const save = template.querySelector('.bam-save-module');
-    const defaultPrompt = () => id===ROUTED_IMAGE_PROMPT.id ? routedPrompt(panel.imageService.config.routes) : prompt;
+    const defaultPrompt = () => {
+      const {naiPacing}=panel.getSettings();
+      if (id===ROUTED_IMAGE_PROMPT.id) return routedPrompt(panel.imageService.config.routes,naiPacing);
+      if (id===NAI_IMAGE_PROMPT.id) return naiPrompt(naiPacing);
+      return prompt;
+    };
     const value = () => panel.getSettings().modulePrompts[id] ?? defaultPrompt();
     editor.value = value();
     const edited = () => {

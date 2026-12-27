@@ -1,24 +1,24 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.12";
-import { mergeAppearance } from "../src/appearance.js?v=2.40.12";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.40.12";
-import { imageHost } from "./image-host.js?v=2.40.12";
-import { contentId } from "../src/portrait-sources.js?v=2.40.12";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.40.13";
+import { mergeAppearance } from "../src/appearance.js?v=2.40.13";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.40.13";
+import { imageHost } from "./image-host.js?v=2.40.13";
+import { contentId } from "../src/portrait-sources.js?v=2.40.13";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.40.12";
-import { importExplore } from "../src/nai-import.js?v=2.40.12";
-import { AvatarDB } from "../src/storage.js?v=2.40.12";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.12";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.12";
-import { parseDialogueLine } from "../src/protocol.js?v=2.40.12";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.12";
-import { createExtension } from "../src/extension.js?v=2.40.12";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.12";
+import { ImageService } from "../src/image-service.js?v=2.40.13";
+import { importExplore } from "../src/nai-import.js?v=2.40.13";
+import { AvatarDB } from "../src/storage.js?v=2.40.13";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.40.13";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.40.13";
+import { parseDialogueLine } from "../src/protocol.js?v=2.40.13";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.40.13";
+import { createExtension } from "../src/extension.js?v=2.40.13";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.40.13";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.12";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.12";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.40.13";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.40.13";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -861,7 +861,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.12");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.40.13");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1694,7 +1694,7 @@ test('image format switches preview CPA paths without copying keys or losing uns
   } finally { host.restore(); await f.close(); }
 });
 
-test('only NAI gets the soft three-picture guidance and routed drafts stay editable on profile changes',async()=>{
+test('only NAI gets adjustable pacing, with no count targets or overwritten routed drafts',async()=>{
   const f=await fixture(),host=imageHost(f.context);
   try {
     const win=f.dom.window;
@@ -1712,47 +1712,74 @@ test('only NAI gets the soft three-picture guidance and routed drafts stay edita
       host.settings.routes={sfw,nsfw};
       win.dispatchEvent(new win.Event('online'));await tick();
     };
-    const soft=/普通回复通常不超过 3 张.*不必凑满/;
-    assert.match(prompt(),soft);
-    assert.match(prompt(),/短对白、平淡过渡可不画/);
-    assert.match(prompt(),/同一场景.*反应.*分别配图.*长剧情.*酌情多配/);
+    const pacing=win.document.querySelector('.bam-nai-pacing');
+    const medium=/优先画关键互动/;
+    const low=/克制配图/;
+    const high=/动作和对方的反应各有看点时分别配图/;
+    const choose=async level=>{
+      pacing.querySelector('[value='+level+']').click();await tick();
+      assert.equal(f.context.extensionSettings.dialogue_renderer.naiPacing,level);
+      assert.doesNotMatch(prompt(),/[0-9一二三四五六七八九十]+\s*张/);
+    };
+    assert.equal(pacing.hidden,false);
+    assert.equal(pacing.querySelector(':checked').value,'medium');
+    assert.match(prompt(),medium);
+    assert.match(prompt(),/短对白和平淡过渡可以不画/);
     assert.match(prompt(),/优先遵循用户的配图要求/);
     assert.doesNotMatch(prompt(),/仅对 @rating:|至少.*张|每次.*必须/);
     assert.ok(prompt().startsWith(editor.value));
+    await choose('low');
+    assert.match(prompt(),low);
+    assert.doesNotMatch(prompt(),medium);
+    assert.ok(prompt().startsWith(editor.value));
+    assert.ok(save.disabled);
     await refresh(gpt,nai);
     assert.match(prompt(),/仅对 @rating:nsfw 的画面采用以下节奏/);
-    assert.match(editor.value,soft);
+    assert.match(editor.value,low);
+    await choose('high');
+    assert.match(prompt(),high);
+    assert.doesNotMatch(prompt(),low);
     assert.ok(prompt().startsWith(editor.value));
     await refresh(random,banana);
     assert.match(prompt(),/仅对 @rating:sfw 的画面采用以下节奏/);
     assert.ok(prompt().startsWith(editor.value));
     await refresh(gpt,banana);
-    assert.doesNotMatch(prompt(),soft);
+    assert.doesNotMatch(prompt(),high);
+    assert.equal(pacing.hidden,true);
     assert.equal(editor.value,prompt());
     const custom='仅按我的要求配图。';
     editor.value=custom;
     editor.dispatchEvent(new win.Event('input'));
     await refresh(nai,random);
+    assert.equal(pacing.hidden,false);
+    assert.equal(pacing.querySelector(':checked').value,'high');
+    assert.match(prompt(),high);
+    await choose('low');
     assert.equal(editor.value,custom);
-    assert.match(prompt(),soft);
+    assert.match(prompt(),low);
     save.click();await tick();
+    assert.match(pacing.textContent,/自定义提示词/);
+    await choose('medium');
     assert.ok(prompt().startsWith(custom));
-    assert.doesNotMatch(prompt(),soft);
+    assert.doesNotMatch(prompt(),medium);
     assert.match(prompt(),/@nai:/);
     box.querySelector('.bam-reset-module').click();
-    assert.match(editor.value,soft);
+    assert.match(editor.value,medium);
     save.click();await tick();
     assert.ok(prompt().startsWith(editor.value));
     assert.deepEqual(f.context.extensionSettings.dialogue_renderer.modulePrompts,{});
     assert.equal(host.requests.length,0);
-    // A longer reply can still request more pictures than the prompt suggests.
+    // Pacing is only a writing instruction. No valid image markers are discarded.
+    await choose('low');
     const lines=['码头','渡轮','海岛','灯塔'].map((name,i)=>
       '@image:-|'+name+' @frame:landscape @rating:sfw @nai:no humans, '+['dock','ferry','island','lighthouse'][i]);
     f.context.chat[0].mes=lines.join('\n');
     win.document.querySelector('.mes_text').innerHTML=lines.map(line=>'<p>'+line+'</p>').join('');
     for (const received of f.events.get('received')) received(0,'normal');
-    await tick();
+    // Let the render frame and every asynchronous image lookup complete.
+    for (let i=0;i<25 && win.document.querySelectorAll('.bd-image-result').length<lines.length;i++) await tick();
     assert.equal(host.requests.length,4);
+    assert.equal(win.document.querySelectorAll('.bd-image-result').length,4);
     assert.ok(host.requests.every(({body})=>body.format==='novelai' && body.automatic));
   } finally {host.restore();await f.close();}
 });
@@ -2440,7 +2467,8 @@ test('NAI keeps English scene prose together and binds prop and action tags to t
     const prompt=f.prompts.get(PROMPT_IDS.image).text;
     assert.match(prompt,/主动地配图/);
     assert.match(prompt,/独特魅力/);
-    assert.match(prompt,/普通回复通常不超过 3 张.*不必凑满/);
+    assert.match(prompt,/优先画关键互动/);
+    assert.doesNotMatch(prompt,/[0-9一二三四五六七八九十]+\s*张/);
     assert.match(prompt,/source#hug.*target#hug/);
     assert.doesNotMatch(prompt,/画面描述应独立、具体/);
     assert.match(f.prompts.get(PROMPT_IDS.chat).text,/@image:会话.* @nai:场景提示词;人物标签/);
@@ -2482,6 +2510,42 @@ test('NAI keeps English scene prose together and binds prop and action tags to t
     await f.app.setSettings({imagesEnabled:false});
     assert.equal(f.prompts.get(PROMPT_IDS.image).text,'');
     assert.doesNotMatch(f.prompts.get(PROMPT_IDS.chat).text,/@image:|@nai:/);
+  } finally {host.restore();await f.close();}
+});
+
+test('direct NAI reopens with the saved pace, both providers and description-only mode keep their general prompt',async()=>{
+  const f=await fixture({settings:{naiPacing:'high'}});
+  const host=imageHost(f.context);
+  try {
+    const win=f.dom.window,doc=win.document;
+    const prompt=()=>f.prompts.get(PROMPT_IDS.image).text;
+    const change=async(format,mode)=>{
+      host.settings.api.format=format;
+      host.settings.mode=mode;
+      win.dispatchEvent(new win.Event('online'));await tick();
+    };
+    const standard=moduleFor('image').prompt;
+    await f.app.openManager({tab:'gallery'});await tick();
+    const pacing=doc.querySelector('.bam-nai-pacing');
+    const nai=doc.querySelector('[data-template=imageNai] textarea');
+    assert.ok(pacing.hidden);
+    await change('novelai','manual');
+    assert.equal(pacing.hidden,false);
+    assert.equal(pacing.querySelector(':checked').value,'high');
+    assert.match(prompt(),/沿剧情推进积极写/);
+    assert.equal(nai.value,prompt());
+    pacing.querySelector('[value=low]').click();await tick();
+    assert.match(prompt(),/克制配图/);
+    assert.equal(nai.value,prompt());
+    for (const [format,mode] of [['novelai','off'],['openai','auto'],['gemini','manual']]) {
+      await change(format,mode);
+      assert.equal(prompt(),standard);
+      assert.ok(pacing.hidden);
+    }
+    await change('novelai','auto');
+    assert.match(prompt(),/克制配图/);
+    assert.equal(pacing.querySelector(':checked').value,'low');
+    assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });
 

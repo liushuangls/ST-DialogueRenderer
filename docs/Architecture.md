@@ -78,7 +78,7 @@ call-screen.js 负责独立的语音和视频通话画面。通话字幕和时�
 
 `modules.js` 的 `imagePrompt(config)` 根据已保存的接口和生图模式为提示词编辑器及注入逻辑选择同一模板。启用 NAI 手动或自动生图时使用 `modulePrompts.imageNai` 或 NAI 默认模板，其余情况使用 `modulePrompts.image` 或通用默认模板。两者复用剧情图片的开关与提示词槽，默认在线聊天的发图格式也随之切换。渲染层将描述末尾的 `@nai:` 分离，不改变聊天原文。
 
-启用分流时，`routedPrompt(routes)` 按实际分类选择默认配图节奏。两个分类都使用 NAI 时沿用 NAI 的主动配图建议，混合分流时指明适用的分类。编辑器和恢复默认使用同一份动态文本，刷新路由时保留未保存的草稿。自定义 `modulePrompts.imageRouted` 仍优先，`routedInstructions` 只追加 NAI 格式规则。普通回复 3 张以内是提示词建议，解析和队列不按张数丢弃任务。
+配图节奏随酒馆扩展设置保存为 `naiPacing`，可取 `low`、`medium`（默认）、`high`。图库中点选后通过 `setSettings` 更新提示词，无需保存接口配置。直接使用 NAI 时由 `naiPrompt(level)` 生成默认文本。启用分流时，`routedPrompt(routes,level)` 仅对 NAI 分类应用相同节奏。节奏按视觉事件区分，不指定张数，也不改变生图队列。编辑器和恢复默认使用同一份动态文本，切换节奏和刷新路由时保留未保存的草稿。自定义 `modulePrompts.imageNai` 和 `modulePrompts.imageRouted` 仍优先，`routedInstructions` 只追加 NAI 格式规则。
 
 `naiTags[0]` 保存完整场景提示词，包括构图标签和英文叙述。后续各项按出镜顺序保存人物标签，含衣着、视线和关键动作。固定外貌只合并到对应的人物组，场景内的英文句子随整组传递，无需额外的模型调用。旧图的纯标签场景使用同一字段。
 
