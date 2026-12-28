@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.42.2";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.42.2";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.42.3";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.42.3";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.42.2";
-import { registerImages } from "../server/index.mjs?v=2.42.2";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.42.2";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.42.2";
-import { openaiImages } from "../server/openai-images.mjs?v=2.42.2";
-import { publicError } from "../server/errors.mjs?v=2.42.2";
+import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.42.3";
+import { registerImages } from "../server/index.mjs?v=2.42.3";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.42.3";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.42.3";
+import { openaiImages } from "../server/openai-images.mjs?v=2.42.3";
+import { publicError } from "../server/errors.mjs?v=2.42.3";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -294,6 +294,43 @@ test('avatar model overrides use saved profiles and templates without changing d
   assert.deepEqual(JSON.parse(network[0].options.body).parameters.director_reference_images,[b64]);
   assert.equal((await create()).styleId,first.id);
   assert.deepEqual((await send('settings')).body,primary);
+});
+
+test('portrait trials validate the reference, use avatar settings for both variants and archive only its digest',async t=>{
+  const {send,network}=await fixture(t);
+  const style=(await send('nai-save',{model:naiV5,artists:'artist:first',name:'A',preview:webp.toString('base64')})).body;
+  const initial=(await send('settings')).body;
+  const saved=(await send('settings',{save:{...prefs,revision:initial.api.revision,styleId:style.id,naiStrength:'strict',naiSameOutfit:true,
+    api:{format:'novelai',base:'https://image.novelai.net',key:'test-nai-key'}}})).body;
+  assert.equal(saved.api.trialPortrait,true);
+  const ref={name:'林雪',data:b64,source:'custom'};
+  const trial={name:ref.name,card:'card:card.png',trial:'original',subject:'girl',tags:'black hair, long hair',seed:42,
+    revision:saved.api.revision,styleId:style.id,styleRevision:style.revision,references:[ref]};
+  for (const references of [null,[ref,ref],[{...ref,name:'其他人'}]]) {
+    assert.equal((await send('appearance-preview',{...trial,references})).code,400);
+  }
+  assert.equal(network.length,0);
+  for (const request of [trial,{...trial,trial:'proposal',tags:'black hair, short hair'}]) {
+    assert.equal((await send('appearance-preview',request)).code,200);
+    const p=JSON.parse(network.at(-1).options.body).parameters;
+    assert.equal(p.seed,trial.seed);
+    assert.deepEqual(p.director_reference_images,[b64]);
+    assert.deepEqual(p.director_reference_strength_values,[1.5]);
+    assert.equal(p.director_reference_descriptions[0].caption.base_caption,'character_mainoutfit');
+    assert.match(p.v4_prompt.caption.base_caption,/transparent background/);
+    assert.ok(p.v4_prompt.caption.char_captions[0].char_caption.includes(request.tags));
+    assert.doesNotMatch(JSON.stringify(p.v4_prompt),/plain crew neck shirt|plain background/);
+  }
+  const {items}=(await send('gallery',{type:'avatar'})).body;
+  assert.equal(items.length,2);
+  for (const item of items) {
+    assert.equal(item.references[0].source,'custom');
+    assert.match(item.references[0].digest,/^[a-f0-9]{64}$/);
+    assert.ok(!JSON.stringify(item).includes(b64));
+  }
+  const off=(await send('settings',{save:{...prefs,references:false,model:naiV5,revision:saved.api.revision}})).body;
+  assert.equal((await send('appearance-preview',{...trial,revision:off.api.revision})).code,400);
+  assert.equal(network.length,2);
 });
 
 test('appearance trials pin NAI template and seed, save each avatar and keep the original tags out of the other record',async t=>{

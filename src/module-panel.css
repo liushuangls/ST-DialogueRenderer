@@ -147,9 +147,20 @@
 #bam-panel .bam-trial { padding:12px; background:var(--surface); border:1px solid var(--line); border-radius:14px }
 #bam-panel .bam-trial [role=status]:empty { display:none }
 #bam-panel .bam-trial-start { color:var(--accent); background:var(--tint) }
-#bam-panel .bam-trial-results { display:flex; gap:8px }
-#bam-panel .bam-trial-results button { flex:1; display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:6px; padding:0 0 6px; overflow:hidden; cursor:zoom-in }
-#bam-panel .bam-trial-results img { display:block; width:100%; height:auto; aspect-ratio:1 }
+#bam-panel .bam-design-labels .bam-trial .bam-trial-reference {
+  margin:0; padding:10px; min-height:58px; gap:9px; background:var(--soft); border-radius:11px;
+}
+#bam-panel .bam-trial-reference img { flex:none; width:42px; height:42px; object-fit:cover; border-radius:8px; background:var(--surface) }
+#bam-panel .bam-trial-reference small { margin-top:2px }
+#bam-panel .bam-trial-options .bam-trial-cost { margin-top:-6px; color:var(--accent) }
+#bam-panel .bam-trial-results { display:flex; gap:8px; justify-content:center }
+#bam-panel .bam-trial-results > div { flex:1; display:grid; min-width:0; max-width:225px; gap:6px; grid-template-columns:minmax(0,1fr) }
+#bam-panel .bam-trial-results .bam-trial-image {
+  display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:6px; padding:0 0 6px; overflow:hidden; cursor:zoom-in;
+}
+#bam-panel .bam-trial-results img { display:block; width:100%; height:auto; aspect-ratio:1; object-fit:contain; background:var(--bg) }
+#bam-panel .bam-trial-results .bam-trial-use { min-height:44px; padding-inline:5px; background:var(--tint); color:var(--accent); border:0 }
+#bam-panel .bam-trial-results .bam-trial-use:disabled { background:var(--soft); color:var(--muted); opacity:1 }
 @media(max-width:380px) { #bam-panel .bam-design-sources svg { display:none } }
 #bam-panel #bam-role-editor button[aria-label] { width:var(--hit); padding:0; background:none; border:none }
 #bam-panel #bam-role-list { margin-top:12px }

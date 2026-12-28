@@ -1,8 +1,8 @@
-import { storyCardScope } from "./context.js?v=2.42.2";
-import { contentId } from "./portrait-sources.js?v=2.42.2";
-import { speakerName } from "./role-rules.js?v=2.42.2";
-import { frameFor } from "./appearance.js?v=2.42.2";
-import { storyConfig, storyDraft } from "./story-generation.js?v=2.42.2";
+import { storyCardScope } from "./context.js?v=2.42.3";
+import { contentId } from "./portrait-sources.js?v=2.42.3";
+import { speakerName } from "./role-rules.js?v=2.42.3";
+import { frameFor } from "./appearance.js?v=2.42.3";
+import { storyConfig, storyDraft } from "./story-generation.js?v=2.42.3";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -46,7 +46,7 @@ async function encode(blob) {
   return btoa(parts.join(''));
 }
 
-async function reference(url,name,signal,source) {
+export async function imageReference(url,name,signal,source) {
   if (!url) return null;
   const response = await fetch(url,{signal});
   if (!response.ok) throw new Error('读取「'+name+'」的参考图失败');
@@ -169,7 +169,7 @@ export class ImageService {
     const api=this.config.api;
     if (avatarRoute && !api?.avatarModel) throw new Error('请更新绘境服务端后再选择头像模型');
     if (!prompt.trim()) throw new Error('请输入头像提示词');
-    const ref = this.config.references && url ? await reference(url,name,requestSignal(signal),url.startsWith(prefix+'/file/')?'gallery':'portrait') : null;
+    const ref = this.config.references && url ? await imageReference(url,name,requestSignal(signal),url.startsWith(prefix+'/file/')?'gallery':'portrait') : null;
     if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请重新打开形象设计。');
     return this.previewImage('avatar',{card,description:prompt.trim(),participants:[name],references:ref?[ref]:[],
       revision:api?.avatarModel ? api.revision : undefined,avatarRoute,
@@ -192,7 +192,7 @@ export class ImageService {
     const references = !multiNAI && useReferences && this.config.references
       ? (await Promise.all(input.participants.map(async name=>{
           const source = await this.assets.resolveReference(name);
-          return reference(source?.url,name,signal,source?.custom?'custom':'avatar');
+          return imageReference(source?.url,name,signal,source?.custom?'custom':'avatar');
         }))).filter(Boolean) : [];
     if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
     if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请刷新后重试');

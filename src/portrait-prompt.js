@@ -1,9 +1,9 @@
-import { getCurrentContext, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.42.2";
-import { chosenProfile } from "./ai-connection.js?v=2.42.2";
-import { designAppearance, designPhoto, lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.42.2";
-import { explicitAvatarAppearance } from "../server/nai-guidance.mjs?v=2.42.2";
-import { hasPortraitBook, portraitLore } from "./portrait-lore.js?v=2.42.2";
-import { nameKey } from "./role-rules.js?v=2.42.2";
+import { getCurrentContext, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.42.3";
+import { chosenProfile } from "./ai-connection.js?v=2.42.3";
+import { designAppearance, designPhoto, lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.42.3";
+import { explicitAvatarAppearance } from "../server/nai-guidance.mjs?v=2.42.3";
+import { hasPortraitBook, portraitLore } from "./portrait-lore.js?v=2.42.3";
+import { nameKey } from "./role-rules.js?v=2.42.3";
 
 export function bindPortraitPrompt(panel,pane,{name,scope,tagProfile,models,signal,perform,message,refresh,check}) {
   const find=s=>pane.querySelector(s);
@@ -186,5 +186,8 @@ export function bindPortraitPrompt(panel,pane,{name,scope,tagProfile,models,sign
     return {tags:next.tags,summary:next.after,diagnosis:next.diagnosis};
   }
   return {update,prepare,recognize,setReference,goal,changeMethod,
+    refreshSavedReference(previousUrl,saved) {
+      if (!reference || reference.url===previousUrl) reference=saved;
+    },
     get reference(){return reference;},get method(){return method;}};
 }

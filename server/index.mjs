@@ -190,14 +190,16 @@ export function registerImages(router,readSecret,options={}) {
     }
     const card=req.body.card==='global' ? 'global' : cardScope(req.body.card);
     if (!card) throw new RequestError(400,'试画缺少所属角色卡或群聊');
-    const {provider,connection,format}=await connections.appearancePreview(scope,req.body);
+    const {provider,connection,format,public:state}=await connections.appearancePreview(scope,req.body);
+    const {references=[]}=req.body;
+    if (!Array.isArray(references) || references.length>1) throw new RequestError(400,'试画最多使用一张人物参考图');
     const count={girl:'1girl',boy:'1boy',other:'solo'}[subject];
-    const input={seed,trial,references:[],participants:[name.trim()],frame:'square',naiTags:[
-      count+', portrait, head and shoulders, front view, centered, plain background, soft daylight',
-      subject+', '+tags.trim()+', neutral expression, looking at viewer, plain crew neck shirt',
-    ]};
-    // Keep the raw profile separate from the fixed trial pose, clothes and light.
-    const description=count+', '+tags.trim()+', neutral expression, looking at viewer, plain crew neck shirt';
+    // Both variants use the avatar composition. Never force a shirt over a reference outfit.
+    const actor=tags.trim()+', neutral expression, looking at viewer'+(references.length?'':', plain crew neck shirt');
+    const description=count+', '+actor;
+    const input=parseInput({description,participants:[name.trim()],references,
+      naiTags:[count+', front view, soft daylight',subject+', '+actor]},state.references);
+    Object.assign(input,{seed,trial,frame:'square',transparent:true});
     return queuePortrait(scope,req,res,provider,connection,input,{
       card,format,trial,description,avatarAppearance:{tags:tags.trim()},
     });

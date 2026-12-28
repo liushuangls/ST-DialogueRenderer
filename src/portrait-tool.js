@@ -1,18 +1,18 @@
-import { chosenProfile } from "./ai-connection.js?v=2.42.2";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.42.2";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.42.2";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.42.2";
-import { icon } from "./panel-view.js?v=2.42.2";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.42.2";
-import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.42.2";
-import { portraitParameters } from "../server/nai-metadata.mjs?v=2.42.2";
-import { pickPortrait } from "./pool-picker.js?v=2.42.2";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.42.2";
+import { chosenProfile } from "./ai-connection.js?v=2.42.3";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.42.3";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.42.3";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.42.3";
+import { icon } from "./panel-view.js?v=2.42.3";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.42.3";
+import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.42.3";
+import { portraitParameters } from "../server/nai-metadata.mjs?v=2.42.3";
+import { pickPortrait } from "./pool-picker.js?v=2.42.3";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.42.3";
 
-import { bindPortraitModels } from "./portrait-models.js?v=2.42.2";
-import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.42.2";
-import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.42.2";
-import { portraitTop } from "../server/portrait-frame.mjs?v=2.42.2";
+import { bindPortraitModels } from "./portrait-models.js?v=2.42.3";
+import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.42.3";
+import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.42.3";
+import { portraitTop } from "../server/portrait-frame.mjs?v=2.42.3";
 
 // Check the actual WebP, not its file type. Near-opaque alpha values can carry metadata.
 export function transparentEdges(pixels,size) {
@@ -205,7 +205,8 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     origin=prompt.reference?.url===avatarUrl?initialReference():{url:avatarUrl,label:'参考当前头像'};
     prompt.setReference(origin);
   };
-  async function load() {
+  async function load(keepDraft=false) {
+    const previousUrl=source?.url;
     avatar=await db.get(scope,name);
     shared=!avatar && scope!==GLOBAL_CHAR_ID && doc.getElementById('bam-chk-global-avatar-fallback').checked;
     const effective=shared ? GLOBAL_CHAR_ID : scope;
@@ -214,9 +215,15 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     source=await assignedReference(db,effective,name);
     check();
     showCurrent(avatarUrl);
-    origin=initialReference();
+    const saved=initialReference();
+    if (!keepDraft || !origin || origin.url===previousUrl) origin=saved;
     if (candidates.length) populate();
-    prompt.setReference(origin,true);
+    if (!keepDraft || (!candidates.length && !prompt.goal.value)) prompt.setReference(origin,true);
+    else {
+      prompt.refreshSavedReference(previousUrl,saved);
+      for (const item of candidates) if (item.origin?.url===previousUrl) item.origin=null;
+      select(draft);
+    }
     refresh();
   }
   function select(item) {
@@ -400,6 +407,21 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     check();
     if (latest?.sourceId!==avatar?.sourceId || latest?.updatedAt!==avatar?.updatedAt) throw new Error('头像已变化，请重新打开形象设计。');
   }
+  async function writeAvatar(bytes,data,newTags='') {
+    await guardAvatar();
+    if (newTags) tagProfile.check();
+    if (avatar) await db.update(scope,name,bytes,data);
+    else await db.add(scope,name,bytes,data);
+    panel._requestAvatarAssetPreviewRefresh();
+  }
+  async function adoptTrial(blob) {
+    const bytes=await portraitCopy(blob);
+    const meta=await panel._getImageMeta(bytes);
+    if (!meta.width || !meta.height) throw new Error('试画解码失败，请检查图库中的原图。');
+    await writeAvatar(bytes,{...meta,fileName:name+'.'+bytes.type.split('/')[1],mimeType:bytes.type,fileSize:bytes.size});
+    await panel._refreshList();
+    await load(true);
+  }
   save.onclick=()=>perform(async()=>{
     if (!draft) return;
     const {blob,meta,pool,generated}=draft;
@@ -411,13 +433,9 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
       Object.assign(data,{sourceId:shared.sourceId,syncedUrl:shared.syncedUrl,requirePoolKey:pool.uploadKey});
     } else if (pool) data.builtinFile=pool.file;
     else bytes=generated || draft.cut ? blob : await compressImage(blob,await getCompressOptions(db));
-    await guardAvatar();
     const newTags=review.selected();
-    if (newTags) tagProfile.check();
-    if (avatar) await db.update(scope,name,bytes,data);
-    else await db.add(scope,name,bytes,data);
+    await writeAvatar(bytes,data,newTags);
     clear();
-    panel._requestAvatarAssetPreviewRefresh();
     let tagError;
     if (newTags) {
       try { await applyTags(newTags); }
@@ -445,6 +463,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     await load();
     message('已恢复使用头像。');
   },true);
-  return {load,refresh,get url(){return avatarUrl;},get shared(){return shared;},get draftUrl(){return draft?.url;},
+  return {load,refresh,adoptTrial,get savedReference(){return source;},
+    get url(){return avatarUrl;},get shared(){return shared;},get draftUrl(){return draft?.url;},
     get unsaved(){return candidates.some(item=>!item.generated && !item.savedReference);}};
 }

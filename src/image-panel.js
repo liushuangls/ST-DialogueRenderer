@@ -1,6 +1,6 @@
-import { storyCardScope } from "./context.js?v=2.42.2";
-import { bindTemplates } from "./nai-templates.js?v=2.42.2";
-import { bindImageRoutes } from "./image-routes.js?v=2.42.2";
+import { storyCardScope } from "./context.js?v=2.42.3";
+import { bindTemplates } from "./nai-templates.js?v=2.42.3";
+import { bindImageRoutes } from "./image-routes.js?v=2.42.3";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -43,7 +43,7 @@ export function bindImagePanel(root,panel,onDirty) {
         </select></label>
         <label class="bam-toggle"><span class="bam-grow">优先沿用参考图服装<small>仅 V5 生效。想给人物换装时建议关闭。</small></span>
           <input id="bam-image-outfit" type="checkbox" role="switch"></label>
-        <small>仅影响 NAI 单人配图和头像。每张人物参考图额外消耗 5 Anlas。</small>
+        <small>适用于 NAI 单人配图、头像和标签试画。每张人物参考图额外消耗 5 Anlas。</small>
       </div>
       <small>同一接口和模型按顺序出图，不同接口或模型可同时生成。由酒馆服务器转发，可能消耗额度。图片以原尺寸高清 WebP 保存。</small>
     </div>

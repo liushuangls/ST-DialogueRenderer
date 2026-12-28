@@ -1,5 +1,5 @@
-import { decorateMessage } from "./dom-renderer.js?v=2.42.2";
-import { readingPaletteId } from "./config.js?v=2.42.2";
+import { decorateMessage } from "./dom-renderer.js?v=2.42.3";
+import { readingPaletteId } from "./config.js?v=2.42.3";
 
 // Use the live dialogue renderer and the unsaved candidate, without touching avatar storage.
 export function bindChatSample(panel,root,name,signal) {

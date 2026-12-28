@@ -1,27 +1,27 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.42.2";
-import { mergeAppearance } from "../src/appearance.js?v=2.42.2";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.42.2";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.42.2";
-import { portraitDownload } from "../server/webp.mjs?v=2.42.2";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.42.3";
+import { mergeAppearance } from "../src/appearance.js?v=2.42.3";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.42.3";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.42.3";
+import { portraitDownload } from "../server/webp.mjs?v=2.42.3";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.42.2";
-import { contentId } from "../src/portrait-sources.js?v=2.42.2";
+import { imageHost } from "./image-host.js?v=2.42.3";
+import { contentId } from "../src/portrait-sources.js?v=2.42.3";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.42.2";
-import { importExplore } from "../src/nai-import.js?v=2.42.2";
-import { AvatarDB } from "../src/storage.js?v=2.42.2";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.42.2";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.42.2";
-import { parseDialogueLine } from "../src/protocol.js?v=2.42.2";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.42.2";
-import { createExtension } from "../src/extension.js?v=2.42.2";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.42.2";
+import { ImageService } from "../src/image-service.js?v=2.42.3";
+import { importExplore } from "../src/nai-import.js?v=2.42.3";
+import { AvatarDB } from "../src/storage.js?v=2.42.3";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.42.3";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.42.3";
+import { parseDialogueLine } from "../src/protocol.js?v=2.42.3";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.42.3";
+import { createExtension } from "../src/extension.js?v=2.42.3";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.42.3";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.42.2";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.42.2";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.42.3";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.42.3";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -1094,7 +1094,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.42.2");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.42.3");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -2689,6 +2689,87 @@ test('a portable trial WebP offers its exact fixed tags on upload without adopti
   } finally {host.restore();await f.close();}
 });
 
+test('portrait trials default to the assigned image, reuse it on retry and keep adoption separate from tags',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const scope=getCurrentCharId(),doc=f.dom.window.document,service=f.app.controller.imageService;
+    f.context.extensionSettings.connectionManager={selectedProfile:'main',profiles:[{mode:'cc',name:'连接',id:'main'}]};
+    const proposal={subject:'girl',before:'短发',after:'黑色长发',diagnosis:'新增发色',tags:'black hair, long hair'};
+    f.context.ConnectionManagerRequestService={sendRequest:async()=>({content:JSON.stringify(proposal)})};
+    host.settings.api.format='novelai';
+    await service.refresh({mode:'manual',styleId:'1'});
+    await f.db.add(scope,'林雪',new Blob(['original'],{type:'image/webp'}));
+    const original={name:'林雪',tags:'short hair',locked:false};
+    await f.app.setSettings({portraitRules:{[scope]:{appearances:[original]}}});
+    const panel=await f.app.openManager();
+    panel._getImageMeta=async()=>({width:200,height:200});
+    const find=s=>doc.querySelector('.bam-design '+s);
+    async function open() {
+      panel._row('林雪').querySelector('.bam-person-design').click();await tick();
+      find('.bam-design-open').click();
+      find('.bam-design-run').click();await tick();
+      return find('.bam-trial-reference input');
+    }
+    const toggle=await open();
+    assert.equal(toggle.checked,true);
+    assert.match(find('.bam-trial-cost').textContent,/10 Anlas/);
+    assert.equal(host.requests.length,0);
+    const preview=service.previewImage.bind(service);
+    service.previewImage=(url,body,...args)=>{
+      if (body.trial==='proposal') throw new Error('暂时失败');
+      return preview(url,body,...args);
+    };
+    const draw=async()=>{find('.bam-trial-start').click();await tick();};
+    await draw();
+    assert.equal(host.requests.length,1);
+    assert.match(find('.bam-trial-cost').textContent,/5 Anlas/);
+    service.previewImage=preview;
+    await draw();
+    assert.equal(host.requests.length,2);
+    const [a,b]=host.requests.map(request=>request.body);
+    assert.equal(atob(a.references[0].data),'original');
+    assert.equal(a.references[0].source,'avatar');
+    assert.deepEqual({...a,trial:'proposal',tags:proposal.tags},b);
+    toggle.click();
+    assert.equal(find('.bam-trial-results').hidden,true);
+    assert.doesNotMatch(find('.bam-trial-cost').textContent,/Anlas/);
+    await draw();
+    assert.equal(host.requests.length,4);
+    for (const {body} of host.requests.slice(2)) {
+      assert.deepEqual(body.references,[]);
+      assert.equal(body.seed,a.seed);
+    }
+    const use=find('.bam-trial-use');
+    use.click();await tick();
+    assert.equal(await (await f.db.get(scope,'林雪')).imageBlob.text(),'trial');
+    assert.equal(use.disabled,true);
+    assert.equal(find('.bam-trial-results').hidden,false);
+    assert.equal(find('.bam-tag-content').value,proposal.tags);
+    assert.deepEqual(f.context.extensionSettings.dialogue_renderer.portraitRules[scope].appearances[0],original);
+    assert.equal(host.requests.length,4);
+    find('.bam-tag-goal').value='保持原方案';
+    find('.bam-design-run').click();await tick();
+    assert.equal(toggle.checked,false);
+    toggle.click();await draw();
+    assert.equal(atob(host.requests.at(-1).body.references[0].data),'trial');
+    find('.bam-design-reset').click();
+    find('.bam-back').click();
+    await f.db.addMoodAvatar(scope,'林雪',IMAGE_REFERENCE,new Blob(['dedicated'],{type:'image/webp'}));
+    assert.equal((await open()).checked,true);
+    assert.match(find('.bam-trial-reference').textContent,/参考专属图/);
+    await draw();
+    assert.deepEqual(host.requests.at(-1).body.references,[{name:'林雪',source:'custom',data:btoa('dedicated')}]);
+    find('.bam-design-reset').click();
+    find('.bam-back').click();
+    await service.refresh({mode:'manual',styleId:'1',references:false});
+    const disabled=await open();
+    assert.equal(disabled.disabled,true);
+    assert.equal(disabled.checked,false);
+    await draw();
+    assert.deepEqual(host.requests.at(-1).body.references,[]);
+  } finally {host.restore();await f.close();}
+});
+
 test('design uses a chosen profile for text and photos, previews both variants at one seed and only applies on request',async()=>{
   const f=await fixture(),host=imageHost(f.context);
   try {
@@ -2731,12 +2812,15 @@ test('design uses a chosen profile for text and photos, previews both variants a
     assert.doesNotMatch(JSON.stringify(calls[0][1]),/原始内容/);
     assert.equal(calls[0][3].includePreset,false);
     assert.equal(find('[data-result=after]').textContent,'琥珀色眼睛');
+    assert.equal(find('.bam-trial-reference input').disabled,true);
+    assert.equal(find('.bam-trial-reference input').checked,false);
     assert.equal(host.requests.length,0);
     assert.deepEqual(saved(),original);
     find('.bam-trial-start').click();await tick();
     assert.equal(host.requests.length,2);
     const [a,b]=host.requests.map(request=>request.body);
     assert.equal(a.tags,original.tags);
+    assert.deepEqual(a.references,[]);
     assert.equal(b.tags,response.tags);
     assert.deepEqual({...a,tags:b.tags,trial:b.trial},b);
     assert.equal(a.name,'林雪');
@@ -2771,6 +2855,7 @@ test('design uses a chosen profile for text and photos, previews both variants a
     assert.equal(host.requests[2].body.tags,'black hair, amber eyes, long hair');
     assert.equal(host.requests[2].body.seed,a.seed);
     assert.equal(host.requests[2].body.trial,'proposal');
+    assert.deepEqual(host.requests[2].body.references,[],'unadopted drafts are not sent as references');
     assert.equal(host.pictures.size,3,'the original profile preview is not duplicated');
     assert.equal(await f.db.get(scope,'林雪'),null);
     assert.deepEqual(saved(),original);

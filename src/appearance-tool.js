@@ -1,10 +1,10 @@
-import { chosenProfile } from "./ai-connection.js?v=2.42.2";
-import { getCurrentContext } from "./context.js?v=2.42.2";
-import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.42.2";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.42.2";
-import { appearancePlan, reviewTraits } from "./appearance-review.js?v=2.42.2";
-import { bindPortraitTool } from "./portrait-tool.js?v=2.42.2";
-import { icon } from "./panel-view.js?v=2.42.2";
+import { chosenProfile } from "./ai-connection.js?v=2.42.3";
+import { getCurrentContext } from "./context.js?v=2.42.3";
+import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.42.3";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.42.3";
+import { appearancePlan, reviewTraits } from "./appearance-review.js?v=2.42.3";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.42.3";
+import { icon } from "./panel-view.js?v=2.42.3";
 
 export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tagProfile,check:checkRole}) {
   let {tags:existing,locked,local}=tagProfile.current;
@@ -78,7 +78,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
   const profile=chosenProfile(getCurrentContext(),panel.getSettings());
   find('.bam-design-name').textContent=name;
   find('.bam-design-hint').textContent=profile
-    ? '由「'+profile.name+'」分析。仅点按图片生成标签时发送对应图片，需支持看图。'
+    ? '由「'+profile.name+'」分析。根据图片生成标签时，会将所选图片发给该连接，需支持看图。'
     : '请在「渲染模块 → 全局 AI 连接」选择聊天模型，或手动编辑标签。';
   let page=initial==='tags'?1:0;
   box.value=existing;
@@ -118,6 +118,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
     refine.hidden=page===0 || !proposal;
     refine.disabled=busy;
     portrait.refresh();
+    trial?.update();
     for (const button of root.querySelectorAll('.bam-tool-start,.bam-tool-save')) {
       if (page!==0) button.hidden=true;
       button.disabled ||= busy;
@@ -177,16 +178,16 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
       goal.value='';
       goal.placeholder='继续描述想改的地方，AI 会在刚才的方案上调整。';
       if (!trial) {
-        trial=bindAppearanceTrial(panel,view,{existing,name,card});
+        trial=bindAppearanceTrial(panel,view,{existing,name,card,portrait,perform,message});
         trial.start.onclick=()=>perform(async()=>{
           message('正在试画，请稍候…');
           await trial.draw(check);
-          message('已存入「图库 → 生成头像」，点图可放大。');
+          message('已存入头像图库。「用作头像」不会修改标签。');
         });
       }
       async function showSelection() {
         if (!box.value || box.value.length>600) {
-          await trial.show({...next,tags:existing});
+          trial.hide();
           message(box.value?'合并后超过 600 字符，请减少勾选的特征。':'请选择需要保留的固定特征。',true);
           return;
         }
