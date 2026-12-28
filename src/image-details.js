@@ -1,5 +1,5 @@
-import { imageProfiles } from "./image-routes.js?v=2.43.0";
-import { galleryAppearance } from "./portrait-tags.js?v=2.43.0";
+import { imageProfiles } from "./image-routes.js?v=2.43.1";
+import { galleryAppearance } from "./portrait-tags.js?v=2.43.1";
 
 export function showParameters(list,item,preview) {
   list.replaceChildren();

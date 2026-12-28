@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.43.0";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.43.0";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.43.0";
-import { findProfile, profileKey } from "../src/social-profile.js?v=2.43.0";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.43.1";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.43.1";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.43.1";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.43.1";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {
@@ -237,7 +237,7 @@ test('default joint and individual prompts only request name and content', () =>
   assert.match(prompt, /不改变叙事视角/);
   assert.doesNotMatch(prompt, /\{\{(?:user|char)\}\}/i);
   for (const text of [prompt,...MODULES.filter(m=>['say','think'].includes(m.id)).map(m=>m.prompt)]) {
-    assert.doesNotMatch(text,/情绪|语气|差分/);
+    assert.doesNotMatch(text,/情绪|语气|差分|全角|竖线/);
     for (const line of text.split('\n').filter(l=>l.startsWith('@'))) assert.equal(line.split('|').length,2);
   }
   assert.doesNotMatch(prompt, /now_plot|<content>|@bubble|最高优先级|Markdown 只负责|代码围栏|完整 HTML/);
@@ -257,8 +257,19 @@ test('retired settings cannot break injection and only the unedited old default 
 @say:林雪|温和|先坐吧。
 @think:林雪|担忧|他脸色不太好。`;
   const load=prompt_template=>buildInjectionPrompt({getAllConfig:async()=>({prompt_template})});
-  assert.equal(await load(prior),buildDefaultPrompt());
-  assert.equal(await load(prior+'!'),prior+'!');
+  const compact = `[对话显示格式]
+不改变叙事视角、人设和剧情，不替用户发言或编造心声。叙述、动作、环境写普通段落。
+@say:姓名|角色直接说出口的话
+@think:姓名|角色未说出口的想法
+每条独占一行，用半角 : 和 |，正文中的竖线写成全角「｜」，不套方括号或星号。姓名沿用文中称呼，前后一致，用户用设定名，勿照抄占位符。
+示例：
+她轻轻点头。
+@say:林雪|先坐吧。
+@think:林雪|他脸色不太好。`;
+  for (const saved of [prior,compact]) {
+    assert.equal(await load(saved),buildDefaultPrompt());
+    assert.equal(await load(saved+'!'),saved+'!');
+  }
   assert.equal(await buildInjectionPrompt({ getAllConfig: async () => ({ mood_config: '{invalid' }) }),buildDefaultPrompt());
   await assert.rejects(buildInjectionPrompt({ getAllConfig: async () => ({ prompt_template: 17 }) }), /必须是文本/);
 });
