@@ -1,18 +1,18 @@
-import { chosenProfile } from "./ai-connection.js?v=2.42.1";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.42.1";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.42.1";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.42.1";
-import { icon } from "./panel-view.js?v=2.42.1";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.42.1";
-import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.42.1";
-import { portraitParameters } from "../server/nai-metadata.mjs?v=2.42.1";
-import { pickPortrait } from "./pool-picker.js?v=2.42.1";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.42.1";
+import { chosenProfile } from "./ai-connection.js?v=2.42.2";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.42.2";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.42.2";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.42.2";
+import { icon } from "./panel-view.js?v=2.42.2";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.42.2";
+import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.42.2";
+import { portraitParameters } from "../server/nai-metadata.mjs?v=2.42.2";
+import { pickPortrait } from "./pool-picker.js?v=2.42.2";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.42.2";
 
-import { bindPortraitModels } from "./portrait-models.js?v=2.42.1";
-import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.42.1";
-import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.42.1";
-import { portraitTop } from "../server/portrait-frame.mjs?v=2.42.1";
+import { bindPortraitModels } from "./portrait-models.js?v=2.42.2";
+import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.42.2";
+import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.42.2";
+import { portraitTop } from "../server/portrait-frame.mjs?v=2.42.2";
 
 // Check the actual WebP, not its file type. Near-opaque alpha values can carry metadata.
 export function transparentEdges(pixels,size) {

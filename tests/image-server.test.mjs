@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.42.1";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.42.1";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.42.2";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.42.2";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.42.1";
-import { registerImages } from "../server/index.mjs?v=2.42.1";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.42.1";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.42.1";
-import { openaiImages } from "../server/openai-images.mjs?v=2.42.1";
-import { publicError } from "../server/errors.mjs?v=2.42.1";
+import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.42.2";
+import { registerImages } from "../server/index.mjs?v=2.42.2";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.42.2";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.42.2";
+import { openaiImages } from "../server/openai-images.mjs?v=2.42.2";
+import { publicError } from "../server/errors.mjs?v=2.42.2";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -333,6 +333,8 @@ test('appearance trials pin NAI template and seed, save each avatar and keep the
     assert.equal(item.format,'novelai');
     assert.ok(item.naiTags[1].includes(tags));
     assert.ok(item.prompt.includes(tags));
+    assert.match(item.prompt,/whole head.*top 5%/);
+    assert.doesNotMatch(item.prompt,/\bcrown\b|\baccessory\b/i);
     assert.ok(item.description.includes(tags));
     assert.deepEqual(item.references,[]);
     assert.deepEqual(item.naiSettings.positive,JSON.parse(network.at(-1).options.body).parameters.v4_prompt);
@@ -1298,6 +1300,8 @@ test('NAI quality defaults respect model, explicit tags and literal text, and V5
   assert.match(prompt('nai-diffusion-4-5-curated','1girl'),/location, masterpiece, no text, -0.8::feet::, rating:general$/);
   assert.match(prompt(naiV5,'girl','',true),/2.1::transparent background::/);
   assert.match(prompt(naiV5,'girl','',true),/cropped head.*top 5%/);
+  assert.doesNotMatch(prompt(naiV5,'girl','',true),/\bcrown\b|\baccessory\b/i);
+  assert.match(prompt(naiV5,'girl, golden crown','',true),/golden crown/);
   assert.match(prompt(naiV45,'girl','',true),/cropped head.*headroom/);
   assert.doesNotMatch(prompt(naiV5,'girl'),/cropped head|top 5%/);
   assert.doesNotMatch(prompt(naiV45,'girl','',true),/transparent background|location/);

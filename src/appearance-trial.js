@@ -1,4 +1,4 @@
-import { imageErrorMessage } from "./image-service.js?v=2.42.1";
+import { imageErrorMessage } from "./image-service.js?v=2.42.2";
 
 export function bindAppearanceTrial(panel,view,{existing,name,card}) {
   const {root,signal}=view;
@@ -6,10 +6,11 @@ export function bindAppearanceTrial(panel,view,{existing,name,card}) {
   const doc=panel.document;
   const section=root.querySelector('.bam-trial');
   section.innerHTML=`
-    <div class="bam-list-head"><strong>NAI 试画</strong><small class="bam-trial-seed"></small></div>
+    <div class="bam-list-head"><strong>NAI 标签试画</strong><small class="bam-trial-seed"></small></div>
     <div class="bam-trial-options">
       <label>画风模板<select></select></label>
-      <small>使用同一模板、种子和构图，不发参考图。试画会存入「图库 → 生成头像」，可能消耗 Anlas。</small>
+      <small>只测试外貌标签，不发送头像。对比时固定画风、种子和构图，统一穿圆领衫。想保留原图长相和装扮，请点「返回头像」→「参考图片」。</small>
+      <small>试画会存入「图库 → 生成头像」，可能消耗 Anlas。</small>
       <div class="bam-line">
         <button type="button" class="bam-trial-seed-change">换种子</button>
         <button type="button" class="bam-trial-start bam-grow"></button>

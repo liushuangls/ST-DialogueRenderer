@@ -1,5 +1,5 @@
-import { imageProfiles, modelLabel } from "./image-routes.js?v=2.42.1";
-import { naiModelLabel } from "./nai-templates.js?v=2.42.1";
+import { imageProfiles, modelLabel } from "./image-routes.js?v=2.42.2";
+import { naiModelLabel } from "./nai-templates.js?v=2.42.2";
 
 // Persist only the chosen template ID. Resolve its model and revision again on every open.
 export function bindPortraitModels(pane,panel,signal,refresh,perform,message) {

@@ -1,5 +1,5 @@
-import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope } from "./context.js?v=2.42.1";
-import { parseDialogueLine } from "./protocol.js?v=2.42.1";
+import { GLOBAL_CHAR_ID, storageCharIdFromSyncScope } from "./context.js?v=2.42.2";
+import { parseDialogueLine } from "./protocol.js?v=2.42.2";
 
 export const nameKey = value => value.trim().normalize('NFKC').toLowerCase();
 

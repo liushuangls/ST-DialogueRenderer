@@ -50,7 +50,7 @@ function prompt(input,template) {
     (v5 ? '2.1::transparent background::, isolated, -2::border, circular frame, emblem::' : 'simple background, white background') : '';
   const framing=input.transparent || input.trial
     ? 'upper body, -1.8::cropped head, head out of frame, extreme close-up::'+
-      (v5 ? '. Show the entire crown and both shoulders. Leave the top 5% of the frame clear above the highest hair strand or accessory.' : ', headroom')
+      (v5 ? '. Keep the whole head and both shoulders in frame. Leave the top 5% of the image empty above the head.' : ', headroom')
     : '';
   // Keep the author's weighting when a template already includes a default quality tag.
   const included=new Set([artists,style,scene].filter(Boolean).join(',').toLowerCase()
