@@ -1,9 +1,10 @@
-import { chosenProfile } from "./ai-connection.js?v=2.42.0";
-import { getCurrentContext } from "./context.js?v=2.42.0";
-import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.42.0";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.42.0";
-import { bindPortraitTool } from "./portrait-tool.js?v=2.42.0";
-import { icon } from "./panel-view.js?v=2.42.0";
+import { chosenProfile } from "./ai-connection.js?v=2.42.1";
+import { getCurrentContext } from "./context.js?v=2.42.1";
+import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.42.1";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.42.1";
+import { appearancePlan, reviewTraits } from "./appearance-review.js?v=2.42.1";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.42.1";
+import { icon } from "./panel-view.js?v=2.42.1";
 
 export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tagProfile,check:checkRole}) {
   let {tags:existing,locked,local}=tagProfile.current;
@@ -46,6 +47,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
             <small>AI 诊断</small><p data-result="diagnosis"></p>
             <strong>建议形象</strong><p data-result="after"></p>
           </div>
+          <div class="bam-traits" hidden></div>
           <div class="bam-trial"></div>
         </div>
         <label>NAI 英文标签<textarea class="bam-tag-content" rows="3" maxlength="600" spellcheck="false" placeholder="可根据中文要求或头像生成，也可以手动填写英文标签，用逗号分隔。"></textarea></label>
@@ -70,6 +72,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
   const status=find('.bam-tool-status'),heading=find('.bam-design-heading');
   const goal=find('.bam-tag-goal'),box=find('.bam-tag-content'),run=find('.bam-design-run');
   const result=find('.bam-design-result'),accept=find('.bam-design-apply'),refine=find('.bam-design-refine');
+  const choices=result.querySelector('.bam-traits');
   const lock=find('.bam-design-labels [role=switch]');
   const photo=find('.bam-design-photo'),current=photo.querySelector('img');
   const profile=chosenProfile(getCurrentContext(),panel.getSettings());
@@ -111,7 +114,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
     find('.bam-design-reset').disabled=!tagsChanged() && !proposal;
     accept.textContent=proposal?'采用并保存':'保存标签';
     accept.hidden=page===0;
-    accept.disabled=busy || !tagsChanged() || !box.value.trim();
+    accept.disabled=busy || !tagsChanged() || !box.value.trim() || box.value.length>600;
     refine.hidden=page===0 || !proposal;
     refine.disabled=busy;
     portrait.refresh();
@@ -143,6 +146,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
   function clearProposal(){
     proposal=null;
     result.hidden=true;
+    choices.replaceChildren();
     trial?.dispose();
     trial=null;
   }
@@ -158,14 +162,17 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
         check();
       }
       const request=goal.value.trim();
+      const before=box.value.trim();
       const next=await designAppearance(getCurrentContext(),{
-        profileId:profile.id,name,tags:box.value.trim(),image,
-        goal:image?'根据提供的头像重新提取固定外貌，照片中可见的特征优先于旧档案，保留角色身份。'+request:request,
+        profileId:profile.id,name,tags:before,image,
+        goal:image?'根据提供的头像提取固定外貌。说明可见差异，保留角色身份，不建议删除看不到的特征。'+request:request,
       },AbortSignal.any([signal,AbortSignal.timeout(120000)]));
       check();
       proposal=next;
       for (const key of ['before','diagnosis','after']) find('[data-result='+key+']').textContent=next[key];
-      box.value=next.tags;
+      const plan=image ? appearancePlan(before,next.tags) : null;
+      box.value=plan?.merged() ?? next.tags;
+      choices.hidden=!plan;
       result.hidden=false;
       goal.value='';
       goal.placeholder='继续描述想改的地方，AI 会在刚才的方案上调整。';
@@ -177,9 +184,21 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
           message('已存入「图库 → 生成头像」，点图可放大。');
         });
       }
-      await trial.show(next);
+      async function showSelection() {
+        if (!box.value || box.value.length>600) {
+          await trial.show({...next,tags:existing});
+          message(box.value?'合并后超过 600 字符，请减少勾选的特征。':'请选择需要保留的固定特征。',true);
+          return;
+        }
+        await trial.show({...next,tags:box.value});
+        message(tagsChanged()?'已整理标签，确认保存后生效。':'当前保留原档案。');
+      }
+      if (plan) reviewTraits(choices,plan,()=>perform(async()=>{
+        box.value=plan.merged();
+        await showSelection();
+      }));
+      await showSelection();
       if (!signal.aborted) {
-        message(tagsChanged()?'已生成标签，确认保存后生效。':'建议保留现有标签。');
         result.scrollIntoView?.({block:'start'});
       }
     });

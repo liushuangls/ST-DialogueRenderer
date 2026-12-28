@@ -1,5 +1,6 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
+import { frameReference } from './portrait-frame.mjs';
 
 const maxPixels = 16 * 1024 * 1024;
 
@@ -20,6 +21,12 @@ async function processImage(bytes,format,quality,operation) {
     image = await decode(bytes);
   } else throw new Error('不支持的图片格式');
   if (operation==='tile') return encode(thumbnail(image,416,false),quality);
+  if (operation==='portrait-reference') {
+    const framed=frameReference(image);
+    if (framed===image) return null;
+    const {PNG}=await import('pngjs');
+    return PNG.sync.write({...framed,data:Buffer.from(framed.data.buffer)});
+  }
   if (operation==='nai-avatar') {
     const {nativePortraitSettings}=await import('./nai-metadata.mjs');
     const native=await nativePortraitSettings(bytes,image);
@@ -94,7 +101,7 @@ async function encode(image,quality) {
 if (!isMainThread && workerData?.huijingWebP) {
   const {bytes,format,quality,operation}=workerData;
   const output=await processImage(Buffer.from(bytes),format,quality,operation);
-  parentPort.postMessage(output,operation==='inspect' ? [] : [operation==='nai-avatar'?output.image:output]);
+  parentPort.postMessage(output,operation==='inspect' || operation==='portrait-reference' ? [] : [operation==='nai-avatar'?output.image:output]);
 }
 
 function convert(bytes,format,quality,operation) {
@@ -114,6 +121,12 @@ function convert(bytes,format,quality,operation) {
 
 // Limit peak decoded pixel memory and keep synchronous codecs off the host event loop.
 let queue = Promise.resolve();
+export async function portraitReference(bytes,format) {
+  if (format==='image/jpeg') return bytes;
+  const framed=await enqueue(bytes,format,undefined,'portrait-reference');
+  return framed ? Buffer.from(framed) : bytes;
+}
+
 export async function toWebP(bytes,format,quality,naiPortrait) {
   if (format === 'image/webp') return Promise.resolve(bytes);
   if (naiPortrait && format==='image/png') {

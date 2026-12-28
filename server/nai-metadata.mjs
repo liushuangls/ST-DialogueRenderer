@@ -81,7 +81,7 @@ export function separateWeightEnds(text) {
 }
 
 // Keep the weight on each retained subset, never the numeric prefix on its own.
-function weightedTags(prompt,accept) {
+export function weightedTags(prompt,accept) {
   const tags = [];
   const chunks = prompt.split('::');
   for (let i=0;i<chunks.length;i++) {

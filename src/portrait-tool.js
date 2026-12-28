@@ -1,17 +1,18 @@
-import { chosenProfile } from "./ai-connection.js?v=2.42.0";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.42.0";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.42.0";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.42.0";
-import { icon } from "./panel-view.js?v=2.42.0";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.42.0";
-import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.42.0";
-import { portraitParameters } from "../server/nai-metadata.mjs?v=2.42.0";
-import { pickPortrait } from "./pool-picker.js?v=2.42.0";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.42.0";
+import { chosenProfile } from "./ai-connection.js?v=2.42.1";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.42.1";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.42.1";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.42.1";
+import { icon } from "./panel-view.js?v=2.42.1";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.42.1";
+import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.42.1";
+import { portraitParameters } from "../server/nai-metadata.mjs?v=2.42.1";
+import { pickPortrait } from "./pool-picker.js?v=2.42.1";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.42.1";
 
-import { bindPortraitModels } from "./portrait-models.js?v=2.42.0";
-import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.42.0";
-import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.42.0";
+import { bindPortraitModels } from "./portrait-models.js?v=2.42.1";
+import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.42.1";
+import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.42.1";
+import { portraitTop } from "../server/portrait-frame.mjs?v=2.42.1";
 
 // Check the actual WebP, not its file type. Near-opaque alpha values can carry metadata.
 export function transparentEdges(pixels,size) {
@@ -29,8 +30,10 @@ function transparencyHint(doc,img) {
   try {
     const ctx=canvas.getContext('2d');
     ctx.drawImage(img,0,0,64,64);
-    return transparentEdges(ctx.getImageData(0,0,64,64).data,64)
-      ? '已检测到透明边缘' : '未检测到明显透明边缘，可预览后决定是否采用';
+    const image=ctx.getImageData(0,0,64,64);
+    if (!transparentEdges(image.data,64)) return '未检测到明显透明边缘，可预览后决定是否采用';
+    const top=portraitTop(image);
+    return top!==null && top<2 ? '发顶可能贴边，请放大检查' : '已检测到透明边缘';
   } catch { return '无法检测透明度，请查看原图'; }
 }
 
@@ -224,7 +227,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     img.onload=null;
     if (item) {
       draftBox.querySelector('strong').textContent=item.title;
-      if (item.generated?.checkAlpha) img.onload=()=>{
+      if (item.generated) img.onload=()=>{
         alpha.textContent=transparencyHint(doc,img);
         alpha.hidden=false;
       };
@@ -381,7 +384,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
         progress('正在生成头像…');
         const {blob,id,version}=await service.generateAvatar(name,text,url,signal,card,route,progress,appearance);
         verify();
-        await preview(blob,'生成预览',{generated:{id,version,checkAlpha:nai},appearance:appearance ?? (nai?null:undefined),request:text});
+        await preview(blob,'生成预览',{generated:{id,version},appearance:appearance ?? (nai?null:undefined),request:text});
         draft.original={method,goal};
         done++;
         if (!id) {message('未确认图库保存结果，请刷新图库。');return;}

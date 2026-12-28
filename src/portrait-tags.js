@@ -1,6 +1,7 @@
-import { GLOBAL_CHAR_ID, getCurrentContext } from "./context.js?v=2.42.0";
-import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.42.0";
-import { explicitAvatarAppearance, validAvatarAppearance } from "../server/nai-guidance.mjs?v=2.42.0";
+import { GLOBAL_CHAR_ID, getCurrentContext } from "./context.js?v=2.42.1";
+import { appearanceBook, appearanceFor, appearanceScope, withAppearance } from "./appearance.js?v=2.42.1";
+import { explicitAvatarAppearance, validAvatarAppearance } from "../server/nai-guidance.mjs?v=2.42.1";
+import { appearancePlan, reviewTraits } from "./appearance-review.js?v=2.42.1";
 
 export function galleryAppearance(item) {
   if (item?.type!=='avatar' || item.format!=='novelai') return;
@@ -47,28 +48,47 @@ export function bindPortraitTags(root) {
       <input type="checkbox" role="switch" aria-label="同时更新外貌标签">
     </label>
     <small class="bam-tags-note"></small>
+    <div class="bam-traits" hidden></div>
     <details class="bam-compare-tags"><summary>查看 NAI 英文标签</summary>
       <div class="bam-tags-current"><small class="bam-tags-title"></small><p class="bam-tags-old"></p></div>
-      <div class="bam-tags-proposed"><small>建议标签</small><p class="bam-tags-new"></p></div>
+      <div class="bam-tags-proposed"><small>模型建议</small><p class="bam-tags-new"></p></div>
+      <div class="bam-tags-final"><small>将保存的标签</small><p></p></div>
     </details>`;
   const toggle=root.querySelector('input');
-  let previous,suggestion;
+  const choices=root.querySelector('.bam-traits'),final=root.querySelector('.bam-tags-final p');
+  const note=root.querySelector('.bam-tags-note');
+  let previous,suggestion,plan;
+  function display() {
+    choices.hidden=!toggle.checked || toggle.disabled;
+    final.parentElement.hidden=choices.hidden;
+    final.textContent=plan?.merged() || '不更新';
+    note.hidden=!choices.hidden;
+  }
+  toggle.onchange=display;
   function update(appearance,profile,dirty=false) {
     const {tags,locked,local}=profile.current;
-    if (suggestion!==appearance || previous!==profile.current) toggle.checked=false;
+    if (suggestion!==appearance || previous!==profile.current) {
+      toggle.checked=false;
+      plan=appearance ? appearancePlan(tags,appearance.tags) : null;
+      choices.replaceChildren();
+      if (plan) reviewTraits(choices,plan,display);
+    }
     previous=profile.current;
     suggestion=appearance;
     // Undefined means no suggestion. Null is an NAI portrait without reusable traits.
     root.hidden=appearance===undefined;
     if (root.hidden) return;
-    const same=appearance?.tags===tags;
+    const same=plan && !plan.options.length;
+    const conflicts=plan?.options.filter(o=>o.kind==='conflict').length;
     toggle.disabled=!appearance || same || locked || dirty;
     if (toggle.disabled) toggle.checked=false;
-    root.querySelector('.bam-tags-note').textContent=!appearance ? '没有可提取的固定特征。可从头像识别外貌。'
-      : same ? '与当前档案的标签相同，无需更新。'
+    display();
+    note.textContent=!appearance ? '没有可提取的固定特征。可从头像识别外貌。'
+      : same ? (plan.retained.length || plan.excluded.length ? '没有新增的固定特征，未识别的原档案会保留。':'与当前档案的标签相同，无需更新。')
       : dirty ? '标签页有未保存的修改，本次只更换头像。'
       : locked ? '档案已锁定。请先在「外貌档案」解锁并保存。'
-      : appearance.summary || '从提示词中提取，可能不完整。请核对后再替换当前标签。';
+      : conflicts ? '有 '+conflicts+' 项差异，默认保留原值。开启后可逐项选择。'
+      : appearance.summary || '开启后可逐项选择。未识别的原有特征会保留。';
     root.querySelector('.bam-compare-tags').hidden=!appearance;
     root.querySelector('.bam-tags-current').hidden=!appearance;
     root.querySelector('.bam-tags-proposed').hidden=!appearance || same;
@@ -78,6 +98,12 @@ export function bindPortraitTags(root) {
   }
   return {
     update,
-    selected() {return !root.hidden && !toggle.disabled && toggle.checked ? suggestion.tags : '';},
+    selected() {
+      if (root.hidden || toggle.disabled || !toggle.checked) return '';
+      const tags=plan.merged();
+      if (tags===previous.tags) return '';
+      if (tags.length>600) throw new Error('合并后超过 600 字符，请减少勾选的特征。');
+      return tags;
+    },
   };
 }

@@ -6,7 +6,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { portraitDownload, toWebP } from './webp.mjs';
+import { portraitDownload, portraitReference, toWebP } from './webp.mjs';
 import { imageConnections } from './connection.mjs';
 import { publicError, RequestError } from './errors.mjs';
 import { createImageQueue, registerImageTasks, registerImageResults } from './image-queue.mjs';
@@ -239,7 +239,11 @@ export function registerImages(router,readSecret,options={}) {
     const {description} = input;
     input.size = '1024x1024';
     input.transparent = true;
-    if (!connection.style) input.description = '绘制一张正方形单人头像，人物居中，保留完整头顶、双肩和自然的衣领。仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
+    if (!connection.style) {
+      const framing='绘制一张正方形单人头像，镜头拉到胸口以上，完整露出发顶、双肩和自然衣领。最高发丝和发饰上方留出画面高度约 5% 的透明空间。';
+      const restore=input.references.length ? '即使参考图贴顶也要补全发顶。' : '';
+      input.description=framing+restore+'仅保留人物，背景完全透明，保留发丝边缘，不绘制底色、棋盘格、文字或边框。\n'+input.description;
+    }
     return queuePortrait(scope,req,res,provider,connection,input,{card,format,description,avatarAppearance});
   });
 
@@ -293,9 +297,9 @@ export async function init(router) {
   const {getUntrustedRequestAgent} = await import(pathToFileURL(resolve('src/private-request-filter.js')).href);
   const {default:nodeFetch} = await import('node-fetch');
   registerImages(router,readSecret,{
-    prepareReference:async bytes=>{
+    prepareReference:async (bytes,portrait)=>{
       const {padImageForNovelDirectorRef}=await import(pathToFileURL(resolve('src/luker-dispatch/providers/sd/novel-image.js')).href);
-      return padImageForNovelDirectorRef(bytes);
+      return padImageForNovelDirectorRef(portrait ? await portraitReference(bytes,mime(bytes)) : bytes);
     },
     vault:directories=>new SecretManager(directories),
     publicRequest:(url,options)=>nodeFetch(url,{...options,agent:getUntrustedRequestAgent()}),

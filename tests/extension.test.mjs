@@ -1,27 +1,27 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.42.0";
-import { mergeAppearance } from "../src/appearance.js?v=2.42.0";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.42.0";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.42.0";
-import { portraitDownload } from "../server/webp.mjs?v=2.42.0";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.42.1";
+import { mergeAppearance } from "../src/appearance.js?v=2.42.1";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.42.1";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.42.1";
+import { portraitDownload } from "../server/webp.mjs?v=2.42.1";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.42.0";
-import { contentId } from "../src/portrait-sources.js?v=2.42.0";
+import { imageHost } from "./image-host.js?v=2.42.1";
+import { contentId } from "../src/portrait-sources.js?v=2.42.1";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.42.0";
-import { importExplore } from "../src/nai-import.js?v=2.42.0";
-import { AvatarDB } from "../src/storage.js?v=2.42.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.42.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.42.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.42.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.42.0";
-import { createExtension } from "../src/extension.js?v=2.42.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.42.0";
+import { ImageService } from "../src/image-service.js?v=2.42.1";
+import { importExplore } from "../src/nai-import.js?v=2.42.1";
+import { AvatarDB } from "../src/storage.js?v=2.42.1";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.42.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.42.1";
+import { parseDialogueLine } from "../src/protocol.js?v=2.42.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.42.1";
+import { createExtension } from "../src/extension.js?v=2.42.1";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.42.1";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.42.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.42.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.42.1";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.42.1";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -1094,7 +1094,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.42.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.42.1");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -2532,8 +2532,13 @@ test('one NAI request separates permanent tags and compares them before opt-in a
     await click('.bam-tool-gallery');
     await click('.bam-gallery-overlay:last-child .bam-gallery-tile');
     await click('[data-action=pick]');
-    assert.equal(get('.bam-design .bam-tags-note').textContent,appearance.summary);
+    assert.match(get('.bam-design .bam-tags-note').textContent,/默认保留原值/);
     get(use).click();
+    const eyes=get('.bam-design .bam-trait-choice[data-kind=conflict] input');
+    assert.equal(eyes.checked,false);
+    assert.equal(get('.bam-design .bam-tags-final p').textContent,profile.tags);
+    eyes.click();
+    assert.equal(get('.bam-design .bam-tags-final p').textContent,appearance.tags);
     await click('.bam-tool-save');
     assert.equal(saved()[0].tags,appearance.tags);
     assert.equal(get('.bam-tag-content').value,appearance.tags);
@@ -2654,10 +2659,10 @@ test('one role designer handles natural-language NAI avatar edits, opt-in refere
     assert.equal(find('.bam-design-avatar').disabled,false);
     find('.bam-design-avatar').click();await tick();
     assert.equal(calls[2][1].type,'image_url');
-    assert.equal(find('.bam-tag-content').value,'black hair, short hair, green eyes');
+    assert.equal(find('.bam-tag-content').value,'short hair, black hair, green eyes');
     assert.equal(f.context.extensionSettings.dialogue_renderer.portraitRules[scope].appearances[0].tags,'short hair');
     find('.bam-design-apply').click();await tick();
-    assert.equal(f.context.extensionSettings.dialogue_renderer.portraitRules[scope].appearances[0].tags,'black hair, short hair, green eyes');
+    assert.equal(f.context.extensionSettings.dialogue_renderer.portraitRules[scope].appearances[0].tags,'short hair, black hair, green eyes');
     assert.equal(await (await f.db.get(scope,'林雪')).imageBlob.text(),'generated2');
     assert.equal(doc.querySelectorAll('.bam-avatar-item[data-name="林雪"]').length,1);
   } finally {host.restore();await f.close();}
@@ -2747,23 +2752,31 @@ test('design uses a chosen profile for text and photos, previews both variants a
     Object.defineProperty(file,'files',{value:[new Blob(['original metadata'],{type:'image/png'})]});
     file.dispatchEvent(new win.Event('change'));await tick();
     assert.equal(calls.length,1);
-    response={...response,tags:'long hair, black hair, amber eyes'};
+    response={...response,tags:'long hair, dark purple hair, smile, earrings'};
     find('.bam-design-open').click();
     assert.equal(find('.bam-tag-content').value,'black hair, amber eyes');
     find('.bam-use-preview').click();await tick();
     const parts=calls[1][1][1].content;
     assert.match(parts[0].text,/black hair, amber eyes/);
     assert.equal(parts[1].image_url.url,'data:image/jpeg;base64,ZmFrZQ==');
+    const changeColor=find('.bam-design-labels .bam-trait-choice[data-kind=conflict] input');
+    assert.equal(changeColor.checked,false);
+    assert.equal(find('.bam-tag-content').value,'black hair, amber eyes, long hair');
+    changeColor.click();await tick();
+    assert.equal(find('.bam-tag-content').value,'amber eyes, long hair, dark purple hair');
+    assert.equal(host.requests.length,2,'reviewing traits does not generate another preview');
+    changeColor.click();await tick();
     find('.bam-trial-start').click();await tick();
     assert.equal(host.requests.length,3);
+    assert.equal(host.requests[2].body.tags,'black hair, amber eyes, long hair');
     assert.equal(host.requests[2].body.seed,a.seed);
     assert.equal(host.requests[2].body.trial,'proposal');
     assert.equal(host.pictures.size,3,'the original profile preview is not duplicated');
     assert.equal(await f.db.get(scope,'林雪'),null);
     assert.deepEqual(saved(),original);
     find('.bam-design-apply').click();await tick();
-    assert.deepEqual(saved(),{...original,tags:response.tags});
-    assert.equal(find('.bam-tag-content').value,response.tags);
+    assert.deepEqual(saved(),{...original,tags:'black hair, amber eyes, long hair'});
+    assert.equal(find('.bam-tag-content').value,saved().tags);
     find('.bam-design-portrait-tab').click();
     assert.equal(find('.bam-tool-save').hidden,false);
     find('.bam-discard').click();
@@ -2775,7 +2788,7 @@ test('design uses a chosen profile for text and photos, previews both variants a
     find('.bam-design-run').click();await tick();
     assert.match(find('[role=status].bam-tool-status').textContent,/标签格式无效/);
     assert.equal(find('.bam-design-apply').disabled,true);
-    assert.equal(saved().tags,'long hair, black hair, amber eyes');
+    assert.equal(saved().tags,'black hair, amber eyes, long hair');
     panel.close();
   } finally {host.restore();await f.close();}
 });

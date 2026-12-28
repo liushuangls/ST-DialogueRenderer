@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.42.0";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.42.0";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.42.1";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.42.1";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.42.0";
-import { registerImages } from "../server/index.mjs?v=2.42.0";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.42.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.42.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.42.0";
-import { publicError } from "../server/errors.mjs?v=2.42.0";
+import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.42.1";
+import { registerImages } from "../server/index.mjs?v=2.42.1";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.42.1";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.42.1";
+import { openaiImages } from "../server/openai-images.mjs?v=2.42.1";
+import { publicError } from "../server/errors.mjs?v=2.42.1";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -1093,6 +1093,7 @@ test('one CPA allows Banana via OpenAI Images and its explicitly paired Gemini e
   const portrait=JSON.parse(upstream[5].data);
   assert.deepEqual(portrait.generationConfig.imageConfig,{imageSize:'1K',aspectRatio:'1:1',background:'TRANSPARENT'});
   assert.match(portrait.contents[0].parts[1].text,/背景完全透明/);
+  assert.match(portrait.contents[0].parts[1].text,/约 5%/);
   assert.equal((await send('gallery',{type:'avatar'})).body.items[0].model,banana);
   const restored=(await send('settings',{save:{...prefs,restore:true,revision:next.api.revision}})).body;
   assert.equal(restored.api.format,'openai');
@@ -1296,6 +1297,9 @@ test('NAI quality defaults respect model, explicit tags and literal text, and V5
   assert.match(prompt(naiV45,'1girl'),/location, very aesthetic, masterpiece, no text$/);
   assert.match(prompt('nai-diffusion-4-5-curated','1girl'),/location, masterpiece, no text, -0.8::feet::, rating:general$/);
   assert.match(prompt(naiV5,'girl','',true),/2.1::transparent background::/);
+  assert.match(prompt(naiV5,'girl','',true),/cropped head.*top 5%/);
+  assert.match(prompt(naiV45,'girl','',true),/cropped head.*headroom/);
+  assert.doesNotMatch(prompt(naiV5,'girl'),/cropped head|top 5%/);
   assert.doesNotMatch(prompt(naiV45,'girl','',true),/transparent background|location/);
   const metadata={Source:'NovelAI Diffusion V5 0ADF9AB7',Comment:{prompt:'1girl, city, private subject, 1.4::ultra complexity, top aesthetic::, meta:novel era, meta:golden era, 1.1::frosted shading::, text. Text: secret style'}};
   const found=styleFromMetadata(metadata,{suggest:true});

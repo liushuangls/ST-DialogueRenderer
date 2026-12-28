@@ -48,6 +48,10 @@ function prompt(input,template) {
   const v5=model.startsWith('nai-diffusion-5-');
   const portrait=input.transparent ? 'solo, portrait, head and shoulders, centered, '+
     (v5 ? '2.1::transparent background::, isolated, -2::border, circular frame, emblem::' : 'simple background, white background') : '';
+  const framing=input.transparent || input.trial
+    ? 'upper body, -1.8::cropped head, head out of frame, extreme close-up::'+
+      (v5 ? '. Show the entire crown and both shoulders. Leave the top 5% of the frame clear above the highest hair strand or accessory.' : ', headroom')
+    : '';
   // Keep the author's weighting when a template already includes a default quality tag.
   const included=new Set([artists,style,scene].filter(Boolean).join(',').toLowerCase()
     .split(/::|[,\n]/).map(tag=>tag.replace(/[{}\[\]]/g,'').trim().replace(/[_\s]+/g,' ')));
@@ -65,7 +69,7 @@ function prompt(input,template) {
     if (![...included].some(t=>t.startsWith('rating:'))) defaults.push('rating:general');
   }
   const caption=offset<0 ? scene : scene.slice(0,offset).trimEnd();
-  const content=[artists,style,portrait,caption].filter(Boolean).join(', ');
+  const content=[artists,style,portrait,caption,framing].filter(Boolean).join(', ');
   const suffix=defaults.length ? (/[.!?]$/.test(content) ? ' ' : ', ')+defaults.join(', ') : '';
   const body=separateWeightEnds(content+suffix);
   return offset<0 ? body : body+' '+scene.slice(offset);
@@ -112,7 +116,7 @@ export const novelaiImages={
     // NAI blends several identities. Multi-person illustrations use ordered character prompts only.
     if (input.participants.length===1 && input.references.length===1) {
       let reference;
-      try { reference=await prepareReference(input.references[0].bytes); }
+      try { reference=await prepareReference(input.references[0].bytes,!!input.transparent); }
       catch { throw new RequestError(422,'无法处理 NAI 人物参考图，请检查图片和酒馆版本'); }
       const v5=model.startsWith('nai-diffusion-5-');
       const strength=v5 ? {free:0.6,balanced:1,strict:1.5} : {free:0.6,balanced:0.85,strict:1};

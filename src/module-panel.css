@@ -111,6 +111,17 @@
 #bam-panel .bam-portrait-tags .bam-toggle { display:flex; gap:8px; margin:0 }
 #bam-panel .bam-portrait-tags p { margin:2px 0 0; font-size:13px; line-height:1.55 }
 #bam-panel .bam-portrait-tags .bam-tags-new { color:var(--accent); font-weight:550 }
+#bam-panel .bam-traits { min-width:0; overflow-wrap:anywhere; padding:2px 0 }
+#bam-panel .bam-traits small { padding:5px 0; color:var(--ink); font-weight:500 }
+#bam-panel .bam-traits .bam-trait-choice {
+  display:flex; gap:9px; align-items:center; min-height:42px; margin:4px 0; padding:7px 10px;
+  color:var(--ink); font-size:13px; font-weight:500; background:var(--surface);
+  border:1px solid var(--line); border-radius:9px; cursor:pointer;
+}
+#bam-panel .bam-trait-choice:has(:checked) { border-color:var(--accent) }
+#bam-panel .bam-trait-choice input[type=checkbox] {
+  accent-color:var(--solid); appearance:auto; flex:none; margin:0; width:17px; height:17px; min-height:0;
+}
 #bam-panel .bam-design .bam-reference .bam-line { flex-wrap:wrap; margin-top:10px; gap:6px }
 #bam-panel .bam-design .bam-reference button { font-size:12px; padding-inline:8px }
 #bam-panel .bam-design .bam-reference summary { gap:8px }
