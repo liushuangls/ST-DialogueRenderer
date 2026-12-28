@@ -1,4 +1,4 @@
-import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.42.3";
+import { READING_PALETTES, READING_FONTS } from "./config.js?v=2.43.0";
 
 export function escapeText(value) {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -75,11 +75,6 @@ function avatarView() {
     <div id="bam-avatar-list"></div>
     <div id="bam-no-avatar-match" class="bam-no-results" hidden>没有同名角色。点「添加角色」为此人设计形象。</div>
     <div id="bam-role-list"></div>
-    <details id="bam-avatar-moods" class="bam-options">
-      <summary>情绪与差分匹配</summary>
-      <small>匹配词决定使用哪张情绪差分，未匹配时使用基础头像。</small>
-      <div class="bam-groups"></div>${saveBar('mood','词表')}
-    </details>
     <label class="bam-toggle" id="bam-fallback">
       <span>同名角色共用全局头像<small>仅在本卡没有指定头像时使用</small></span>
       <input id="bam-chk-global-avatar-fallback" type="checkbox" role="switch">
@@ -204,24 +199,9 @@ export function avatarItemHTML(avatar,blobUrl,source,{assigned=true,profile=fals
       <button type="button" class="bam-action-btn bam-person-design" data-name="${name}" aria-label="${name}的形象设计">${icon('sparkle')}形象设计</button>
     </div>
     <div class="bam-row-edit" hidden>
-      <div class="bam-row-actions">${(assigned?[['aliases','别名'],['rename','改名'],['mood-toggle','情绪差分'],['delete','删除头像']]:[['aliases','别名']]).map(([key,title]) =>
+      <div class="bam-row-actions">${(assigned?[['aliases','别名'],['rename','改名'],['delete','删除头像']]:[['aliases','别名']]).map(([key,title]) =>
         `<button type="button" class="bam-action-btn bam-btn-${key}" data-name="${name}">${title}</button>`).join('')}</div>
       <form class="bam-rename" hidden><input type="text" aria-label="新角色名" required><button type="submit" class="bam-primary">保存</button><button type="button">取消</button></form>
-      <div class="bam-mood-panel" data-name="${name}" hidden></div>
     </div>
   </div>`;
-}
-
-export function moodGroupHTML(group, index) {
-  const label = escapeText(group.label);
-  return `<details class="bam-mood-group" data-group-index="${index}">
-    <summary><i class="bam-mood-color-dot" style="--dot:${group.color}"></i>${label}
-      <small>${escapeText(group.words.join('、'))}</small></summary>
-    <div class="bam-words">${group.words.map((word, i) =>
-      `<button class="bam-mood-word-delete" data-group-index="${index}" data-word-index="${i}" aria-label="移除${escapeText(word)}">${escapeText(word)} ${icon('x')}</button>`).join('')}</div>
-    <form class="bam-line"><input type="text" placeholder="添加匹配词" aria-label="为${label}添加匹配词" required>
-      <button type="submit" class="bam-mood-word-add">添加</button>
-      <input type="color" class="bam-mood-color-picker" data-group-index="${index}" value="${group.color}" aria-label="${label}分类颜色">
-    </form>
-  </details>`;
 }

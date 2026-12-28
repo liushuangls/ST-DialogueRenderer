@@ -1,6 +1,4 @@
-import { DEFAULT_MOOD_GROUPS, normalizeMoodConfig } from "./config.js?v=2.42.3";
-
-import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.42.3";
+import { FORMATS, moduleFor, moduleEnabled, MODULES } from "./modules.js?v=2.43.0";
 
 export const PROTOCOL_VERSION = 2;
 export const DIALOGUE_TYPES = Object.freeze({ say: '角色直接说出口的话', think: '角色未说出口的想法' });
@@ -17,7 +15,7 @@ export function isDialogueCandidate(text, settings) {
 
 const labels = {
   bank:'银行', tail:'卡号尾号', currency:'币种', summary:'交易摘要',
-  name:'发送者', room:'会话名', text:'正文', mood:'情绪', date:'日期', time:'时间', location:'地点',
+  name:'发送者', room:'会话名', text:'正文', date:'日期', time:'时间', location:'地点',
   platform:'平台', app:'应用', title:'标题', state:'通话状态', weather:'天气', seconds:'秒数', amount:'金额', quote:'引用', target:'回复对象', handle:'账号',
   replies:'回复数', reposts:'转发数', likes:'点赞数', views:'浏览量',
   rank:'排名', badge:'标记', heat:'热度', question:'投票问题', choices:'选项与票数',
@@ -80,6 +78,15 @@ export function parseDialogueLine(line, { incomplete = false } = {}) {
     const last = i === fields.length - 1;
     const end = last ? line.length : line.indexOf('|', cursor);
     if (end < 0) return invalid('需要 ' + fields.map(k => fieldNames[k]).join('|') + (fields.length === 3 ? ' 三个字段' : ''));
+    // In legacy dialogue only, a second separator ends the emotion field.
+    // Advance the offset in the original line to preserve inline Markdown.
+    if (field === 'text' && (type === 'say' || type === 'think')) {
+      const separator = line.indexOf('|', cursor);
+      if (separator >= 0) {
+        if (!line.slice(cursor, separator).trim()) return invalid('旧格式的情绪不能为空，请使用姓名|正文');
+        cursor = separator + 1;
+      }
+    }
     const raw = line.slice(cursor, end);
     const value = raw.trim();
     if (!value) return invalid((field === 'name' && ['say','think'].includes(type) ? '角色姓名' : fieldNames[field]) + '不能为空');
@@ -217,28 +224,30 @@ export function validatePromptTemplate(value) {
 }
 
 export function buildDefaultPrompt() {
-  const references = DEFAULT_MOOD_GROUPS.map(group => group.words[0]).join('、');
-  const formats = Object.entries(DIALOGUE_TYPES).map(([type, label]) => `@${type}:姓名|情绪|${label}`).join('\n');
+  const formats = Object.entries(DIALOGUE_TYPES).map(([type, label]) => `@${type}:姓名|${label}`).join('\n');
   return `[对话显示格式]
 不改变叙事视角、人设和剧情，不替用户发言或编造心声。叙述、动作、环境写普通段落。
 ${formats}
+每条独占一行，用半角 : 和 |，正文中的竖线写成全角「｜」，不套方括号或星号。姓名沿用文中称呼，前后一致，用户用设定名，勿照抄占位符。
+示例：
+她轻轻点头。
+@say:林雪|先坐吧。
+@think:林雪|他脸色不太好。`;
+}
+
+// “Restore defaults” used to persist a full copy. Upgrade only that exact copy.
+const previousDefault = `[对话显示格式]
+不改变叙事视角、人设和剧情，不替用户发言或编造心声。叙述、动作、环境写普通段落。
+@say:姓名|情绪|角色直接说出口的话
+@think:姓名|情绪|角色未说出口的想法
 每条独占一行，用半角 : 和 |，不套方括号或星号。姓名沿用文中称呼，前后一致，用户用设定名，勿照抄占位符。
-情绪必填，简短贴切，如${references}，也可使用更合适的描述。
+情绪必填，简短贴切，如开心、愤怒、难过、焦虑、平静、害羞、厌恶、喜欢、惊讶、疑惑、害怕、认真、疲惫、得意，也可使用更合适的描述。
 示例：
 她轻轻点头。
 @say:林雪|温和|先坐吧。
 @think:林雪|担忧|他脸色不太好。`;
-}
-
-export async function loadPromptSettings(db) {
-  const config = await db.getAllConfig();
-  const moodConfig = config.mood_config === undefined ? { groups: DEFAULT_MOOD_GROUPS }
-    : normalizeMoodConfig(JSON.parse(config.mood_config));
-  const prompt = config[PROMPT_TEMPLATE_KEY] === undefined ? buildDefaultPrompt()
-    : validatePromptTemplate(config[PROMPT_TEMPLATE_KEY]);
-  return { prompt, groups: moodConfig.groups };
-}
 
 export async function buildInjectionPrompt(db) {
-  return (await loadPromptSettings(db)).prompt;
+  const saved = (await db.getAllConfig())[PROMPT_TEMPLATE_KEY];
+  return saved === undefined || saved === previousDefault ? buildDefaultPrompt() : validatePromptTemplate(saved);
 }

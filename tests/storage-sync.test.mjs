@@ -193,29 +193,28 @@ test('pool groups, upload destinations and individual moves merge offline and su
   } finally { a.stop(); b.stop(); }
 });
 
-test('template export and import preserve full prompt templates and local mood words atomically', async () => {
+test('prompt-only templates round-trip and legacy templates ignore retired mood settings', async () => {
   const a = await device('template-A');
   const b = await device('template-B');
   try {
-    const groups = a.api.DEFAULT_MOOD_GROUPS.map(group => ({ ...group, words: [...group.words] }));
-    groups[0].words.push('心花怒放');
     const prompt = '  @say:姓名|情绪|正文\n对话保持自然简短，用户名是 {{user}}。\n';
-    await a.db.savePromptSettings({ prompt, groups });
+    await a.db.setConfig('prompt_template',prompt);
     const exported = await a.db.exportTemplate();
     assert.equal(exported.protocolVersion, 2);
-    assert.equal(exported.version, '2.1');
+    assert.equal(exported.version, '2.2');
     assert.equal(exported.promptTemplate, prompt);
     await b.db.importFromFile(new Blob([JSON.stringify(exported)]), '_global_');
     assert.equal(await b.db.getConfig('prompt_template'), exported.promptTemplate);
-    assert.deepEqual(JSON.parse(await b.db.getConfig('mood_config')), JSON.parse(JSON.stringify(exported.moodConfig)));
+    assert.ok(!('moodConfig' in exported));
     const injected = await b.api.buildInjectionPrompt(b.db);
     assert.equal(injected, prompt);
     assert.match(injected, /@say:/);
     assert.doesNotMatch(injected, /心花怒放/);
+    const legacy={...exported, version:'2.1', promptTemplate:'原模板', moodConfig:{groups:[{id:'retired'}]}};
+    await b.db.importFromFile(new Blob([JSON.stringify(legacy)]), '_global_');
+    assert.equal(await b.db.getConfig('prompt_template'),'原模板');
+    assert.equal(await b.db.getConfig('mood_config'),null);
     const before = await b.db.getAllConfig();
-    const invalid = { ...exported, promptTemplate: '不能部分写入', moodConfig: { groups: [{ id:'invalid' }] } };
-    await assert.rejects(b.db.importFromFile(new Blob([JSON.stringify(invalid)]), '_global_'), /情绪分组/);
-    assert.deepEqual(await b.db.getAllConfig(), before);
     await assert.rejects(b.db.importFromFile(new Blob([JSON.stringify({ ...exported, promptTemplate: '' })]), '_global_'), /不能为空/);
     assert.deepEqual(await b.db.getAllConfig(), before);
   } finally { a.stop(); b.stop(); }
@@ -662,7 +661,7 @@ test('export timeout includes reading the response body and releases its timer',
       signal.addEventListener('abort', () => reject(new Error('aborted'))); bodyStarted();
     }) });
     const pending = d.db.exportCharacterDataToFile('_global_');
-    const rejected = assert.rejects(pending, /表情头像“alice \/ mood-tired”：读取图片超时/);
+    const rejected = assert.rejects(pending, /关联图片“alice \/ mood-tired”：读取图片超时/);
     await ready;
     [...d.timers.values()].find(timer => timer.ms === 30000).fn();
     await rejected;

@@ -1,12 +1,12 @@
-import { bindImagePanel } from "./image-panel.js?v=2.42.3";
-import { connectionProfiles } from "./ai-connection.js?v=2.42.3";
-import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.42.3";
-import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.42.3";
-import { STICKER_SCOPE, getCurrentContext, storyCardScope } from "./context.js?v=2.42.3";
-import { MODULE_PRESETS, PRESET_MODULES } from "./module-presets.js?v=2.42.3";
-import { escapeText, icon, saveBar } from "./panel-view.js?v=2.42.3";
-import { decorateMessage } from "./dom-renderer.js?v=2.42.3";
-import { portraitNameFromFile } from "./avatar-pool.js?v=2.42.3";
+import { bindImagePanel } from "./image-panel.js?v=2.43.0";
+import { connectionProfiles } from "./ai-connection.js?v=2.43.0";
+import { PUPPY_GROUPS, puppyImage } from "./puppy-stickers.js?v=2.43.0";
+import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, combinedPrompt, imagePrompt, imagePromptText } from "./modules.js?v=2.43.0";
+import { STICKER_SCOPE, getCurrentContext, storyCardScope } from "./context.js?v=2.43.0";
+import { MODULE_PRESETS, PRESET_MODULES } from "./module-presets.js?v=2.43.0";
+import { escapeText, icon, saveBar } from "./panel-view.js?v=2.43.0";
+import { decorateMessage } from "./dom-renderer.js?v=2.43.0";
+import { portraitNameFromFile } from "./avatar-pool.js?v=2.43.0";
 
 function templateHTML({id,name}) {
   return `<details class="bam-options bam-template" data-template="${id}"><summary>编辑提示词</summary>
@@ -360,7 +360,7 @@ export function bindModules(panel) {
       sample.replaceChildren(p);
       const assets = {
         settings:panel.getReadingSettings(),
-        db:panel.db, getMood:()=>null, resolve:panel.resolvePreviewAvatar, onError:panel.onError,
+        db:panel.db, resolve:panel.resolvePreviewAvatar, onError:panel.onError,
       };
       const view = decorateMessage(sample,assets,{[module.key]:true, userName:getCurrentContext().name1 || '我',
         thoughtMaskEnabled:panel.getSettings().thoughtMaskEnabled});

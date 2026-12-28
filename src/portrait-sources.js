@@ -1,4 +1,4 @@
-// Image bytes are shared by base avatars, mood variants and uploaded pool entries.
+// Image bytes are shared by base avatars, dedicated references, legacy variants and pool uploads.
 export const SOURCE_STORE = 'portrait_sources';
 export const PORTRAIT_STORES = ['avatars', 'mood_avatars'];
 
@@ -19,7 +19,7 @@ export async function contentId(blob) {
     return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
   }
   // Local HTTP installations do not expose WebCrypto.
-  const { sha256 } = await import("./sha256.js?v=2.42.3");
+  const { sha256 } = await import("./sha256.js?v=2.43.0");
   return sha256(bytes);
 }
 

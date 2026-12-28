@@ -1,27 +1,27 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.42.3";
-import { mergeAppearance } from "../src/appearance.js?v=2.42.3";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.42.3";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.42.3";
-import { portraitDownload } from "../server/webp.mjs?v=2.42.3";
+import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.43.0";
+import { mergeAppearance } from "../src/appearance.js?v=2.43.0";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.43.0";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.43.0";
+import { portraitDownload } from "../server/webp.mjs?v=2.43.0";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.42.3";
-import { contentId } from "../src/portrait-sources.js?v=2.42.3";
+import { imageHost } from "./image-host.js?v=2.43.0";
+import { contentId } from "../src/portrait-sources.js?v=2.43.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.42.3";
-import { importExplore } from "../src/nai-import.js?v=2.42.3";
-import { AvatarDB } from "../src/storage.js?v=2.42.3";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.42.3";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.42.3";
-import { parseDialogueLine } from "../src/protocol.js?v=2.42.3";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.42.3";
-import { createExtension } from "../src/extension.js?v=2.42.3";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.42.3";
+import { ImageService } from "../src/image-service.js?v=2.43.0";
+import { importExplore } from "../src/nai-import.js?v=2.43.0";
+import { AvatarDB } from "../src/storage.js?v=2.43.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.43.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.43.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.43.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.43.0";
+import { createExtension } from "../src/extension.js?v=2.43.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.43.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.42.3";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.42.3";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.43.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.43.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -464,7 +464,7 @@ test('chat keeps native emoji and scopes the puppy and custom sticker prompts in
   } finally { await f.close(); }
 });
 
-test('the avatar pool is keyed by card and speaker; explicit and mood images take priority', async () => {
+test('assigned avatars override the card pool and legacy mood images are ignored', async () => {
   const f = await fixture();
   try {
     const { assets } = f.app;
@@ -487,9 +487,10 @@ test('the avatar pool is keyed by card and speaker; explicit and mood images tak
     await f.app.refresh();
     assert.equal((await assets.resolve(name, '平静')).avatar, await f.db.getBlobUrl('_global_', name));
     await f.db.add(card, name, file);
-    await f.db.addMoodAvatar(card, name, 'mood-calm', file);
+    await f.db.addMoodAvatar(card, name, 'mood-calm', new Blob(['legacy'],{type:'image/png'}));
     await f.app.refresh();
-    assert.equal((await assets.resolve(name, '平静')).avatar, await f.db.getMoodAvatarBlobUrl(card, name, 'mood-calm'));
+    assert.equal((await assets.resolve(name)).avatar, await f.db.getBlobUrl(card, name));
+    assert.equal(await (await f.db.getMoodAvatar(card,name,'mood-calm')).imageBlob.text(),'legacy');
     assert.equal((await assets.resolve(name, '开心')).avatar, await f.db.getBlobUrl(card, name));
   } finally { await f.close(); }
 });
@@ -698,7 +699,7 @@ test('palette and font choices preserve saved geometry, preview in place and rou
   } finally { await f.close(); }
 });
 
-test('single prompt editor saves the exact template and preserves edits when mood words change', async () => {
+test('the joint prompt editor saves the exact template without mood controls', async () => {
   const f = await fixture();
   try {
     const manager = await f.app.openManager(); await manager._switchTab('modules');
@@ -714,14 +715,12 @@ test('single prompt editor saves the exact template and preserves edits when moo
     assert.equal(doc.getElementById('bam-prompt-length').textContent, custom.length + ' 字符');
     await manager._switchTab('style'); await manager._switchTab('modules');
     assert.equal(doc.getElementById('bam-prompt-template').value, custom);
-    doc.querySelector('.bam-mood-word-delete').click();
-    assert.equal(doc.getElementById('bam-prompt-template').value, custom, 'mood changes must preserve the edited template');
+    assert.equal(doc.querySelector('#bam-avatar-moods,.bam-mood-word-delete,#bam-btn-save-mood'),null);
     assert.equal(await f.db.getConfig('prompt_template'), null, 'draft must not save');
     assert.equal(f.prompts.get(PROMPT_ID).text, initial, 'draft must not change injection');
     await manager._savePrompt();
     assert.equal(await f.db.getConfig('prompt_template'), custom);
     assert.equal(await f.db.getConfig('mood_config'),null);
-    assert.equal(doc.getElementById('bam-btn-save-mood').disabled,false);
     assert.equal(f.prompts.get(PROMPT_ID).text, custom);
   } finally { await f.close(); }
 });
@@ -755,7 +754,7 @@ test('closing discards unsaved prompt edits and restoring defaults takes effect 
   }
 });
 
-test('settings navigation, unsaved prompt protection and inline word editing stay local until save', async () => {
+test('settings navigation preserves unsaved prompt edits until save', async () => {
   const f = await fixture();
   try {
     const manager = await f.app.openManager();
@@ -766,7 +765,7 @@ test('settings navigation, unsaved prompt protection and inline word editing sta
     assert.equal(manager.currentTab, 'modules');
     assert.equal(doc.getElementById('bam-nav-mood'),null);
     assert.equal(doc.querySelector('#bam-tab-bar [aria-selected=true]').id, 'bam-nav-modules');
-    assert.equal(doc.querySelector('#bam-btn-export').textContent, '导出情绪与提示词');
+    assert.equal(doc.querySelector('#bam-btn-export').textContent, '导出对白与心声提示词');
     const editor = doc.querySelector('#bam-prompt-template');
     const original = editor.value;
     editor.value += '\n只写一段。';
@@ -775,10 +774,6 @@ test('settings navigation, unsaved prompt protection and inline word editing sta
     assert.equal(doc.querySelector('#bam-expand-prompt').getAttribute('aria-expanded'), 'true');
     doc.querySelector('#bam-expand-prompt').click();
     await manager._switchTab('avatar');
-    const form = doc.querySelector('#bam-avatar-moods .bam-mood-group form');
-    form.querySelector('input[type=text]').value = '喜出望外';
-    form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
-    assert.ok(doc.querySelector('.bam-mood-group[open] [aria-label="移除喜出望外"]'));
     assert.equal(doc.querySelector('#bam-prompt-template'), editor);
     assert.equal(f.prompts.get(PROMPT_ID).text, original);
     const dialog = doc.getElementById('bam-container');
@@ -786,8 +781,6 @@ test('settings navigation, unsaved prompt protection and inline word editing sta
     dialog.dispatchEvent(new Event('cancel', {cancelable:true}));
     assert.ok(dialog.isConnected);
     assert.equal(doc.querySelector('#bam-prompt-template').value, original + '\n只写一段。');
-    await manager._saveMoodConfig();
-    assert.equal(doc.getElementById('bam-btn-save-mood').disabled, true);
     assert.equal(f.prompts.get(PROMPT_ID).text,original);
     assert.equal(doc.getElementById('bam-btn-save-prompt').disabled,false);
     await manager._savePrompt();
@@ -873,12 +866,12 @@ test('role photo, name and design button have independent actions', async () => 
     assert.equal(toggle.getAttribute('aria-expanded'),'true');
     assert.equal(edit.hidden,false);
     assert.equal(doc.querySelector('.bam-design'),null);
-    edit.querySelector('.bam-btn-mood-toggle').click();
+    assert.deepEqual([...edit.querySelectorAll('.bam-row-actions button')].map(b=>b.textContent),['别名','改名','删除头像']);
     await tick();
     toggle.querySelector('svg').dispatchEvent(new f.dom.window.MouseEvent('click',{bubbles:true}));
     assert.equal(toggle.getAttribute('aria-expanded'),'false');
     assert.equal(edit.hidden,true);
-    assert.equal(edit.querySelector('.bam-mood-panel').hidden,true);
+    assert.equal(edit.querySelector('.bam-mood-panel'),null);
     assert.equal(doc.querySelector('.bam-design'),null);
     row.querySelector('.bam-person-design').click();
     await tick();
@@ -906,8 +899,7 @@ test('legacy role colors never appear in card or global rows and do not block re
     };
     const local=checkRow();
     local.querySelector('.bam-btn-actions').click();
-    local.querySelector('.bam-btn-mood-toggle').click();await tick();
-    assert.ok(local.querySelector('.bam-mood-panel .bam-mood-color-dot'));
+    assert.equal(local.querySelector('.bam-btn-mood-toggle'),null);
     await panel.roles.rename('林雪','小雪');
     assert.ok(await f.db.get(card,'小雪'));
     assert.equal(await f.db.getConfig(oldKey),'#123abc');
@@ -933,8 +925,6 @@ test('avatar rows support inline rename, search and switching between distinct s
     const row = doc.querySelector('.bam-avatar-item:not([hidden])');
     assert.equal(row.dataset.name, '角色"甲');
     row.querySelector('.bam-btn-actions').click();
-    row.querySelector('.bam-btn-mood-toggle').click(); await tick();
-    assert.ok(row.querySelector('.bam-mood-upload'));
     row.querySelector('.bam-btn-rename').click();
     const rename = row.querySelector('form');
     rename.querySelector('input').value = '角色乙';
@@ -1057,7 +1047,7 @@ test('module manager, master pause, standalone prompts, and previews do not over
   } finally { await f.close(); }
 });
 
-test('clicking an avatar targets its character, aliases share assigned and mood images, and the pool is scoped', async () => {
+test('clicking an avatar targets its character, aliases share the base image, and the pool is scoped', async () => {
   const f = await fixture();
   try {
     const doc = f.dom.window.document;
@@ -1081,7 +1071,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
     form.dispatchEvent(new f.dom.window.Event('submit',{bubbles:true,cancelable:true}));await tick();
     const assets=f.app.assets;
     assert.match((await assets.resolve('海梦','')).avatar,/anime03\.webp/);
-    assert.equal((await assets.resolve('小海梦','平静')).avatar, (await assets.resolve('A','平静')).avatar);
+    assert.equal((await assets.resolve('小海梦')).avatar, (await assets.resolve('A')).avatar);
     assert.equal((await f.db.list(card)).length,1);
     const select=doc.querySelector('.bam-default-group select');
     select.value='ghibli';select.dispatchEvent(new f.dom.window.Event('change'));await tick();
@@ -1094,7 +1084,7 @@ test('clicking an avatar targets its character, aliases share assigned and mood 
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.42.3");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.43.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1518,8 +1508,6 @@ test('avatar editor only generates on demand and adopts exactly the preview WebP
     current().querySelector('.bam-discard').click();
     current().querySelector('.bam-back').click();
     row().querySelector('.bam-btn-actions').click();
-    row().querySelector('.bam-btn-mood-toggle').click();await tick();
-    assert.match(row().querySelector('.bam-mood-panel small').textContent,/已上传 0\//);
     await service.refresh({mode:'auto'});
     await panel._switchTab('avatar');
     row().querySelector('.bam-person-design').click();await tick();

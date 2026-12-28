@@ -1,13 +1,13 @@
-import { SOURCE_STORE, PORTRAIT_STORES, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, dropPortraitSource, pruneUnusedSource } from "./portrait-sources.js?v=2.42.3";
-import { builtinPortraitByFile, builtinPortraitUrl } from "./avatar-pool.js?v=2.42.3";
-import { readingSettings, STYLE_DEFAULTS, STYLE_CONFIG_KEYS, normalizeMoodConfig, writeStyleSnapshot, clearStyleSnapshot } from "./config.js?v=2.42.3";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, buildColorConfigKey, extractDisplayName, getAvatarSyncScopeForCharId, getCurrentCharName } from "./context.js?v=2.42.3";
-import { FONT_EXT_FORMAT_MAP, FONT_EXT_MIME_MAP } from "./fonts.js?v=2.42.3";
-import { zipCreate, zipExtract, mimeToExt, extToMime, safeFileName } from "./zip.js?v=2.42.3";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.42.3";
-import { PROTOCOL_VERSION, PROMPT_TEMPLATE_KEY, loadPromptSettings, validatePromptTemplate } from "./protocol.js?v=2.42.3";
+import { SOURCE_STORE, PORTRAIT_STORES, contentId, syncedImagePath, sourceIdFromUrl, requestResult, writeTransaction, dropPortraitSource, pruneUnusedSource } from "./portrait-sources.js?v=2.43.0";
+import { builtinPortraitByFile, builtinPortraitUrl } from "./avatar-pool.js?v=2.43.0";
+import { readingSettings, STYLE_DEFAULTS, STYLE_CONFIG_KEYS, writeStyleSnapshot, clearStyleSnapshot } from "./config.js?v=2.43.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, buildAvatarKey, buildMoodAvatarKey, buildColorConfigKey, extractDisplayName, getAvatarSyncScopeForCharId, getCurrentCharName } from "./context.js?v=2.43.0";
+import { FONT_EXT_FORMAT_MAP, FONT_EXT_MIME_MAP } from "./fonts.js?v=2.43.0";
+import { zipCreate, zipExtract, mimeToExt, extToMime, safeFileName } from "./zip.js?v=2.43.0";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.43.0";
+import { PROTOCOL_VERSION, PROMPT_TEMPLATE_KEY, buildInjectionPrompt, validatePromptTemplate } from "./protocol.js?v=2.43.0";
 
-import { POOL_LAYOUT_KEY, poolSettingNewer, validatePoolSetting } from "./pool-groups.js?v=2.42.3";
+import { POOL_LAYOUT_KEY, poolSettingNewer, validatePoolSetting } from "./pool-groups.js?v=2.43.0";
 
 const DB_NAME = 'BubbleDialogueAvatarsV8';
 const DB_VERSION = 3;
@@ -16,7 +16,7 @@ const STORE_AVATARS = 'avatars';
 const STORE_CONFIG = 'config';
 const STORE_MOOD_AVATARS = 'mood_avatars';
 const STORE_LOCAL_FONTS = 'local_fonts';
-const TEMPLATE_VERSION = '2.1';
+const TEMPLATE_VERSION = '2.2';
 
 class AvatarDB {
   constructor({ dbName = DB_NAME } = {}) {
@@ -311,7 +311,7 @@ class AvatarDB {
         const newAlias = newName.trim().toLowerCase();
         if (!this._recordMatchesStorageScope(source, charId)) failure = new Error(`角色名 "${oldName}" 不存在`);
         else if (target || allMoods.some(mood => mood.alias === newAlias)) {
-          failure = new Error(`角色名 "${newName}" 已有头像、参考图或情绪差分，不能覆盖`);
+          failure = new Error(`角色名 "${newName}" 已有头像或关联图片，不能覆盖`);
         }
         if (failure) { tx.abort(); return; }
         const previousMoods = allMoods.filter(mood => mood.alias === oldAlias);
@@ -399,7 +399,7 @@ class AvatarDB {
     });
   }
 
-  // -- 情绪差分头像 CRUD --
+  // -- 关联图片（专属参考图及历史差分） CRUD --
 
   async addMoodAvatar(charId, name, moodId, imageBlob, metadata = {}) {
     await this._ensureDB();
@@ -445,7 +445,7 @@ class AvatarDB {
       req.onsuccess = () => {
         resolve(req.result.filter(r => r.alias === safeName && this._recordMatchesStorageScope(r, safeCharId)));
       };
-      req.onerror = () => reject(new Error(`情绪差分列表查询失败`));
+      req.onerror = () => reject(new Error(`关联图片列表查询失败`));
     });
     return (await Promise.all(rows.map(record => this.hydratePortrait(record)))).filter(Boolean);
   }
@@ -554,7 +554,6 @@ class AvatarDB {
 
   async setConfig(key, value) {
     await this._ensureDB();
-    if (key === 'mood_config') value = JSON.stringify(normalizeMoodConfig(JSON.parse(value)));
     const result = await this._put(STORE_CONFIG, { key, value });
     if (STYLE_CONFIG_KEYS.includes(key)) {
       writeStyleSnapshot({ [key]: value });
@@ -706,11 +705,11 @@ class AvatarDB {
     const allMoodAvatars = await new Promise((resolve, reject) => {
       const req = this.db.transaction(STORE_MOOD_AVATARS, 'readonly').objectStore(STORE_MOOD_AVATARS).getAll();
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(new Error('情绪差分导出失败'));
+      req.onerror = () => reject(new Error('关联图片导出失败'));
     });
     const moodAvatars = [];
     for (const r of allMoodAvatars.filter(r => !r.deleted && r.charId === safeCharId)) {
-      const imageBlob = await this._resolveExportImage(r, '表情头像“' + r.alias + ' / ' + r.moodId + '”', downloads);
+      const imageBlob = await this._resolveExportImage(r, '关联图片“' + r.alias + ' / ' + r.moodId + '”', downloads);
       moodAvatars.push({
         name: r.alias, moodId: r.moodId, mimeType: imageBlob.type, fileName: r.fileName,
         fileSize: imageBlob.size, width: r.width, height: r.height,
@@ -749,7 +748,7 @@ class AvatarDB {
    * ZIP 结构：
    *   manifest.json          — 元数据（不含图片数据）
    *   avatars/0_name.webp    — 头像图片
-   *   mood/0_name_moodId.webp — 情绪差分头像
+   *   mood/0_name_moodId.webp — 关联图片（专属参考图及历史差分）
    */
   async _exportCharacterDataToZip(charId) {
     await this._ensureDB();
@@ -789,16 +788,16 @@ class AvatarDB {
       avatarIdx++;
     }
 
-    // - 情绪差分头像 -
+    // - 关联图片（专属参考图及历史差分） -
     const allMoodAvatars = await new Promise((resolve, reject) => {
       const req = this.db.transaction(STORE_MOOD_AVATARS, 'readonly').objectStore(STORE_MOOD_AVATARS).getAll();
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(new Error('情绪差分导出失败'));
+      req.onerror = () => reject(new Error('关联图片导出失败'));
     });
     const moodAvatarsMeta = [];
     let moodIdx = 0;
     for (const r of allMoodAvatars.filter(r => !r.deleted && r.charId === safeCharId)) {
-      const imageBlob = await this._resolveExportImage(r, '表情头像“' + r.alias + ' / ' + r.moodId + '”', downloads);
+      const imageBlob = await this._resolveExportImage(r, '关联图片“' + r.alias + ' / ' + r.moodId + '”', downloads);
       const meta = {
         name: r.alias, moodId: r.moodId, mimeType: imageBlob.type, fileName: r.fileName,
         fileSize: imageBlob.size, width: r.width, height: r.height,
@@ -928,31 +927,16 @@ class AvatarDB {
     return { imported: Object.keys(data.settings).length };
   }
 
-  //  情绪与格式模板
+  //  对白与心声提示词
   async exportTemplate() {
-    const { prompt, groups } = await loadPromptSettings(this);
+    const prompt = await buildInjectionPrompt(this);
     return {
       type: 'bubble-template',
       version: TEMPLATE_VERSION,
       protocolVersion: PROTOCOL_VERSION,
       exportedAt: new Date().toISOString(),
       promptTemplate: prompt,
-      moodConfig: { groups },
     };
-  }
-
-  async savePromptSettings({ prompt, groups }) {
-    const template = validatePromptTemplate(prompt);
-    const moodConfig = JSON.stringify(normalizeMoodConfig({ groups }));
-    await this._ensureDB();
-    await new Promise((resolve, reject) => {
-      const tx = this.db.transaction(STORE_CONFIG, 'readwrite');
-      const store = tx.objectStore(STORE_CONFIG);
-      store.put({ key: PROMPT_TEMPLATE_KEY, value: template });
-      store.put({ key: 'mood_config', value: moodConfig });
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(new Error('提示词配置保存失败：' + (tx.error?.message || '事务已取消')));
-    });
   }
 
   async exportTemplateToFile() {
@@ -962,10 +946,10 @@ class AvatarDB {
   }
 
   async _importTemplate(data) {
-    if (data.version !== TEMPLATE_VERSION || data.protocolVersion !== PROTOCOL_VERSION) {
-      throw new Error('情绪与提示词模板必须使用 ' + TEMPLATE_VERSION + ' 格式');
+    if (!['2.1',TEMPLATE_VERSION].includes(data.version) || data.protocolVersion !== PROTOCOL_VERSION) {
+      throw new Error('对白与心声模板需要 2.1 或 ' + TEMPLATE_VERSION + ' 格式');
     }
-    await this.savePromptSettings({ prompt: data.promptTemplate, groups: data.moodConfig?.groups });
+    await this.setConfig(PROMPT_TEMPLATE_KEY, validatePromptTemplate(data.promptTemplate));
     return { imported: 1, template: true };
   }
 
@@ -1062,7 +1046,7 @@ class AvatarDB {
       }
     }
 
-    // - 导入情绪差分头像 -
+    // - 导入关联图片（专属参考图及历史差分） -
     if (Array.isArray(manifest.moodAvatars)) {
       for (const item of manifest.moodAvatars) {
         try {

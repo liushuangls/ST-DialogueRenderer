@@ -1,8 +1,8 @@
-import { buildAvatarKey } from "./context.js?v=2.42.3";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.42.3";
+import { buildAvatarKey } from "./context.js?v=2.43.0";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.43.0";
 
 // A reserved portrait variant travels with the base avatar during sync, rename,
-// export and deletion. This ID is outside the set of selectable mood groups.
+// export and deletion. Keep the existing storage ID for synced portraits.
 export const IMAGE_REFERENCE = 'image-reference';
 
 export async function assignedReference(db,scope,name) {

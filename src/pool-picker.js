@@ -1,8 +1,8 @@
-import { poolSelectionHTML } from "./panel-view.js?v=2.42.3";
-import { AVATAR_POOL_SCOPE } from "./context.js?v=2.42.3";
-import { groupedAvatarPool, poolPortraitUrl, portraitNameFromFile } from "./avatar-pool.js?v=2.42.3";
-import { groupEdits, poolGroups, UNGROUPED } from "./pool-groups.js?v=2.42.3";
-import { compressImage, getCompressOptions } from "./image-utils.js?v=2.42.3";
+import { poolSelectionHTML } from "./panel-view.js?v=2.43.0";
+import { AVATAR_POOL_SCOPE } from "./context.js?v=2.43.0";
+import { groupedAvatarPool, poolPortraitUrl, portraitNameFromFile } from "./avatar-pool.js?v=2.43.0";
+import { groupEdits, poolGroups, UNGROUPED } from "./pool-groups.js?v=2.43.0";
+import { compressImage, getCompressOptions } from "./image-utils.js?v=2.43.0";
 
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
@@ -189,7 +189,7 @@ export function bindPoolManager(details, db, { preview, imageMeta, changed }) {
     cancel.addEventListener('click', () => { form.remove(); trigger.focus(); });
     async function commit(deleting) {
       if (save.disabled) return;
-      if (deleting && !doc.defaultView.confirm('从头像池删除「' + item.label + '」？所有使用这张源图的角色头像和情绪差分也会一起删除。')) return;
+      if (deleting && !doc.defaultView.confirm('从头像池删除「' + item.label + '」？使用这张源图的角色头像和生图参考图也会一并移除。')) return;
       save.disabled = remove.disabled = cancel.disabled = true;
       try {
         if (deleting) {

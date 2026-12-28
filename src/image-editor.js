@@ -1,8 +1,8 @@
-import { defaultNegative, negativeLimit, naiStyleGroup } from "../server/nai-metadata.mjs?v=2.42.3";
-import { storyDraft } from "./story-generation.js?v=2.42.3";
-import { frameFor } from "./appearance.js?v=2.42.3";
-import { storyCardScope } from "./context.js?v=2.42.3";
-import { usesNai } from "./modules.js?v=2.42.3";
+import { defaultNegative, negativeLimit, naiStyleGroup } from "../server/nai-metadata.mjs?v=2.43.0";
+import { storyDraft } from "./story-generation.js?v=2.43.0";
+import { frameFor } from "./appearance.js?v=2.43.0";
+import { storyCardScope } from "./context.js?v=2.43.0";
+import { usesNai } from "./modules.js?v=2.43.0";
 
 const frames=[
   ['portrait','竖图','832 × 1216','2:3'],

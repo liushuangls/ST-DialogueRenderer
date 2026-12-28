@@ -1,4 +1,4 @@
-import { weightedTags } from "../server/nai-metadata.mjs?v=2.42.3";
+import { weightedTags } from "../server/nai-metadata.mjs?v=2.43.0";
 
 // Compare visible traits locally. Missing observations never mean deletion.
 const names={

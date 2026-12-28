@@ -1,18 +1,18 @@
-import { storyImage } from "./story-image.js?v=2.42.3";
-import { bankCard } from "./bank-card.js?v=2.42.3";
-import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.42.3";
-import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.42.3";
-import { DEFAULT_SETTINGS } from "./settings.js?v=2.42.3";
+import { storyImage } from "./story-image.js?v=2.43.0";
+import { bankCard } from "./bank-card.js?v=2.43.0";
+import { READING_PALETTES, READING_FONTS, readingPaletteId } from "./config.js?v=2.43.0";
+import { parseDialogueLine, isDialogueCandidate, receiptTypes, requiresWholeUnits } from "./protocol.js?v=2.43.0";
+import { DEFAULT_SETTINGS } from "./settings.js?v=2.43.0";
 
-import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.42.3";
-import { isFeedImage, speakerName, nameKey } from "./role-rules.js?v=2.42.3";
-import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.42.3";
-import { bindPicture } from "./personal-image.js?v=2.42.3";
-import { callScreen } from "./call-screen.js?v=2.42.3";
-import { attachment, receipt } from "./chat-extras.js?v=2.42.3";
-import { contactCard, friendCard } from "./contacts.js?v=2.42.3";
+import { PARENT, moduleEnabled, moduleFor } from "./modules.js?v=2.43.0";
+import { isFeedImage, speakerName, nameKey } from "./role-rules.js?v=2.43.0";
+import { appendProfileDetail, profileCard, profileKey } from "./social-profile.js?v=2.43.0";
+import { bindPicture } from "./personal-image.js?v=2.43.0";
+import { callScreen } from "./call-screen.js?v=2.43.0";
+import { attachment, receipt } from "./chat-extras.js?v=2.43.0";
+import { contactCard, friendCard } from "./contacts.js?v=2.43.0";
 import { chatContent, chatNotice, icon, lockCard, mailCard, newsCard, newsComment, paperCard, sceneCard,
-  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.42.3";
+  socialCard, socialDetail, trendBoard, trendItem } from "./story-cards.js?v=2.43.0";
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'LI']);
 export const PROTECTED_VIEWS = 'pre,iframe,details,[data-bd-owned],.mes_reasoning,.TH-render,.xiaobaix-iframe-wrapper';
@@ -193,15 +193,11 @@ function inlineContent(doc, entry, line) {
   return range ? cloneInline(range) : entry.text;
 }
 
-function trackAvatar(row, name, mood, assets, isAlive, updates) {
+function trackAvatar(row, name, assets, isAlive, updates) {
   let assetRevision = 0;
   function updateAssets() {
     const revision = ++assetRevision;
-    if (mood) {
-      const groupId = assets.getMood(mood)?.id || '';
-      if (row.node.dataset.moodGroup !== groupId) row.node.dataset.moodGroup = groupId;
-    }
-    assets.resolve(name, mood ?? '').then(resolved => {
+    assets.resolve(name).then(resolved => {
       if (isAlive() && revision === assetRevision) setDialogueAvatar(row, resolved.avatar);
     }).catch(error => { if (isAlive() && revision === assetRevision) assets.onError(error); });
   }
@@ -218,7 +214,7 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   if (type === 'rtc') {
     const portrait = participant => {
       const tile = createAvatar(doc,participant);
-      trackAvatar(tile,participant,null,assets,isAlive,updates);
+      trackAvatar(tile,participant,assets,isAlive,updates);
       return tile.avatar;
     };
     const bindImage = options.bannerScope && options.onBannerChange && ((surface,participant)=>{
@@ -270,7 +266,7 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
   } else if (type === 'phone') {
     row = createAvatar(doc, name);
     row.node = lockCard(doc, entry, content, name, row.avatar);
-  } else if (entry.mood) {
+  } else if (type === 'say' || type === 'think') {
     row = createDialogueRow(doc, name, type, content, options.thoughtMaskEnabled);
   } else {
     row = createAvatar(doc, name);
@@ -298,7 +294,7 @@ function renderEntry(doc, entry, line, assets, isAlive, options, updates) {
       if (event.key === 'Enter' || event.key === ' ') open(event);
     });
   }
-  trackAvatar(row,name,entry.mood,assets,isAlive,updates);
+  trackAvatar(row,name,assets,isAlive,updates);
   return row.node;
 }
 

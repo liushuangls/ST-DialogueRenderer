@@ -1,17 +1,16 @@
-import { bindGallery } from "./gallery.js?v=2.42.3";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.42.3";
-import { DEFAULT_MOOD_GROUPS, MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.42.3";
-import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.42.3";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.42.3";
-import { STORE_AVATARS } from "./storage.js?v=2.42.3";
-import { compressImage, getCompressOptions, imageMeta } from "./image-utils.js?v=2.42.3";
-import { buildDefaultPrompt, loadPromptSettings, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.42.3";
-import { bindPoolManager } from "./pool-picker.js?v=2.42.3";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars, moodGroupHTML, escapeText } from "./panel-view.js?v=2.42.3";
+import { bindGallery } from "./gallery.js?v=2.43.0";
+import { STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.43.0";
+import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.43.0";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.43.0";
+import { STORE_AVATARS } from "./storage.js?v=2.43.0";
+import { imageMeta } from "./image-utils.js?v=2.43.0";
+import { buildDefaultPrompt, buildInjectionPrompt, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.43.0";
+import { bindPoolManager } from "./pool-picker.js?v=2.43.0";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars } from "./panel-view.js?v=2.43.0";
 
-import { bindModules } from "./module-panel.js?v=2.42.3";
-import { bindRoles } from "./role-panel.js?v=2.42.3";
-import { combinedPrompt } from "./modules.js?v=2.42.3";
+import { bindModules } from "./module-panel.js?v=2.43.0";
+import { bindRoles } from "./role-panel.js?v=2.43.0";
+import { combinedPrompt } from "./modules.js?v=2.43.0";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 
@@ -55,9 +54,6 @@ class AvatarManagerPanel {
     this.currentTab = 'avatar';
     this._charId = '';
     this._charName = '';
-    this._expandedMoodName = null;
-    this._moodConfigDirty = false;
-    this._moodConfigDraft = null;
     this._promptDraft = '';
     this._avatarSyncUnsubscribe = avatarSync?.subscribe(status => {
       this._avatarSyncStatus = status;
@@ -288,7 +284,7 @@ class AvatarManagerPanel {
       if (!sample.querySelector('.dc-msg')) {
         const row = createDialogueRow(sample.ownerDocument, '林雪', 'say', '雨停了，我们走吧。');
         sample.append(row.node);
-        this.resolvePreviewAvatar?.('林雪', '平静').then(({ avatar }) => {
+        this.resolvePreviewAvatar?.('林雪').then(({ avatar }) => {
           if (row.node.isConnected) setDialogueAvatar(row, avatar);
         }).catch(this.onError);
       }
@@ -377,7 +373,6 @@ class AvatarManagerPanel {
 
       this._charId = getCurrentCharId() || GLOBAL_CHAR_ID;
       this._charName = this._charId === GLOBAL_CHAR_ID ? '全局头像' : getCurrentCharName();
-      this._expandedMoodName = null;
 
       const doc = this._getMainDocument();
       this._mainWindow = this._getMainWindow();
@@ -403,9 +398,9 @@ class AvatarManagerPanel {
       this.modules = bindModules(this);
       this.gallery = bindGallery(this);
       this._bindEvents();
-      await this._loadPromptEditors();
+      await this._loadPromptEditor();
       if (!container.isConnected) return;
-      this._bindPromptEditors();
+      this._bindPromptEditor();
       if (tab !== 'avatar') await this._switchTab(tab);
       this._renderAvatarSyncStatus();
       this._renderStyleSyncStatus();
@@ -447,15 +442,12 @@ class AvatarManagerPanel {
     this._mainWindow = null;
     this._styleDraftLoaded = false;
     this._styleDraftDirty = false;
-    this._moodConfigDirty = false;
-    this._moodConfigDraft = null;
     this._promptDraft = '';
     this._pendingBubbleRefresh = false;
     this._pendingBubbleRefreshDelay = 0;
     this._panelOffset = { x: 0, y: 0 };
     this._charId = '';
     this._charName = '';
-    this._expandedMoodName = null;
     this.isOpen = false;
     this.onClose().catch(this.onError);
     if (shouldRefreshAfterClose) this._scheduleBubblePreviewRefresh(refreshDelay);
@@ -476,7 +468,7 @@ class AvatarManagerPanel {
     if (doc.querySelector('#bam-dialogue-template.bam-expanded')) { doc.getElementById('bam-expand-prompt').click(); return; }
     const backup = doc.getElementById('bam-backup');
     if (backup.open) { backup.open = false; backup.querySelector('summary').focus(); return; }
-    if ((this._styleDraftDirty || this._moodConfigDirty || this.modules.dirty())
+    if ((this._styleDraftDirty || this.modules.dirty())
         && !doc.defaultView.confirm('还有未保存的修改。放弃修改并关闭设置？')) return;
     this.close();
   }
@@ -529,7 +521,6 @@ class AvatarManagerPanel {
       scopes[1].checked = true;
     }
     scopes.forEach(radio => radio.addEventListener('change', () => {
-      this._expandedMoodName = null;
       $('#bam-filter-avatars input').value = '';
       this._refreshList().catch(this.onError);
     }));
@@ -551,7 +542,7 @@ class AvatarManagerPanel {
       }
     });
 
-    // - 缩略图点击大图预览（头像 + 情绪差分统一处理）-
+    // 点击缩略图预览大图
     container.addEventListener('click', (e) => {
       const thumb = e.target.closest('.bam-avatar-thumb');
       if (!thumb) return;
@@ -598,7 +589,7 @@ class AvatarManagerPanel {
 
     $('#bam-btn-import').addEventListener('click', () => {
       backup.open = false;
-      if ((this._styleDraftDirty || this._moodConfigDirty || this.modules.dirty())
+      if ((this._styleDraftDirty || this.modules.dirty())
           && !doc.defaultView.confirm('导入文件可能会覆盖未保存的修改。继续导入？')) return;
       $('#bam-import-input').click();
     });
@@ -614,7 +605,7 @@ class AvatarManagerPanel {
         alert(msg);
         await this.onRefresh();
         await this._refreshList();
-        if (result.template) await this._loadPromptEditors();
+        if (result.template) await this._loadPromptEditor();
         if (this.currentTab === 'style') await this._loadStyleSettings();
       } catch (err) { alert('导入失败: ' + err.message); }
       finally {
@@ -632,16 +623,6 @@ class AvatarManagerPanel {
       else if (btn.classList.contains('bam-person-design')) this.roles.open(name);
       else if (btn.classList.contains('bam-btn-aliases')) this.roles.aliases(name);
       else if (btn.classList.contains('bam-btn-rename')) this._showRename(btn, name);
-      else if (btn.classList.contains('bam-btn-mood-toggle')) this._handleMoodToggle(name);
-    });
-
-    $('#bam-avatar-list').addEventListener('click', (e) => {
-      const moodBtn = e.target.closest('.bam-mood-action');
-      if (!moodBtn) return;
-      const name = moodBtn.dataset.name;
-      const moodId = moodBtn.dataset.moodId;
-      if (moodBtn.classList.contains('bam-mood-upload')) this._handleMoodUpload(name, moodId);
-      else if (moodBtn.classList.contains('bam-mood-delete')) this._handleMoodDelete(name, moodId);
     });
 
     const styleTab = $('#bam-tab-style');
@@ -687,7 +668,7 @@ class AvatarManagerPanel {
   // -- 列表操作 --
 
   async _handleDelete(name) {
-    if (!confirm(`确定删除头像 "${name}" 及其生图参考图和所有情绪差分吗？`)) return;
+    if (!confirm(`确定删除头像 "${name}" 及其生图参考图等关联图片吗？`)) return;
     const charId = this._getActiveCharId();
     try {
       // 尝试用标准 key 删除
@@ -713,7 +694,6 @@ class AvatarManagerPanel {
       } catch (_) {}
       await this.db.deleteAllMoodAvatars(charId, name);
       try { await this.db.setConfig(buildColorConfigKey(charId, name), null); } catch (_) { /* ignore */ }
-      if (this._expandedMoodName === name) this._expandedMoodName = null;
       await this._refreshList();
       this._requestAvatarAssetPreviewRefresh();
     }
@@ -738,7 +718,6 @@ class AvatarManagerPanel {
       save.disabled = true;
       try {
         await this.roles.rename(name, next);
-        if (this._expandedMoodName === name) this._expandedMoodName = null;
         await this._refreshList();
         this._requestAvatarAssetPreviewRefresh();
       } catch (error) { alert('重命名失败：' + error.message); }
@@ -754,10 +733,6 @@ class AvatarManagerPanel {
     const edit = button.closest('.bam-avatar-item').querySelector('.bam-row-edit');
     edit.hidden = !expanded;
     button.setAttribute('aria-expanded', String(expanded));
-    if (!expanded && this._expandedMoodName === button.dataset.name) {
-      this._expandedMoodName = null;
-      edit.querySelector('.bam-mood-panel').hidden = true;
-    }
   }
 
   _getActiveCharId() {
@@ -823,93 +798,6 @@ class AvatarManagerPanel {
       }
     }
     this._filterList();
-    if (this._expandedMoodName) await this._renderMoodPanel(this._expandedMoodName);
-  }
-
-  async _handleMoodToggle(name) {
-    const old = this._row(this._expandedMoodName)?.querySelector('.bam-mood-panel');
-    if (old) old.hidden = true;
-    this._expandedMoodName = this._expandedMoodName === name ? null : name;
-    if (this._expandedMoodName) await this._renderMoodPanel(name);
-  }
-
-  async _renderMoodPanel(name) {
-    const row = this._row(name);
-    if (!row) return;
-    const panel = row.querySelector('.bam-mood-panel');
-    const charId = this._getActiveCharId();
-    const safeName = escapeText(name);
-    const moodAvatars = await this.db.listMoodAvatars(charId, name);
-    const moodMap = new Map(moodAvatars.map(ma => [ma.moodId, ma]));
-    moodMap.delete(IMAGE_REFERENCE);
-
-    // 从 mood_config 动态读取颜色，回退到 MOOD_GROUPS 默认色
-    const moodColorMap = new Map(MOOD_GROUPS.map(g => [g.id, g.color]));
-    try {
-      const raw = await this.db.getConfig('mood_config', null);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.groups)) {
-          parsed.groups.forEach(g => { if (g.id && g.color) moodColorMap.set(g.id, g.color); });
-        }
-      }
-    } catch (_) { /* 回退到默认色 */ }
-
-    const rows = await Promise.all(MOOD_GROUPS.map(async group => {
-      const record = moodMap.get(group.id);
-      const url = record && await this.db.getMoodAvatarBlobUrl(charId, name, group.id);
-      const attrs = `data-name="${safeName}" data-mood-id="${group.id}"`;
-      const color = moodColorMap.get(group.id);
-      const thumb = url ? `<button class="bam-avatar-thumb" data-preview-src="${escapeText(url)}" data-preview-title="${safeName} · ${group.label}">
-        <img src="${escapeText(url)}" alt="${group.label}差分"></button>` : '';
-      return `<div class="bam-line">
-        <i class="bam-mood-color-dot" style="--dot:${/^#[0-9a-f]{6}$/i.test(color) ? color : group.color}"></i><span class="bam-grow">${group.label}</span>
-        ${thumb}<button class="bam-mood-action bam-mood-upload" ${attrs}>${record ? '替换' : '上传'}</button>
-        ${record ? `<button class="bam-mood-action bam-mood-delete bam-danger" ${attrs}>删除</button>` : ''}
-      </div>`;
-    }));
-    if (!panel.isConnected || this._expandedMoodName !== name) return;
-    panel.innerHTML = `<small>情绪差分 · 已上传 ${moodMap.size}/${MOOD_GROUPS.length}</small>` + rows.join('');
-    panel.hidden = false;
-    this._setRowExpanded(row.querySelector('.bam-btn-actions'), true);
-  }
-
-  async _handleMoodUpload(name, moodId) {
-    const doc = this._getMainDocument();
-    const charId = this._getActiveCharId();
-    const moodBtn = this._row(name)?.querySelector(`.bam-mood-upload[data-mood-id="${moodId}"]`);
-    const input = doc.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/jpeg,image/png,image/gif,image/webp';
-    input.onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (file.size > 2 * 1024 * 1024) { alert('图片不能超过 2MB'); return; }
-      const origText = moodBtn ? moodBtn.textContent : '';
-      if (moodBtn) { moodBtn.disabled = true; moodBtn.textContent = '处理中...'; }
-      try {
-        const meta = await this._getImageMeta(file);
-        const compOpts = await getCompressOptions(this.db);
-        const blob = await compressImage(file, compOpts);
-        await this.db.addMoodAvatar(charId, name, moodId, blob, meta);
-        await this._renderMoodPanel(name);
-        this._requestAvatarAssetPreviewRefresh();
-      } catch (err) {
-        alert('上传失败: ' + err.message);
-        if (moodBtn) { moodBtn.disabled = false; moodBtn.textContent = origText; }
-      }
-    };
-    input.click();
-  }
-
-  async _handleMoodDelete(name, moodId) {
-    const group = MOOD_GROUPS.find(g => g.id === moodId);
-    if (!confirm(`确定删除 "${name}" 的 ${group?.label || moodId} 差分头像吗？`)) return;
-    try {
-      await this.db.deleteMoodAvatar(this._getActiveCharId(), name, moodId);
-      await this._renderMoodPanel(name);
-      this._requestAvatarAssetPreviewRefresh();
-    } catch (err) { alert('删除失败: ' + err.message); }
   }
 
   // -- Tab 切换 --
@@ -928,7 +816,7 @@ class AvatarManagerPanel {
     const backup = doc.getElementById('bam-backup');
     backup.open = false;
     backup.hidden = ['pool','gallery'].includes(tabName);
-    const scope = tabName === 'modules' ? '情绪与提示词' : tabName === 'style' ? '美化设置' : '角色头像';
+    const scope = tabName === 'modules' ? '对白与心声提示词' : tabName === 'style' ? '美化设置' : '角色头像';
     doc.getElementById('bam-btn-import').textContent = '导入' + scope;
     doc.getElementById('bam-btn-export').textContent = '导出' + scope;
     if (tabName === 'modules' || tabName === 'gallery') this.modules.update();
@@ -1015,17 +903,14 @@ class AvatarManagerPanel {
     await this._showStyleDraft();
   }
 
-  // -- 情绪配置 Tab --
+  // -- 对白与心声提示词 --
 
-  async _loadPromptEditors() {
-    const {prompt,groups} = await loadPromptSettings(this.db);
+  async _loadPromptEditor() {
+    const prompt = await buildInjectionPrompt(this.db);
     if (!this.isOpen) return;
     this._promptDraft = prompt;
-    this._moodConfigDraft = groups.map(group=>({...group,words:[...group.words]}));
     this.document.getElementById('bam-prompt-template').value = prompt;
     this._updatePromptDraft(false);
-    this._renderMoodGroups();
-    this._updateMoodDraft(false);
     this._updatePromptMode();
   }
 
@@ -1034,10 +919,6 @@ class AvatarManagerPanel {
     if (note) note.textContent = combinedPrompt(this.getSettings())
       ? '台词和心声共用此模板，{{user}} 等宏由酒馆替换。'
       : '当前使用模块独立提示词。台词和心声都开启且恢复默认后，将使用此合并模板。';
-  }
-
-  _renderMoodGroups() {
-    this.document.querySelector('#bam-avatar-moods .bam-groups').innerHTML = this._moodConfigDraft.map(moodGroupHTML).join('');
   }
 
   _updatePromptDraft(dirty) {
@@ -1049,14 +930,6 @@ class AvatarManagerPanel {
     doc.getElementById('bam-prompt-save-tip').textContent = dirty ? '尚未保存' : '已保存';
   }
 
-  _updateMoodDraft(dirty) {
-    this._moodConfigDirty = dirty;
-    const doc = this.document;
-    doc.getElementById('bam-nav-avatar').classList.toggle('bam-dirty', dirty);
-    doc.getElementById('bam-btn-save-mood').disabled = !dirty;
-    doc.getElementById('bam-mood-save-tip').textContent = dirty ? '尚未保存' : '已保存';
-  }
-
   async _savePrompt() {
     const saved = this._promptDraft;
     await this.db.setConfig(PROMPT_TEMPLATE_KEY,validatePromptTemplate(saved));
@@ -1064,7 +937,7 @@ class AvatarManagerPanel {
     if (this.isOpen) this._updatePromptDraft(this._promptDraft !== saved);
   }
 
-  _bindPromptEditors() {
+  _bindPromptEditor() {
     const doc = this.document;
     const editor = doc.getElementById('bam-prompt-template');
     const template = doc.getElementById('bam-dialogue-template');
@@ -1087,62 +960,6 @@ class AvatarManagerPanel {
     doc.getElementById('bam-btn-save-prompt').onclick = ()=>this._savePrompt().catch(error=>{
       doc.getElementById('bam-prompt-save-tip').textContent = error.message;
     });
-    const tab = doc.getElementById('bam-avatar-moods');
-    tab.addEventListener('input', event => {
-      const input = event.target;
-      if (!input.classList.contains('bam-mood-color-picker')) return;
-      this._moodConfigDraft[Number(input.dataset.groupIndex)].color = input.value;
-      input.closest('.bam-mood-group').querySelector('.bam-mood-color-dot').style.setProperty('--dot', input.value);
-      this._updateMoodDraft(true);
-    });
-    const redraw = (section, index) => {
-      section.outerHTML = moodGroupHTML(this._moodConfigDraft[index], index);
-      const next = tab.querySelector(`details[data-group-index="${index}"]`);
-      next.open = true;
-      this._updateMoodDraft(true);
-      return next;
-    };
-    tab.addEventListener('submit', event => {
-      event.preventDefault();
-      const form = event.target;
-      const section = form.closest('.bam-mood-group');
-      const index = Number(section.dataset.groupIndex);
-      const word = form.querySelector('input[type=text]').value.trim();
-      if (!word) return;
-      if (/[|\r\n]/.test(word)) { alert('情绪词不能包含分隔符或换行'); return; }
-      if (this._moodConfigDraft.some(group => group.words.includes(word))) { alert('这个词已属于一个情绪分组'); return; }
-      this._moodConfigDraft[index].words.push(word);
-      redraw(section, index).querySelector('input[type=text]').focus({preventScroll:true});
-    });
-    tab.addEventListener('click', async event => {
-      const remove = event.target.closest('.bam-mood-word-delete');
-      if (remove) {
-        const index = Number(remove.dataset.groupIndex);
-        const group = this._moodConfigDraft[index];
-        if (group.words.length === 1) { alert('每个分类至少保留一个匹配词'); return; }
-        group.words.splice(Number(remove.dataset.wordIndex), 1);
-        redraw(remove.closest('.bam-mood-group'), index);
-      } else if (event.target.closest('#bam-btn-reset-mood')) {
-        if (!confirm('恢复默认情绪词表？保存后生效。')) return;
-        this._moodConfigDraft = DEFAULT_MOOD_GROUPS.map(group => ({ ...group, words: [...group.words] }));
-        this._renderMoodGroups();
-        this._updateMoodDraft(true);
-      } else if (event.target.closest('#bam-btn-save-mood')) {
-        await this._saveMoodConfig();
-      }
-    });
-  }
-
-  async _saveMoodConfig() {
-    try {
-      await this.db.setConfig('mood_config', JSON.stringify({groups:this._moodConfigDraft}));
-      await this.onPromptChanged();
-      if (this.isOpen) this._updateMoodDraft(false);
-      if (this._expandedMoodName) await this._renderMoodPanel(this._expandedMoodName);
-    } catch (error) {
-      this.onError(error);
-      alert('保存失败：' + error.message);
-    }
   }
 }
 

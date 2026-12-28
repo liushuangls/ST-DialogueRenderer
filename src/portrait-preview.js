@@ -1,5 +1,5 @@
-import { decorateMessage } from "./dom-renderer.js?v=2.42.3";
-import { readingPaletteId } from "./config.js?v=2.42.3";
+import { decorateMessage } from "./dom-renderer.js?v=2.43.0";
+import { readingPaletteId } from "./config.js?v=2.43.0";
 
 // Use the live dialogue renderer and the unsaved candidate, without touching avatar storage.
 export function bindChatSample(panel,root,name,signal) {
@@ -12,11 +12,11 @@ export function bindChatSample(panel,root,name,signal) {
     toggle.textContent=mode==='light'?'切换夜间':'切换白天';
     if (!url) return;
     const p=panel.document.createElement('p');
-    p.textContent='@say:示例|平静|雨停了，我们再走一段吧。';
+    p.textContent='@say:示例|雨停了，我们再走一段吧。';
     stage.replaceChildren(p);
     view=decorateMessage(stage,{
       settings:{...panel.getReadingSettings(),style_textColorMode:mode},
-      getMood:()=>null,resolve:async()=>({avatar:next}),onError:panel.onError,
+      resolve:async()=>({avatar:next}),onError:panel.onError,
     });
     stage.querySelector('.dc-msg-name').textContent=name;
   }

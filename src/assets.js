@@ -1,11 +1,11 @@
-import { assignedReference } from "./portrait-reference.js?v=2.42.3";
-import { DEFAULT_MOOD_GROUPS, STYLE_DEFAULTS, readingSettings, normalizeMoodConfig } from "./config.js?v=2.42.3";
-import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.42.3";
-import { FontCatalog } from "./fonts.js?v=2.42.3";
+import { assignedReference } from "./portrait-reference.js?v=2.43.0";
+import { STYLE_DEFAULTS, readingSettings } from "./config.js?v=2.43.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.43.0";
+import { FontCatalog } from "./fonts.js?v=2.43.0";
 
-import { canonicalName } from "./role-rules.js?v=2.42.3";
-import { SETTINGS_KEY } from "./settings.js?v=2.42.3";
-import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.42.3";
+import { canonicalName } from "./role-rules.js?v=2.43.0";
+import { SETTINGS_KEY } from "./settings.js?v=2.43.0";
+import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.43.0";
 
 export class RenderAssets {
   constructor(db, { onError = console.error, fonts = new FontCatalog() } = {}) {
@@ -14,7 +14,6 @@ export class RenderAssets {
     this.fonts = fonts;
     this.savedSettings = { ...STYLE_DEFAULTS };
     this.preview = null;
-    this.moods = new Map();
     this.cache = new Map();
     this.pool = null;
     this.fontUrls = new Map();
@@ -23,16 +22,11 @@ export class RenderAssets {
     this.fontRevision = 0;
     this.revision = 0;
     this.destroyed = false;
-    this.updateMoodGroups(DEFAULT_MOOD_GROUPS);
   }
 
   get settings() { return { ...this.savedSettings, ...this.preview }; }
 
   setPreview(changes) { this.preview = changes ? { ...changes } : null; }
-
-  updateMoodGroups(groups) {
-    this.moods = new Map(groups.flatMap(group => group.words.map(word => [word, group])));
-  }
 
   async refresh() {
     if (this.destroyed) return;
@@ -40,13 +34,9 @@ export class RenderAssets {
     const config = await this.db.getAllConfig();
     if (this.destroyed || revision !== this.revision) return;
     this.savedSettings = readingSettings(config);
-    this.updateMoodGroups(config.mood_config === undefined ? DEFAULT_MOOD_GROUPS
-      : normalizeMoodConfig(JSON.parse(config.mood_config)).groups);
     this.cache.clear();
     this.pool = null;
   }
-
-  getMood(text) { return this.moods.get(text.trim()) || null; }
 
   portraitIdentity(name) {
     const charId = getCurrentCharId();
@@ -67,22 +57,19 @@ export class RenderAssets {
     return assignedReference(this.db,GLOBAL_CHAR_ID,shared);
   }
 
-  resolve(name, mood) {
+  resolve(name) {
     const {charId,primary,shared,scope,groupKey,globalFallback} = this.portraitIdentity(name);
-    const group = this.getMood(mood);
-    const key = JSON.stringify([scope, primary.toLowerCase(), shared.toLowerCase(), group?.id, globalFallback, groupKey]);
+    const key = JSON.stringify([scope, primary.toLowerCase(), shared.toLowerCase(), globalFallback, groupKey]);
     if (!this.cache.has(key)) {
-      const pending = this.resolveUncached(charId, primary, group?.id, globalFallback, scope, groupKey, shared);
+      const pending = this.resolveUncached(charId, primary, globalFallback, scope, groupKey, shared);
       this.cache.set(key, pending);
       pending.catch(() => { if (this.cache.get(key) === pending) this.cache.delete(key); });
     }
     return this.cache.get(key);
   }
 
-  async resolveUncached(charId, name, moodId, globalFallback, scope, groupKey, shared) {
-    let avatar = charId && moodId ? await this.db.getMoodAvatarBlobUrl(charId, name, moodId) : null;
-    if (!avatar && charId) avatar = await this.db.getBlobUrl(charId, name);
-    if (!avatar && globalFallback && moodId) avatar = await this.db.getMoodAvatarBlobUrl(GLOBAL_CHAR_ID, shared, moodId);
+  async resolveUncached(charId, name, globalFallback, scope, groupKey, shared) {
+    let avatar = charId ? await this.db.getBlobUrl(charId, name) : null;
     if (!avatar && globalFallback) avatar = await this.db.getBlobUrl(GLOBAL_CHAR_ID, shared);
     if (avatar) return { avatar };
     if (!this.pool) {

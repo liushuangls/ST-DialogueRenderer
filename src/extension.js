@@ -1,16 +1,16 @@
-import { ImageService } from "./image-service.js?v=2.42.3";
-import { appearanceBook } from "./appearance.js?v=2.42.3";
-import { AvatarDB } from "./storage.js?v=2.42.3";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.42.3";
-import { configureContext, STICKER_SCOPE, storyCardScope } from "./context.js?v=2.42.3";
-import { PRESET_MODULES, routeModuleChanges, settingsForCard } from "./module-presets.js?v=2.42.3";
-import { buildInjectionPrompt } from "./protocol.js?v=2.42.3";
-import { RenderAssets } from "./assets.js?v=2.42.3";
-import { DialogueController } from "./controller.js?v=2.42.3";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.42.3";
+import { ImageService } from "./image-service.js?v=2.43.0";
+import { appearanceBook } from "./appearance.js?v=2.43.0";
+import { AvatarDB } from "./storage.js?v=2.43.0";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.43.0";
+import { configureContext, STICKER_SCOPE, storyCardScope } from "./context.js?v=2.43.0";
+import { PRESET_MODULES, routeModuleChanges, settingsForCard } from "./module-presets.js?v=2.43.0";
+import { buildInjectionPrompt } from "./protocol.js?v=2.43.0";
+import { RenderAssets } from "./assets.js?v=2.43.0";
+import { DialogueController } from "./controller.js?v=2.43.0";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.43.0";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.42.3";
-import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.42.3";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.43.0";
+import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.43.0";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -146,12 +146,12 @@ export function createExtension({ getContext, document = globalThis.document,
     if (disposed) throw new Error('绘境已关闭');
     if (scope !== storyCardScope(getContext())) await syncPrompt();
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.42.3").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.43.0").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:imagesChanged,
           getSettings: () => settings, updateSettings:setSettings, getReadingSettings: () => assets.settings,
-          resolvePreviewAvatar: (name, mood) => assets.resolve(name, mood),
+          resolvePreviewAvatar: name => assets.resolve(name),
           onPreview: previewStyles, onClose: () => previewStyles(null), onRefresh: refresh,
           onStylesSaved: saveStyles,
           onPromptChanged: refresh, onError: report });

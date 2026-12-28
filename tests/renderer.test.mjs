@@ -1,19 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.42.3";
+import { PUPPY_GROUPS, findPuppy, stickerPrompt } from "../src/puppy-stickers.js?v=2.43.0";
 import { JSDOM } from 'jsdom';
 import showdown from 'showdown';
-import { decorateMessage } from "../src/dom-renderer.js?v=2.42.3";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.42.3";
-import { DialogueController } from "../src/controller.js?v=2.42.3";
-import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.42.3";
+import { decorateMessage } from "../src/dom-renderer.js?v=2.43.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.43.0";
+import { DialogueController } from "../src/controller.js?v=2.43.0";
+import { recentAiMessageIds, readSettings } from "../src/settings.js?v=2.43.0";
 
 const converter = new showdown.Converter({ simpleLineBreaks: true, tables: true });
 function fixture() {
   const dom = new JSDOM('<!doctype html><div id="chat"></div>', { pretendToBeVisual: true, url: 'https://example.test/' });
   const assets = { settings: { ...STYLE_DEFAULTS }, cache: new Map(),
-    getMood: value => value === '平静' ? { id: 'mood-calm', color: '#22c55e' } : null,
-    resolve: async (_, mood) => ({ avatar: mood === '平静' ? 'https://example.test/calm.png' : 'https://example.test/base.png' }),
+    resolve: async () => ({ avatar: 'https://example.test/base.png' }),
     onError: error => { throw error; } };
   return { dom, document: dom.window.document, assets };
 }
@@ -141,8 +140,8 @@ test('explicit speech/thought types preserve rich text, avatars and exact DOM re
   assert.equal(content.querySelectorAll('.dc-msg').length, 2);
   assert.equal(content.querySelector('[data-thought="0"] strong').textContent, '说出口的话');
   assert.equal(content.querySelector('[data-thought="1"] .dc-msg-text-content').textContent, '未说出口的话');
-  assert.equal(content.querySelector('[data-mood-group="mood-calm"] img').src, 'https://example.test/calm.png');
-  assert.equal(content.querySelector('[data-mood-group=""] img').src, 'https://example.test/base.png');
+  assert.equal(content.querySelector('[data-mood-group]'),null);
+  assert.deepEqual([...content.querySelectorAll('.dc-msg img')].map(img=>img.src),Array(2).fill('https://example.test/base.png'));
   assert.doesNotMatch(content.textContent, /欲言又止|平静/);
   assert.equal(content.querySelector('[data-thought="0"] .dc-msg-text').textContent, '说出口的话');
   assert.ok(content.querySelector('h1').classList.contains('bd-narration'));
@@ -157,13 +156,13 @@ test('group messages join across Markdown paragraphs, break on narration and roo
   const f = fixture();
   const content = addMessage(f.document, 0, [
     '她点开手机。', '@chat:摄影社|小雪|**出发** | A', '', '@chat:摄影社|我|好',
-    '@chat:摄影社|小周|集合啦', '@say:小雪|平静|走吧。', '@chat:摄影社|刘爽|稍等',
+    '@chat:摄影社|小周|集合啦', '@say:小雪|走吧。', '@chat:摄影社|刘爽|稍等',
     '@chat:小雪|小雪|到门口了', '手机又震了一下。', '@chat:小雪|{{user}}|收到',
   ].join('\n'));
   const original = content.innerHTML;
   const first = content.firstChild;
   const names = [];
-  f.assets.resolve = async (name, mood) => { names.push([name, mood]); return { avatar:'/face.png' }; };
+  f.assets.resolve = async name => { names.push(name); return { avatar:'/face.png' }; };
   const view = decorateMessage(content, f.assets, { userName:'刘爽' });
   await tick();
   const rooms = [...content.querySelectorAll('.bd-chat')];
@@ -173,7 +172,7 @@ test('group messages join across Markdown paragraphs, break on narration and roo
   assert.equal(content.querySelector('.bd-chat-text').textContent, '出发 | A');
   assert.equal(content.querySelectorAll('.bd-chat-row[data-own=true]').length, 3);
   assert.equal(content.querySelectorAll('.bd-chat-row img').length, 6);
-  assert.deepEqual(names.filter(([n]) => n === '刘爽'), Array(3).fill(['刘爽', '']));
+  assert.equal(names.filter(n => n === '刘爽').length,3);
   assert.equal(content.querySelectorAll('.dc-msg').length, 1);
   assert.equal(content.textContent.includes('@chat:'), false);
   view.dispose();
@@ -292,7 +291,7 @@ test('late avatar completion and pre-aborted render cannot mutate a released mes
   f.dom.window.close();
 });
 
-test('resource refresh updates avatars and mood mapping in place and removes stale values', async () => {
+test('resource refresh updates avatars in place and removes stale values', async () => {
   const f = fixture(); const content = addMessage(f.document, 0, '@say:Alice|平静|保留正文');
   f.assets.resolve = async () => ({ avatar: '/first.png', color: '#ff0000' });
   const view = decorateMessage(content, f.assets); await tick();
@@ -301,21 +300,18 @@ test('resource refresh updates avatars and mood mapping in place and removes sta
   view.updateAssets(); await tick();
   assert.equal(bubble.querySelector('img'), image);
   f.assets.settings.style_dialogueFontSize = 20;
-  f.assets.getMood = () => ({ id: 'new-group', color: '#0000ff' });
   f.assets.resolve = async () => ({ avatar: '/second.png', color: null });
   view.updateAssets(); await tick();
   assert.equal(content.querySelector('.dc-msg'), bubble);
   assert.equal(content.querySelector('.dc-msg-text-content'), body);
   assert.equal(bubble.querySelector('img'), image);
   assert.equal(image.getAttribute('src'), '/second.png');
-  assert.equal(bubble.dataset.moodGroup, 'new-group');
   assert.equal(content.style.getPropertyValue('--bd-dialogue-size'), '20px');
-  f.assets.resolve = async () => ({}); f.assets.getMood = () => null;
+  f.assets.resolve = async () => ({});
   view.updateAssets(); await tick();
   assert.equal(bubble.querySelector('img'), null);
   assert.equal(bubble.querySelector('.dc-msg-avatar-ph').textContent, '');
   assert.ok(bubble.querySelector('.dc-msg-avatar-ph').style.backgroundColor);
-  assert.equal(bubble.dataset.moodGroup, '');
   assert.doesNotMatch(bubble.textContent, /平静/);
   view.dispose(); f.dom.window.close();
 });
@@ -350,7 +346,11 @@ test('an older avatar request cannot overwrite resources applied by a newer refr
 test('a decoration failure restores earlier patches before propagating the error', () => {
   const f = fixture(); const content = addMessage(f.document, 0, '@say:A|平静|第一句\n\n@think:A|疑惑|第二句');
   const before = content.outerHTML;
-  f.assets.getMood = mood => { if (mood === '疑惑') throw new Error('资源状态错误'); return null; };
+  let calls=0;
+  f.assets.resolve = () => {
+    if (++calls===2) throw new Error('资源状态错误');
+    return Promise.resolve({});
+  };
   assert.throws(() => decorateMessage(content, f.assets), /资源状态错误/);
   assert.equal(content.outerHTML, before);
   f.dom.window.close();
@@ -466,7 +466,7 @@ test('ChatSurface content abort and unmount release all owned views', async () =
 test('managed asynchronous decoration failures notify the ChatSurface owner', async () => {
   const f = fixture(); const content = addMessage(f.document, 0, raw); const before = content.outerHTML;
   const context = contextFor([{ mes: raw }]); let participant; let fault; let reported;
-  f.assets.getMood = () => { throw new Error('资源状态错误'); };
+  f.assets.resolve = () => { throw new Error('资源状态错误'); };
   const controller = new DialogueController({ getContext: () => context, assets: f.assets, document: f.document,
     onError: error => { reported = error; },
     chatSurface: { isManagedOwnershipRequired: () => true, protocolVersion: 1,
@@ -623,7 +623,7 @@ test('public posts keep platform and author separate, hide unknown fields and pr
 
 test('thought covers reveal independently, leave speech and host reasoning alone and survive asset refresh', () => {
   const f=fixture();
-  const content=addMessage(f.document,0,raw+'\n@think:甲|高兴|**太好了** [更多](#more)');
+  const content=addMessage(f.document,0,raw+'\n@think:甲|**太好了** [更多](#more)');
   content.insertAdjacentHTML('afterbegin','<div class="mes_reasoning"><p>@think:主机|高兴|不处理</p></div>');
   const original=content.innerHTML;
   const view=decorateMessage(content,f.assets);
@@ -1014,7 +1014,7 @@ test('contact dialog aggregates only this conversation and links to the avatar e
 
 test('chat variants, sticker fallback and retract notices remain part of the same thread', async () => {
   const f=fixture();
-  const {MODULES}=await import("../src/modules.js?v=2.42.3");
+  const {MODULES}=await import("../src/modules.js?v=2.43.0");
   const sample=MODULES.find(m=>m.id==='chat').sample;
   f.assets.db={getBlobUrl: async (_,name)=>name==='猫咪'?'/cat.gif':null};
   const content=addMessage(f.document,0,sample+'\n@sticker:摄影社|我|猫咪\n@sticker:摄影社|陈砚|未找到');

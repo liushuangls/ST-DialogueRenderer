@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.42.3";
-import { createExtension } from "../src/extension.js?v=2.42.3";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.42.3";
-import { AvatarDB } from "../src/storage.js?v=2.42.3";
-import { buildColorConfigKey } from "../src/context.js?v=2.42.3";
+import { imageHost } from "./image-host.js?v=2.43.0";
+import { createExtension } from "../src/extension.js?v=2.43.0";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.43.0";
+import { AvatarDB } from "../src/storage.js?v=2.43.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.43.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -23,7 +23,7 @@ const db = new AvatarDB({ dbName: 'DialogueRenderer-browser-' + crypto.randomUUI
 const images=imageHost(context);
 const app = createExtension({ getContext: () => context, document, db, syncEnabled: false });
 const converter = new window.showdown.Converter({ tables: true, simpleLineBreaks: true });
-const raw = '# 第一章\n\n普通正文\n@say:测试用户|平静|**这里显示的是替换前内容**\n@think:测试用户|欲言又止|我还没想好[怎么说](#thought)\n\n> 场景引用\n\n@say:测试用户|强作镇定|_我没事。_ 请选择 [Enter] 或 A | B。';
+const raw = '# 第一章\n\n普通正文\n@say:测试用户|**这里显示的是替换前内容**\n@think:测试用户|欲言又止|我还没想好[怎么说](#thought)\n\n> 场景引用\n\n@say:测试用户|强作镇定|_我没事。_ 请选择 [Enter] 或 A | B。';
 const tick = () => new Promise(resolve => setTimeout(resolve, 70));
 function addMessage(text, isUser = false) {
   const id = context.chat.length;
@@ -76,14 +76,14 @@ try {
   passes.push('PASS 心声默认遮罩、点按展开收起并保持原高度');
   check(!thought.textContent.includes('欲言又止') && !thought.querySelector('.dc-msg-mood'), 'mood appeared in the conversation');
   check(thought.querySelector('img'), 'base avatar missing');
-  check(thought.querySelector('img').src !== document.querySelector('[data-mood-group="mood-calm"] img').src, 'mood avatar not distinguished');
+  check(!document.querySelector('[data-mood-group]') && [...document.querySelectorAll('.dc-msg img')].every(img=>img.src===thought.querySelector('img').src),'legacy mood changed a displayed avatar');
   for (const node of document.querySelectorAll('h1.bd-narration,blockquote.bd-narration,.dc-msg-text')) {
     const expected = node.matches('.dc-msg-text') ? 'rgb(45, 43, 39)' : 'rgb(83, 80, 75)';
     check(getComputedStyle(node).color === expected, 'legacy palette mismatch: ' + node.tagName);
   }
   check(document.querySelectorAll('[data-thought="1"]').length === 3, 'italic speech misclassified');
   check(document.querySelector('[data-thought="0"] em')?.textContent === '我没事。', 'italic speech lost');
-  passes.push('PASS 最近 3 条 AI；保留历史与显示正则；显式类型、Markdown、自由情绪与基础头像');
+  passes.push('PASS 最近 3 条 AI；保留历史与显示正则；两段对白、旧三段心声、Markdown 与统一头像');
   await app.setSettings({ enabled: false });
   check(document.querySelectorAll('.dc-msg').length === 0, 'disable did not restore host messages');
   check(!prompts.get('dialogue-renderer/protocol'), 'disable did not clear prompt');
@@ -262,11 +262,11 @@ try {
   const expandPrompt = document.getElementById('bam-expand-prompt');
   const before = promptEditor.offsetHeight;
   expandPrompt.click();
-  check(promptEditor.offsetHeight > before && !document.querySelector('.bam-groups').offsetHeight, 'expand prompt');
+  check(promptEditor.offsetHeight > before && !document.querySelector('.bam-groups'), 'expand prompt');
   expandPrompt.click();
   check(promptEditor.offsetHeight===before,'collapse prompt');
   check(!document.getElementById('bam-nav-mood') && document.querySelectorAll('#bam-tab-bar .bam-tab-btn').length===5,'prompt tab should be integrated');
-  check(!promptEditor.readOnly && promptEditor.value.includes('@say:'), 'editable prompt unavailable');
+  check(!promptEditor.readOnly && promptEditor.value.includes('@say:姓名|') && !promptEditor.value.includes('情绪'), 'compact prompt unavailable');
   check(promptEditor.value.length < 600, 'default prompt is too long');
   check(document.getElementById('bam-btn-export').style.display !== 'none', 'template export inaccessible');
   const customPrompt = promptEditor.value + '\n对话保持简短自然。';
@@ -274,8 +274,7 @@ try {
   await manager._savePrompt();
   check(prompts.get('dialogue-renderer/protocol') === customPrompt, 'edited prompt was not injected verbatim');
   await manager._switchTab('avatar');
-  document.getElementById('bam-avatar-moods').open=true;
-  check(document.querySelector('#bam-avatar-moods .bam-groups').offsetHeight>0,'moods not integrated with avatars');
+  check(!document.getElementById('bam-avatar-moods'),'retired mood editor visible');
   manager.close();
   passes.push('PASS 管理面板按需打开；单一提示词编辑保存；原样注入和模板导出入口');
   await app.openManager();
@@ -288,13 +287,10 @@ try {
   await until(globalRow);
   check(!globalRow().querySelector('i[style]') && !globalRow().innerHTML.includes('#bc3344'),'legacy role color visible');
   globalRow().querySelector('.bam-btn-actions').click();
-  globalRow().querySelector('.bam-btn-mood-toggle').click();
-  await until(()=>globalRow().querySelector('.bam-mood-panel .bam-mood-color-dot'));
-  const moodDot=globalRow().querySelector('.bam-mood-color-dot');
-  check(moodDot.offsetWidth>0 && getComputedStyle(moodDot).backgroundColor!=='rgba(0, 0, 0, 0)','mood color lost');
+  check(globalRow().querySelectorAll('.bam-row-actions button').length===3 && !globalRow().querySelector('.bam-btn-mood-toggle'),'unexpected role actions');
   document.querySelector('input[name=bam-target-scope][value=character]').click();
   await until(()=>document.querySelector('.bam-default-group'));
-  passes.push('PASS 旧角色色不再显示，情绪差分保留分类色');
+  passes.push('PASS 角色操作只保留别名、改名和删除头像');
   const designView=()=>document.querySelector('.bam-design');
   const enterPerson=async name=>{
     const input=document.querySelector('#bam-filter-avatars input');

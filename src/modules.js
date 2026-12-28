@@ -112,9 +112,9 @@ export function imagePrompt(config,level,settings) {
 
 export const MODULES = [
   { id:'say', key:'enabled', name:'普通对白', icon:'chat', hint:'说出口的台词与人物头像',
-    sample:'@say:林雪|开心|你终于来了，快坐。', prompt:'[普通对白]\n说出口的台词独占一行，署实际称呼，情绪必填。叙述另起段落，不替用户发言。\n@say:姓名|情绪|台词' },
+    sample:'@say:林雪|你终于来了，快坐。', prompt:'[普通对白]\n说出口的台词独占一行，署实际称呼，正文中的竖线用全角「｜」。叙述另起段落，不替用户发言。\n@say:姓名|台词' },
   { id:'think', key:'thoughtEnabled', name:'心理活动', icon:'thought', hint:'心声气泡与点击揭晓',
-    sample:'@think:林雪|担忧|他好像有心事。', prompt:'[心理活动]\n角色未说出口的想法独占一行，署实际称呼，情绪必填。不编造用户想法。\n@think:姓名|情绪|心声' },
+    sample:'@think:林雪|他好像有心事。', prompt:'[心理活动]\n角色未说出口的想法独占一行，署实际称呼，正文中的竖线用全角「｜」。不编造用户想法。\n@think:姓名|心声' },
   { id:'chat', key:'onlineEnabled', name:'在线聊天', icon:'phone', hint:'私聊、群聊、联系人、图片与位置',
     previewLabel:'聊天',
     examples:[
@@ -282,7 +282,7 @@ export const MODULES = [
 
 // The last field consumes the rest of the line, including pipes in rich text.
 export const FORMATS = {
-  say: ['name','mood','text'], think:['name','mood','text'],
+  say: ['name','text'], think:['name','text'],
   chat:['room','name','text'], time:['room','text'], notice:['room','text'], recall:['room','name'],
   announce:['room','name','text'], poll:['room','name','question','choices'],
   reply:['room','name','quote','text'], voice:['room','name','seconds','text'],
