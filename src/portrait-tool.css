@@ -1,0 +1,80 @@
+#bam-panel .bam-design-portrait .bam-portrait-form { gap:11px }
+#bam-panel .bam-source-methods, #bam-panel .bam-pick-actions, #bam-panel .bam-pose {
+  display:flex; align-items:center; gap:6px; min-width:0;
+}
+#bam-panel .bam-source-methods { border-radius:12px; padding:4px; background:var(--soft) }
+#bam-panel .bam-current-image :is(.bam-switch-reference,.bam-crop-current) { font-size:12px; padding-inline:5px; background:none; border:0; color:var(--accent) }
+#bam-panel .bam-design .bam-current-image { padding:9px 10px }
+#bam-panel .bam-design .bam-current-image img { width:46px; height:46px }
+#bam-panel .bam-design :is(.bam-source-methods,.bam-pick-actions) button {
+  flex:1; padding-inline:4px; font-size:13px; font-weight:550; min-height:42px;
+}
+#bam-panel .bam-source-methods button { background:transparent; color:var(--muted); border:0 }
+#bam-panel .bam-source-methods button[aria-pressed=true] {
+  background:var(--surface); color:var(--accent); box-shadow:0 1px 5px #0d2b2215;
+}
+#bam-panel .bam-pick-actions button.bam-crop-pick { flex:.58 }
+#bam-panel .bam-design .bam-portrait-options { display:flex; align-items:end; gap:10px }
+#bam-panel .bam-portrait-options label:first-child { flex:1; min-width:0 }
+#bam-panel .bam-portrait-options label:last-child { min-width:84px }
+#bam-panel .bam-portrait-options select { padding-inline:9px }
+#bam-panel .bam-portrait-ai label.bam-toggle { display:flex; justify-content:space-between; margin:0; min-height:34px }
+#bam-panel .bam-pose button { flex:1; padding:0 5px; background:var(--surface); border:1px solid var(--line); font-size:13px }
+#bam-panel .bam-lore-info:has(.bam-lore-note:empty), #bam-panel .bam-fixed-label:empty { display:none }
+#bam-panel .bam-fixed { flex-wrap:wrap; gap:7px; justify-content:flex-end }
+#bam-panel .bam-fixed .bam-fixed-label { flex:1 0 94px }
+#bam-panel .bam-design :is(.bam-fixed,.bam-scan-line) button, #bam-panel .bam-design button.bam-chat-mode,
+#bam-panel .bam-design button.bam-discard {
+  font-size:13px; color:var(--accent); background:transparent; border:none; min-height:36px; padding:0 4px;
+}
+#bam-panel .bam-design .bam-fixed button.bam-pin-style { background:var(--tint); padding:0 10px }
+#bam-panel .bam-design .bam-round { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding-bottom:14px; border-bottom:1px solid var(--line) }
+#bam-panel .bam-design .bam-round-list {
+  display:flex; gap:7px; overflow-x:auto; scrollbar-width:thin; overscroll-behavior-x:contain; padding:2px 0; min-width:0;
+  scroll-snap-type:x proximity;
+}
+#bam-panel .bam-round-list button {
+  flex:1 0 52px; max-width:148px; padding:3px 3px 5px; display:grid; scroll-snap-align:end;
+  grid-template-columns:minmax(0,1fr); font-size:12px; position:relative; line-height:1.4; gap:4px; border-radius:13px;
+}
+#bam-panel .bam-round-list:has(button:nth-child(6)) button { flex-basis:82px }
+#bam-panel .bam-round-list:has(button:nth-child(5)) button[aria-pressed=true]::after {
+  top:4px; right:4px; width:17px; height:17px; font-size:12px;
+}
+#bam-panel .bam-round-list button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:var(--tint); box-shadow:inset 0 0 0 1px var(--accent) }
+#bam-panel .bam-round-list button[aria-pressed=true]::after {
+  content:'✓'; position:absolute; top:7px; right:7px; background:var(--solid); color:var(--on-solid); font-size:14px;
+  width:21px; height:21px; display:grid; place-items:center; border-radius:50%;
+}
+#bam-panel .bam-round-list img { width:100%; height:auto; aspect-ratio:1; object-fit:cover; background:var(--soft); border-radius:10px }
+#bam-panel .bam-design .bam-portrait-draft { display:flex; align-items:center; gap:6px }
+#bam-panel .bam-design .bam-portrait-draft .bam-line { flex:1; min-width:0; margin:0 }
+#bam-panel .bam-round .bam-tool-preview { width:48px; height:48px; position:relative }
+#bam-panel .bam-round .bam-tool-preview img { width:100%; height:100%; object-fit:contain; max-height:100% }
+#bam-panel .bam-round .bam-portrait-draft button.bd-image-favorite {
+  position:static; flex:none; background:var(--surface); color:var(--muted); box-shadow:none; width:42px; height:42px;
+}
+#bam-panel .bam-round .bam-portrait-draft button.bd-image-favorite[aria-pressed=true] { background:var(--tint); color:var(--accent) }
+#bam-panel .bam-round .bam-chat-sample { background:var(--bd-paper); border-radius:12px; border:1px solid var(--line); overflow:hidden; min-width:0 }
+#bam-panel .bam-round .bam-chat-sample[data-bd-color-mode=light] { background:#fcfaf6 }
+#bam-panel .bam-round .bam-chat-sample .dc-msg { margin:12px 0; padding-inline:12px }
+#bam-panel .bam-round .bam-chat-sample .dc-msg-text { overflow-wrap:anywhere }
+#bam-panel .bam-design .bam-scan-line { flex-wrap:wrap }
+#bam-panel .bam-portrait-tags .bam-compare-tags summary { color:var(--accent); min-height:32px; font-size:13px; background:none; padding:0; border:0 }
+#bam-panel .bam-portrait-tags .bam-compare-tags :is(.bam-tags-current,.bam-tags-proposed) { margin-top:5px }
+#bam-panel .bam-last-prompt p { font:13px/1.6 ui-monospace,monospace; margin-top:7px; user-select:text }
+#bam-panel .bam-crop { padding-bottom:10px }
+#bam-panel .bam-crop canvas {
+  width:min(100%,42dvh); height:auto; aspect-ratio:1; border-radius:12px; margin:auto; touch-action:none;
+  background:repeating-conic-gradient(var(--surface) 0% 25%,var(--soft) 0% 50%) 0 0/24px 24px; cursor:move;
+}
+#bam-panel .bam-crop label { display:grid; grid-template-columns:42px minmax(0,1fr); align-items:center }
+#bam-panel .bam-design .bam-tool-footer button.bam-stop-portraits { flex-basis:100% }
+#bam-panel .bam-tool-footer:has(.bam-stop-portraits:not([hidden])) :is(.bam-tool-start,.bam-tool-save) { display:none }
+@media (max-width:480px) {
+  #bam-panel .bam-design-heading { padding-top:8px }
+  #bam-panel .bam-design .bam-portrait-form { gap:10px }
+  #bam-panel .bam-design .bam-pose button { min-height:40px }
+  #bam-panel .bam-design .bam-tool-footer { gap:6px }
+  #bam-panel .bam-design .bam-tool-status { max-height:3.1em }
+}

@@ -1,4 +1,4 @@
-import { nameKey } from "./role-rules.js?v=2.41.9";
+import { nameKey } from "./role-rules.js?v=2.42.0";
 
 // Only inspect books attached to this card/chat. Never activate entries or expand executable macros.
 const visual=/外[貌表观形]|相貌|容貌|面容|长相|长得|五官|脸|形象|体貌|身材|身形|身高|肤[色质]|皮肤|肌肤|头发|发[型色长饰质尾丝]|[短长卷直秀银金黑白红棕蓝粉紫]发|刘海|马尾|发髻|辫|瞳|眼[睛眸型神色镜]|双眼|眉|鼻|嘴|唇|耳[朵环饰钉]|痣|雀斑|疤|穿着|穿搭|衣[着装领]|服[装饰]|打扮|妆[容扮]|配饰|髪|顔|容姿|髮|膚色|外觀|樣貌|長相|眼鏡|\b(?:appearance|looks|features|face|facial|skin|hair\w*|eyes?|eyebrows?|glasses|freckles|lips|outfit|clothing|wearing|build|height|ears?|horns?)\b/i;
@@ -69,7 +69,7 @@ function excerpt(entry,names,owner) {
   return {text,direct,explicit:appearanceTitle || appearanceField.test(text)};
 }
 
-export async function portraitLore(ctx,name,aliases=[],signal) {
+function sourcesFor(ctx,name,aliases) {
   const names=cleanNames([name,...aliases]).map(nameKey);
   const group=ctx.groupId!=null && ctx.groupId!=='';
   const members=group && ctx.groups?.find(g=>String(g.id)===String(ctx.groupId))?.members;
@@ -84,6 +84,16 @@ export async function portraitLore(ctx,name,aliases=[],signal) {
   const chat=ctx.chatWorldInfo?.getNames?.() ?? ctx.chatMetadata?.world_info;
   const linked=cleanNames([primary,...asList(aux),...asList(chat)]);
   const embedded=!primary && card?.data?.character_book;
+  return {names,owner,primary,linked,embedded};
+}
+
+export function hasPortraitBook(ctx,name,aliases) {
+  const {linked,embedded}=sourcesFor(ctx,name,aliases);
+  return !!(linked.length || embedded);
+}
+
+export async function portraitLore(ctx,name,aliases=[],signal) {
+  const {names,owner,primary,linked,embedded}=sourcesFor(ctx,name,aliases);
   const hits=[];
   function collect(book,source,own) {
     if (!book?.entries || typeof book.entries!=='object') throw new Error('无法读取世界书「'+source+'」，请检查绑定。');

@@ -1,4 +1,4 @@
-import { imageErrorMessage } from "./image-service.js?v=2.41.9";
+import { imageErrorMessage } from "./image-service.js?v=2.42.0";
 
 export function bindAppearanceTrial(panel,view,{existing,name,card}) {
   const {root,signal}=view;
@@ -95,7 +95,9 @@ export function bindAppearanceTrial(panel,view,{existing,name,card}) {
       signal.throwIfAborted();
       styles=data.items;
       revision=cfg.api.revision;
-      const preferred=cfg.styleId || Object.values(cfg.routes || {}).find(r=>r.format==='novelai')?.styleId || nai?.styleId;
+      const pinned=panel.getSettings().portraitStyleId;
+      const preferred=styles.some(t=>t.id===pinned) ? pinned :
+        cfg.styleId || Object.values(cfg.routes || {}).find(r=>r.format==='novelai')?.styleId || nai?.styleId;
       select.replaceChildren();
       for (const t of styles) {
         const option=doc.createElement('option');

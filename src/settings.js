@@ -1,6 +1,6 @@
-import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, moduleEnabled } from "./modules.js?v=2.41.9";
-import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.41.9";
-import { readCardModules } from "./module-presets.js?v=2.41.9";
+import { MODULES, NAI_IMAGE_PROMPT, IMAGE_PACING, ROUTED_IMAGE_PROMPT, moduleEnabled } from "./modules.js?v=2.42.0";
+import { PUPPY_GROUPS } from "./puppy-stickers.js?v=2.42.0";
+import { readCardModules } from "./module-presets.js?v=2.42.0";
 
 export const SETTINGS_KEY = 'dialogue_renderer';
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -45,6 +45,7 @@ export function readSettings(value) {
   settings.portraitRules = value?.portraitRules ?? {};
   settings.cardModules = readCardModules(value?.cardModules);
   if (typeof value?.aiProfileId==='string') settings.aiProfileId=value.aiProfileId;
+  if (typeof value?.portraitStyleId==='string' && value.portraitStyleId) settings.portraitStyleId=value.portraitStyleId;
   return settings;
 }
 

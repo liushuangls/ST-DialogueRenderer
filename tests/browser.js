@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.41.9";
-import { createExtension } from "../src/extension.js?v=2.41.9";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.41.9";
-import { AvatarDB } from "../src/storage.js?v=2.41.9";
-import { buildColorConfigKey } from "../src/context.js?v=2.41.9";
+import { imageHost } from "./image-host.js?v=2.42.0";
+import { createExtension } from "../src/extension.js?v=2.42.0";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.42.0";
+import { AvatarDB } from "../src/storage.js?v=2.42.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.42.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -907,6 +907,24 @@ try {
     viewer().querySelector('[data-action=pick]').click();
     await until(()=>!designView().querySelector('.bam-tool-save').disabled);
     check(!designView().querySelector('.bam-portrait-draft').hidden,'reference pick from gallery');
+    const designer=selector=>designView().querySelector(selector);
+    await until(()=>designer('.bam-chat-sample .dc-msg-avatar img')?.naturalWidth);
+    const firstMode=designer('.bam-chat-sample').dataset.bdColorMode;
+    designer('.bam-chat-mode').click();
+    check(designer('.bam-chat-sample').dataset.bdColorMode!==firstMode,'chat preview mode did not toggle');
+    const preCrop=requests.length;
+    designer('.bam-crop-pick').click();
+    await until(()=>document.querySelector('.bam-crop') && !viewer().querySelector('.bam-primary').disabled);
+    const crop=document.querySelector('.bam-crop');
+    check(fits(crop) && fits(designer('.bam-round')),'crop or candidate overflow');
+    const cropZoom=crop.querySelector('input');
+    cropZoom.value='145';
+    cropZoom.dispatchEvent(new Event('input'));
+    viewer().querySelector('.bam-primary').click();
+    await until(()=>designer('.bam-tool-preview img').naturalWidth===1024 && !designer('.bam-tool-save').disabled);
+    check(designer('.bam-round-list').childElementCount===3 && requests.length===preCrop,'crop overwrote source or spent credits');
+    designer('.bam-discard').click();
+    passes.push('PASS 本轮选图、日夜聊天效果和本地裁剪保留原图');
     designView().querySelector('.bam-discard').click();
     check(designView().querySelector('.bam-current-image strong').textContent==='参考专属图','temporary selection changed the reference');
     const abandoned=designView().querySelector('textarea');
@@ -997,7 +1015,7 @@ try {
     const portraitModel=designView().querySelector('.bam-avatar-model');
     const portraitStyle=designView().querySelector('.bam-avatar-style');
     await until(()=>portraitModel.textContent.includes('V4.5 Full'));
-    check(portraitModel.value==='' && portraitStyle.parentElement.hidden,'default avatar model');
+    check(portraitModel.value==='' && !portraitStyle.parentElement.hidden && !portraitStyle.value,'default avatar model');
     const switchPortrait=text=>{
       portraitModel.value=[...portraitModel.options].find(o=>o.textContent.includes(text)).value;
       portraitModel.dispatchEvent(new Event('change'));

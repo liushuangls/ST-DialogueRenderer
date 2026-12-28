@@ -91,12 +91,12 @@
 #bam-panel .bam-add-sticker { width:100%; margin-bottom:8px; color:var(--accent) }
 #bam-panel #bam-role-editor { background:var(--tint); padding:10px 13px 13px; border-radius:12px; margin-bottom:12px; overflow-wrap:anywhere }
 #bam-panel #bam-role-editor :is(form,small[role=status]:not(:empty)) { margin-top:8px }
-#bam-panel .bam-design-heading { padding:12px var(--pad) 0; background:var(--surface) }
+#bam-panel .bam-design-heading { padding:10px var(--pad); background:var(--surface); border-bottom:1px solid var(--line) }
 #bam-panel .bam-design-heading .bam-line { max-width:480px; margin:auto }
-#bam-panel .bam-design-heading .bam-scope { max-width:480px; margin:12px auto }
-#bam-panel .bam-design-heading .bam-scope button { background:none; border:none; padding:6px; flex:1; min-width:0; color:var(--muted) }
-#bam-panel .bam-design-heading .bam-scope [aria-pressed=true] { background:var(--surface); color:var(--accent); box-shadow:0 1px 5px #0d2b2215 }
-#bam-panel .bam-design-heading .bam-design-name { font-size:17px }
+#bam-panel .bam-design-heading :is(.bam-design-portrait-tab,.bam-design-open) {
+  border:0; font-size:13px; font-weight:550; color:var(--accent); background:var(--tint); padding-inline:11px;
+}
+#bam-panel .bam-design-heading .bam-design-name { font-size:17px; overflow-wrap:anywhere }
 #bam-panel .bam-design-heading .bam-design-state { display:block; margin-top:3px }
 #bam-panel .bam-design-heading .bam-design-photo { height:54px; width:54px }
 #bam-panel .bam-design .bam-portrait-ai { display:grid; grid-template-columns:minmax(0,1fr); gap:12px }

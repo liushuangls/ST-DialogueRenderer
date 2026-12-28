@@ -1,9 +1,9 @@
-import { chosenProfile } from "./ai-connection.js?v=2.41.9";
-import { getCurrentContext } from "./context.js?v=2.41.9";
-import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.41.9";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.41.9";
-import { bindPortraitTool } from "./portrait-tool.js?v=2.41.9";
-import { icon } from "./panel-view.js?v=2.41.9";
+import { chosenProfile } from "./ai-connection.js?v=2.42.0";
+import { getCurrentContext } from "./context.js?v=2.42.0";
+import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.42.0";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.42.0";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.42.0";
+import { icon } from "./panel-view.js?v=2.42.0";
 
 export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tagProfile,check:checkRole}) {
   let {tags:existing,locked,local}=tagProfile.current;
@@ -23,10 +23,8 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
       <div class="bam-line">
         <button type="button" class="bam-design-photo bam-role-photo" aria-label="查看当前头像">${icon('user')}<img hidden alt="当前头像"></button>
         <div class="bam-grow"><strong class="bam-design-name"></strong><small class="bam-design-state"></small></div>
-      </div>
-      <div class="bam-scope" role="group" aria-label="设计内容">
-        <button type="button" class="bam-design-portrait-tab" aria-controls="bam-design-portrait">头像</button>
-        <button type="button" class="bam-design-open" aria-controls="bam-design-labels">NAI 英文标签</button>
+        <button type="button" class="bam-design-portrait-tab" aria-controls="bam-design-portrait">返回头像</button>
+        <button type="button" class="bam-design-open" aria-controls="bam-design-labels">外貌档案</button>
       </div>
     </div>
     <div id="bam-design-portrait" class="bam-scroll bam-design-portrait"></div>
@@ -60,6 +58,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
     </div>
     <div class="bam-line bam-tool-footer">
       <small role="status" aria-live="polite" class="bam-tool-status"></small>
+      <button type="button" class="bam-stop-portraits" hidden>停止后续生成</button>
       <button type="button" class="bam-tool-start bam-primary">生成预览</button>
       <button type="button" class="bam-tool-save bam-primary" hidden>用作头像</button>
       <button type="button" class="bam-design-refine" hidden>继续调整</button>
@@ -96,13 +95,13 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
   }
   function update(){
     for (const [i,tab] of tabs.entries()) {
-      tab.setAttribute('aria-pressed',String(i===page));
+      tab.hidden=i===page;
       tab.disabled=busy;
       panes[i].hidden=i!==page;
       panes[i].inert=busy;
     }
     const avatar=!!portrait.url;
-    find('.bam-design-state').textContent=(avatar?(portrait.shared?'沿用全局头像':'已设置头像'):'未指定头像')+' · '+(existing?(local?'已有 NAI 标签':'沿用全局标签'):'暂无 NAI 标签');
+    find('.bam-design-state').textContent=(avatar?(portrait.shared?'沿用全局头像':'已设置头像'):'未指定头像')+' · '+(existing?(local?'已有外貌档案':'沿用全局档案'):'尚未建档');
     run.disabled=busy || !profile;
     run.textContent=box.value.trim()?'AI 调整标签':'用描述生成';
     find('.bam-design-avatar').disabled=busy || !profile || !avatar;

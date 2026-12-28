@@ -1,93 +1,17 @@
-import { chosenProfile } from "./ai-connection.js?v=2.41.9";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.41.9";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.41.9";
-import { icon } from "./panel-view.js?v=2.41.9";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.41.9";
-import { lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.41.9";
-import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.41.9";
-import { explicitAvatarAppearance } from "../server/nai-guidance.mjs?v=2.41.9";
-import { portraitParameters } from "../server/nai-metadata.mjs?v=2.41.9";
-import { portraitLore } from "./portrait-lore.js?v=2.41.9";
-import { nameKey } from "./role-rules.js?v=2.41.9";
-import { pickPortrait } from "./pool-picker.js?v=2.41.9";
-import { imageProfiles, modelLabel } from "./image-routes.js?v=2.41.9";
-import { naiModelLabel } from "./nai-templates.js?v=2.41.9";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.9";
+import { chosenProfile } from "./ai-connection.js?v=2.42.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.42.0";
+import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.42.0";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.42.0";
+import { icon } from "./panel-view.js?v=2.42.0";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.42.0";
+import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.42.0";
+import { portraitParameters } from "../server/nai-metadata.mjs?v=2.42.0";
+import { pickPortrait } from "./pool-picker.js?v=2.42.0";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.42.0";
 
-// Model choices belong to this designer only. Keep the saved default available while templates load.
-function bindPortraitModels(pane,service,signal,refresh) {
-  const model=pane.querySelector('.bam-avatar-model'),style=pane.querySelector('.bam-avatar-style');
-  const note=pane.querySelector('.bam-avatar-model-note');
-  const Option=pane.ownerDocument.defaultView.Option;
-  let snapshot,templates=[],preferred;
-  const selected=()=>model.value && model.value!=='stale' ? JSON.parse(model.value) : null;
-  const add=(format,id,title)=>model.add(new Option(title,JSON.stringify({format,model:id})));
-  async function loadStyles(config,profile) {
-    note.hidden=false;
-    note.textContent='正在读取 NAI 画风…';
-    try {
-      const {items}=await service.post('nai-templates',{},AbortSignal.any([signal,AbortSignal.timeout(15000)]));
-      if (signal.aborted || snapshot!==config) return;
-      templates=items.filter(t=>profile.models.includes(t.model));
-      preferred=profile.styleId;
-      for (const id of profile.models) {
-        if (templates.some(t=>t.model===id)) add('novelai',id,'NAI · '+naiModelLabel(id));
-      }
-      note.hidden=!!templates.length;
-      note.textContent=templates.length?'':'请先在图库保存 NAI 画风模板。';
-    } catch (error) {
-      if (signal.aborted || snapshot!==config) return;
-      note.textContent='NAI 画风读取失败，请重新打开形象设计。'+error.message;
-    }
-  }
-  function update(config) {
-    const {api}=config;
-    if (snapshot && snapshot.api?.revision===api?.revision) return;
-    const reselect=!!model.value;
-    snapshot=config;
-    model.replaceChildren();
-    style.replaceChildren();
-    style.parentElement.hidden=note.hidden=true;
-    model.parentElement.hidden=!api?.avatarModel;
-    if (!api?.avatarModel) return;
-    // Never silently send a draft to the default provider after another device changes settings.
-    if (reselect) {
-      const notice=new Option('设置已更新，请重新选择模型','stale',false,true);
-      notice.disabled=true;
-      model.add(notice);
-    }
-    const name=api.format==='novelai' ? 'NAI '+naiModelLabel(config.model) : config.model;
-    model.add(new Option('跟随默认 · '+name,''));
-    for (const profile of imageProfiles(config)) {
-      if (profile.id==='novelai') void loadStyles(config,profile);
-      else for (const id of profile.models) add(profile.id,id,modelLabel(profile.id,id));
-    }
-  }
-  model.onchange=()=>{
-    const choice=selected();
-    style.parentElement.hidden=choice?.format!=='novelai';
-    style.replaceChildren();
-    if (!style.parentElement.hidden) {
-      for (const t of templates.filter(t=>t.model===choice.model)) {
-        style.add(new Option(t.name,t.id,false,t.id===preferred));
-      }
-    }
-    refresh();
-  };
-  style.onchange=refresh;
-  return {
-    update,
-    get needsSelection(){return model.value==='stale';},
-    target:()=>selected() ?? {format:service.config.api?.format,model:service.config.model},
-    route(){
-      const choice=selected();
-      if (choice?.format!=='novelai') return choice ?? undefined;
-      const item=templates.find(t=>t.id===style.value);
-      if (!item) throw new Error('请选择可用的 NAI 画风模板');
-      return {format:'novelai',styleId:item.id,styleRevision:item.revision};
-    },
-  };
-}
+import { bindPortraitModels } from "./portrait-models.js?v=2.42.0";
+import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.42.0";
+import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.42.0";
 
 // Check the actual WebP, not its file type. Near-opaque alpha values can carry metadata.
 export function transparentEdges(pixels,size) {
@@ -115,39 +39,82 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
   const pane=root.querySelector('.bam-design-portrait');
   pane.innerHTML=`
     <div class="bam-portrait-form">
+      <section class="bam-round" hidden>
+        <div class="bam-line"><strong class="bam-grow">本轮选图</strong><small class="bam-round-count"></small></div>
+        <div class="bam-round-list" role="group" aria-label="头像候选"></div>
+        <div class="bam-portrait-draft" hidden>
+          <div class="bam-line">
+            <button type="button" class="bam-tool-preview" aria-label="放大头像预览"><img alt="新头像预览"></button>
+            <div class="bam-grow"><strong></strong><small class="bam-alpha-note" hidden></small></div>
+            <button type="button" class="bam-discard" aria-label="从本轮移除">移除</button>
+          </div>
+        </div>
+        <div class="bam-line"><small class="bam-grow">聊天效果</small><button type="button" class="bam-chat-mode">切换夜间</button></div>
+        <div class="bam-chat-sample"></div>
+        <div class="bam-pick-actions">
+          <button type="button" class="bam-retry-original">从原图再试</button>
+          <button type="button" class="bam-refine-pick">微调这张</button>
+          <button type="button" class="bam-crop-pick">裁剪</button>
+        </div>
+        <div class="bam-portrait-tags" hidden></div>
+        <div class="bam-line bam-scan-line">
+          <small class="bam-grow"></small>
+          <button type="button" class="bam-scan-pick">识别外貌</button>
+        </div>
+      </section>
+      <div class="bam-source-methods" role="group" aria-label="创作方式">
+        <button type="button" data-method="image">参考图片</button>
+        <button type="button" data-method="lore">按世界书</button>
+        <button type="button" data-method="text">自由描述</button>
+      </div>
+      <div class="bam-current-image bam-line" hidden>
+        <button type="button" class="bam-avatar-thumb" aria-label="放大本次参考图"><img alt=""></button>
+        <div class="bam-grow"><strong></strong><small>用于本次生成</small></div>
+        <button type="button" class="bam-crop-current" hidden>裁剪</button>
+        <button type="button" class="bam-switch-reference" hidden>换回头像</button>
+        <input role="switch" type="checkbox" aria-label="生成时使用参考图">
+      </div>
+      <small class="bam-source-tip" hidden></small>
       <div class="bam-design-sources">
         <button type="button" class="bam-tool-pool">${icon('grid')}头像池</button>
-        <button type="button" class="bam-tool-upload">${icon('upload')}上传参考图</button>
+        <button type="button" class="bam-tool-upload">${icon('upload')}上传图片</button>
         <button type="button" class="bam-tool-gallery">${icon('image')}图库</button>
         <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
       </div>
-      <small>可直接用作头像，也可参考选图继续调整。支持拖入，最大 12 MB，超过 2 MB 会缩小副本。</small>
-      <div class="bam-portrait-draft" hidden>
-        <button type="button" class="bam-tool-preview" aria-label="放大头像预览"><img alt="新头像预览"></button>
-        <div class="bam-line"><strong class="bam-grow"></strong><button type="button" class="bam-discard">放弃预览</button></div>
-        <small class="bam-alpha-note" role="status" hidden></small>
-      </div>
-      <div class="bam-portrait-tags" hidden></div>
       <div class="bam-portrait-ai">
-        <label hidden>生图模型<select class="bam-avatar-model"></select></label>
-        <label hidden>NAI 画风模板<select class="bam-avatar-style"></select></label>
-        <small class="bam-avatar-model-note" role="status" hidden></small>
         <div class="bam-avatar-prompt">
           <div class="bam-line">
-            <label class="bam-grow" for="bam-avatar-goal">头像提示词</label>
-            <button type="button" class="bam-from-lore">${icon('book')}从世界书生成</button>
+            <label class="bam-grow bam-goal-label" for="bam-avatar-goal">描述头像</label>
+            <button type="button" class="bam-from-lore" hidden>${icon('book')}先整理提示词</button>
           </div>
-          <textarea id="bam-avatar-goal" rows="4" maxlength="4000" placeholder="可直接描述头像，也可以先写补充要求，再从世界书生成。例如，微微侧头，穿米白针织衫。"></textarea>
-          <div class="bam-line"><small class="bam-grow bam-lore-note"></small>
+          <textarea id="bam-avatar-goal" rows="3" maxlength="4000"></textarea>
+          <div class="bam-pose" role="group" aria-label="添加构图要求">
+            <button type="button" data-pose="front view">正面</button>
+            <button type="button" data-pose="slight three-quarter view">微侧脸</button>
+            <button type="button" data-pose="candid portrait">自然抓拍</button>
+          </div>
+          <div class="bam-line bam-lore-info"><small class="bam-grow bam-lore-note"></small>
             <button type="button" class="bam-lore-undo" hidden>撤销</button>
           </div>
         </div>
-        <div class="bam-current-image bam-line" hidden>
-          <button type="button" class="bam-avatar-thumb" aria-label="放大本次参考图"><img alt=""></button>
-          <div class="bam-grow"><strong></strong><small>仅用于本次生成</small></div>
-          <input role="switch" type="checkbox" aria-label="生成时使用参考图">
+        <label class="bam-toggle bam-vision" hidden><span class="bam-grow">AI 读图整理外貌<small></small></span><input type="checkbox" role="switch" checked></label>
+        <label class="bam-toggle bam-organize" hidden><span class="bam-grow">AI 整理提示词和外貌<small></small></span><input type="checkbox" role="switch" checked></label>
+        <label class="bam-toggle bam-inherit" hidden><span class="bam-grow">沿用已有外貌档案</span><input type="checkbox" role="switch"></label>
+        <div class="bam-portrait-options">
+          <label hidden>头像模型<select class="bam-avatar-model"></select></label>
+          <label>数量<select class="bam-amount"><option value="1">1 张</option><option value="2">2 张</option><option value="4">4 张</option></select></label>
         </div>
+        <label hidden>NAI 头像画风<select class="bam-avatar-style"></select></label>
+        <div class="bam-fixed bam-line" hidden>
+          <small class="bam-fixed-label bam-grow"></small>
+          <button type="button" class="bam-unpin-style">取消固定</button>
+          <button type="button" class="bam-pin-style">固定为头像画风</button>
+        </div>
+        <small class="bam-avatar-model-note" role="status" hidden></small>
         <small class="bam-tool-model"></small>
+        <details class="bam-options bam-last-prompt" hidden>
+          <summary>查看实际提示词</summary><p></p>
+        </details>
       </div>
       <small class="bam-portrait-off">开启「图库 → 剧情图片设置 → AI 生图」后，可用中文生成或调整头像。</small>
       <details class="bam-options bam-reference">
@@ -161,15 +128,17 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
       </details>
     </div>`;
   const find=s=>pane.querySelector(s);
-  const input=find('input[type=file]'),goal=find('textarea'),draftBox=find('.bam-portrait-draft');
-  const current=find('.bam-current-image'),toggle=current.querySelector('input');
+  const input=find('input[type=file]'),round=find('.bam-round'),draftBox=find('.bam-portrait-draft');
+  const current=find('.bam-current-image'),amount=find('.bam-amount'),strip=find('.bam-round-list');
   const generate=root.querySelector('.bam-tool-start'),save=root.querySelector('.bam-tool-save');
+  const stop=root.querySelector('.bam-stop-portraits');
   const ref=find('.bam-reference'),saveRef=find('.bam-ref-save');
   const review=bindPortraitTags(find('.bam-portrait-tags'));
-  const models=bindPortraitModels(pane,service,signal,refresh);
-  const fromLore=find('.bam-from-lore'),undo=find('.bam-lore-undo'),loreNote=find('.bam-lore-note');
-  let suggestion;
-  let avatar,avatarUrl,source,draft,shared=false;
+  const models=bindPortraitModels(pane,panel,signal,refresh,perform,message);
+  const prompt=bindPortraitPrompt(panel,pane,{name,scope,tagProfile,models,signal,perform,message,refresh,check});
+  const sample=bindChatSample(panel,round,name,signal);
+  const candidates=[];
+  let avatar,avatarUrl,effectiveAvatar,source,origin,draft,shared=false,serial=0,stopped=false;
   const star=favoriteButton(doc);
   draftBox.append(star);
   star.onclick=()=>perform(async()=>{
@@ -177,95 +146,147 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     await service.toggleFavorite(item);
     showFavorite(star,item.favorite);
   });
-  const currentSource=()=>draft ? (draft.blob.type==='image/gif'||draft.pool?.group==='simple'?null:draft.url) : source?.url;
   const available=()=>panel.getSettings().masterEnabled && panel.getSettings().imagesEnabled && service.avatarEnabled;
+  const usable=item=>item && item.blob.type!=='image/gif' && item.pool?.group!=='simple';
+  const asReference=item=>usable(item)?{url:item.url,label:'参考'+item.title,tags:item.appearance?.tags}:null;
+  const initialReference=()=>source?.url ? {url:source.url,label:source.custom?'参考专属图':'参考当前头像'}:null;
+  const activeProfile=()=>chosenProfile(getCurrentContext(),panel.getSettings());
   function refresh() {
     const enabled=available();
-    find('.bam-portrait-ai').hidden=!enabled;
+    find('.bam-portrait-ai').hidden=find('.bam-source-methods').hidden=!enabled;
     find('.bam-portrait-off').hidden=enabled;
-    generate.hidden=!enabled;
-    if (enabled) models.update(service.config);
-    fromLore.disabled=models.needsSelection;
-    undo.hidden=!suggestion;
-    const connection=chosenProfile(getCurrentContext(),panel.getSettings());
-    if (suggestion) {
-      loreNote.textContent=suggestion.family!==portraitFamily(models.target()) ?
-        '已切换模型。可点「从世界书生成」重新整理。' :
-        suggestion.family+' · 参考 '+suggestion.count+' 条设定（'+suggestion.sources.join('、')+'）';
+    generate.hidden=!enabled || pane.hidden;
+    if (enabled) {
+      models.update(service.config);
+      generate.disabled=!prompt.update() || pane.inert;
+      generate.textContent=(draft?'再生成 ':'生成 ')+amount.value+' 张';
     } else {
-      loreNote.textContent=connection ? '点「从世界书生成」将匹配片段和补充要求发给「'+connection.name+'」，仅生成提示词。'
-        : '从世界书生成需先设置「全局 AI 连接」。';
+      current.hidden=find('.bam-source-tip').hidden=true;
+      current.querySelector('strong').textContent=prompt.reference?.label || '';
     }
-    generate.disabled=!goal.value.trim() || models.needsSelection;
-    save.disabled=!draft;
-    generate.textContent=draft || (toggle.checked && currentSource())?'调整头像':'生成预览';
-    save.hidden=!draft;
+    save.disabled=!draft || pane.inert;
+    save.hidden=!draft || pane.hidden;
+    generate.classList.toggle('bam-primary',!draft);
+    const swap=find('.bam-switch-reference');
+    const staticAvatar=avatarUrl && effectiveAvatar?.mimeType!=='image/gif' &&
+      !(effectiveAvatar?.builtinFile && builtinPortraitByFile(effectiveAvatar.builtinFile).group==='simple');
+    const original=draft ? draft.origin : origin;
+    swap.hidden=!staticAvatar || !source?.url || (!source.custom && prompt.reference?.url===avatarUrl);
+    find('.bam-crop-current').hidden=!staticAvatar || !swap.hidden || prompt.reference?.url!==avatarUrl;
+    swap.textContent=prompt.reference?.url===avatarUrl?'用专属图':'用当前头像';
+    round.hidden=!candidates.length;
     draftBox.hidden=!draft;
     review.update(draft?.appearance,tagProfile,tagsChanged());
+    find('.bam-round-count').textContent=candidates.length+' 张候选 · 点选中图放大';
+    const scan=find('.bam-scan-line');
+    scan.hidden=!usable(draft);
+    const profile=activeProfile();
+    scan.querySelector('small').textContent=draft?.recognized?'已从这张图识别':
+      profile?.mode==='cc'?'点击后发给「'+profile.name+'」识别，可能消耗额度。':'识别外貌需要支持看图的全局 AI 连接。';
+    find('.bam-scan-pick').disabled=profile?.mode!=='cc' || !!draft?.recognized;
+    find('.bam-scan-pick').textContent=draft?.appearance?'核对成图':'识别外貌';
+    find('.bam-retry-original').hidden=!enabled;
+    find('.bam-retry-original').textContent=original?'从原图再试':'修改要求';
+    find('.bam-refine-pick').hidden=!enabled || !service.config.references || !usable(draft);
+    find('.bam-crop-pick').hidden=draft ? !usable(draft) : !staticAvatar;
     star.hidden=!draft?.generated?.version || !draft.generated.id;
     if (!star.hidden) showFavorite(star,draft.generated.favorite);
-    const url=currentSource();
-    current.hidden=!enabled || !service.config.references || !url;
-    if (url) current.querySelector('img').src=url;
-    else current.querySelector('img').removeAttribute('src');
-    current.querySelector('strong').textContent=draft?'参考上方预览':source?.custom?'参考专属图':'参考当前头像';
-    const route=models.route();
-    const nai=(route?.format ?? service.config.api?.format)==='novelai';
-    const translator=nai && /\p{Script=Han}/u.test(goal.value);
-    let hint='';
-    if (route) hint='仅本次形象设计使用所选模型。';
-    else if (service.config.styleName) hint='当前画风「'+service.config.styleName+'」。';
-    else if (!service.config.api?.avatarModel) hint=service.config.model+' · ';
-    if (translator) hint+=connection?'中文要求与已保存标签由「'+connection.name+'」转为英文，并整理固定外貌标签。':'中文转换需先设置全局 AI 连接。';
-    if (!service.config.references) hint+='人物参考图已关闭，仅按文字生成。';
-    if (nai) hint+=models.target().model.startsWith('nai-diffusion-5-') ? 'V5 默认请求透明背景。' : 'V4.5 无原生透明背景，使用简洁白底。';
-    find('.bam-tool-model').textContent=hint+'生成会消耗额度，每张生成图均存入图库。';
     ref.querySelector('summary small').textContent=source?.custom?'已设置':'未设置';
     find('.bam-ref-show').hidden=!source?.custom;
     find('.bam-ref-clear').hidden=!source?.custom || !avatar;
     saveRef.disabled=!draft || !avatar || draft.blob.type==='image/gif';
     saveRef.textContent=!avatar?'先设置头像':'将预览设为参考图';
   }
+  amount.onchange=refresh;
+  find('.bam-switch-reference').onclick=()=>{
+    origin=prompt.reference?.url===avatarUrl?initialReference():{url:avatarUrl,label:'参考当前头像'};
+    prompt.setReference(origin);
+  };
   async function load() {
     avatar=await db.get(scope,name);
     shared=!avatar && scope!==GLOBAL_CHAR_ID && doc.getElementById('bam-chk-global-avatar-fallback').checked;
     const effective=shared ? GLOBAL_CHAR_ID : scope;
+    effectiveAvatar=shared ? await db.get(effective,name) : avatar;
     avatarUrl=await db.getBlobUrl(effective,name);
     source=await assignedReference(db,effective,name);
     check();
     showCurrent(avatarUrl);
-    toggle.checked=!!source?.url;
+    origin=initialReference();
+    if (candidates.length) populate();
+    prompt.setReference(origin,true);
     refresh();
   }
-  function discard(){
-    if (draft) URL.revokeObjectURL(draft.url);
-    draft=null;
-    review.update(undefined,tagProfile);
-    draftBox.querySelector('img').onload=null;
-    draftBox.querySelector('img').removeAttribute('src');
-    toggle.checked=!!source?.url;
+  function select(item) {
+    if (item!==draft) review.update(undefined,tagProfile);
+    draft=item;
+    const img=draftBox.querySelector('img'),alpha=find('.bam-alpha-note');
+    alpha.hidden=true;
+    img.onload=null;
+    if (item) {
+      draftBox.querySelector('strong').textContent=item.title;
+      if (item.generated?.checkAlpha) img.onload=()=>{
+        alpha.textContent=transparencyHint(doc,img);
+        alpha.hidden=false;
+      };
+      img.src=item.url;
+    } else img.removeAttribute('src');
+    const details=find('.bam-last-prompt');
+    details.hidden=!item?.prompt;
+    details.querySelector('p').textContent=item?.prompt || '';
+    const url=item?.url || avatarUrl;
+    for (const b of strip.children) b.setAttribute('aria-pressed',String(b.dataset.url===url));
+    sample(candidates.length ? url : null);
+    refresh();
   }
-  signal.addEventListener('abort',discard,{once:true});
-  async function preview(blob,title,{pool,generated,appearance}={}) {
-    if (!blob?.size || blob.size>2097152) throw new Error(generated?'已存入图库。请从图库选择压缩副本。':'图片大小需在 2 MB 以内。');
+  function populate(){
+    strip.replaceChildren();
+    function tile(item,title,url) {
+      const button=doc.createElement('button'),img=doc.createElement('img');
+      button.type='button';
+      button.dataset.url=url;
+      img.alt='';
+      img.src=url;
+      button.append(img,title);
+      button.onclick=()=>{
+        if (draft===item) panel._openImagePreview(url,title);
+        else {select(item);message('');}
+      };
+      strip.append(button);
+    }
+    if (avatarUrl) tile(null,'原头像',avatarUrl);
+    for (const item of candidates) tile(item,item.short,item.url);
+  }
+  function clear(){
+    for (const item of candidates) URL.revokeObjectURL(item.url);
+    candidates.length=0;
+    draft=null;
+    serial=0;
+    strip.replaceChildren();
+    draftBox.querySelector('img').removeAttribute('src');
+    review.update(undefined,tagProfile);
+  }
+  signal.addEventListener('abort',clear,{once:true});
+  async function preview(blob,title,{pool,generated,appearance,request,cut=false,cutSource}={}) {
+    if (blob?.size>2097152 && generated) blob=await portraitCopy(blob);
+    if (!blob?.size || blob.size>2097152) throw new Error('图片大小需在 2 MB 以内。');
     if (!/^image\/(png|jpeg|webp|gif)$/.test(blob.type)) throw new Error('请选择 JPG、PNG、WebP 或 GIF 图片。');
     const meta=await panel._getImageMeta(blob);
     check();
     if (!meta.width) throw new Error('无法解码这张图片。');
-    const keepOff=generated && !!currentSource() && !toggle.checked;
-    discard();
-    draft={blob,meta,pool,generated,appearance,url:URL.createObjectURL(blob)};
-    draftBox.querySelector('strong').textContent=title;
-    const alpha=find('.bam-alpha-note'),img=draftBox.querySelector('img');
-    alpha.hidden=true;
-    if (generated?.checkAlpha) img.onload=()=>{
-      alpha.textContent=transparencyHint(doc,img);
-      alpha.hidden=false;
-    };
-    img.src=draft.url;
-    toggle.checked=!keepOff && !!currentSource();
-    refresh();
-    draftBox.scrollIntoView?.({block:find('.bam-portrait-tags').hidden ? 'nearest' : 'start'});
+    const short=generated?'候选 '+(++serial):cut?'裁剪':pool?'头像池':title.replace('预览','');
+    const item={blob,meta,pool,generated,appearance,cut,url:URL.createObjectURL(blob),short,title:generated?short:title,prompt:request};
+    item.origin=cut ? (cutSource ? cutSource.origin : initialReference()) : prompt.method==='image' ? origin : null;
+    if (cutSource) item.original=cutSource.original;
+    candidates.push(item);
+    if (!generated && !cut) {
+      origin=asReference(item);
+      item.origin=origin;
+      prompt.setReference(origin);
+    }
+    populate();
+    select(item);
+    strip.scrollLeft=strip.scrollWidth;
+    round.scrollIntoView?.({block:'start'});
   }
   const useFile=file=>perform(async()=>{
     if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type) || file.size>12*1024*1024) throw new Error('请选择 12 MB 以内的 JPG、PNG、WebP 图片或 2 MB 以内的 GIF。');
@@ -285,78 +306,91 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
   };
   pane.ondragover=e=>e.preventDefault();
   pane.ondrop=e=>{e.preventDefault();if (e.dataTransfer.files[0]) void useFile(e.dataTransfer.files[0]);};
-  find('.bam-discard').onclick=()=>{discard();message('');refresh();};
-  find('.bam-tool-preview').onclick=()=>panel._openImagePreview(draft.url,name);
-  current.querySelector('button').onclick=()=>panel._openImagePreview(currentSource(),name);
-  goal.oninput=toggle.onchange=refresh;
-  undo.onclick=()=>{
-    goal.value=suggestion.before;
-    suggestion=null;
+  find('.bam-discard').onclick=()=>{
+    if (!draft) return;
+    const url=draft.url;
+    candidates.splice(candidates.indexOf(draft),1);
+    URL.revokeObjectURL(url);
+    if (origin?.url===url) origin=initialReference();
+    for (const candidate of candidates) if (candidate.origin?.url===url) candidate.origin=null;
+    if (prompt.reference?.url===url) prompt.setReference(origin);
+    populate();
+    select(candidates.at(-1) || null);
     message('');
-    refresh();
   };
-  fromLore.onclick=()=>perform(async()=>{
-    if (!available() || models.needsSelection) return;
-    const ctx=getCurrentContext(),settings=panel.getSettings(),profile=chosenProfile(ctx,settings);
-    if (!profile) throw new Error('请先在「渲染模块 → 全局 AI 连接」中选择聊天模型。');
-    const target=models.target(),revision=service.config.api?.revision;
-    const card=storyCardScope(ctx),chat=ctx.chatId;
-    const verify=()=>{
-      check();
-      const current=getCurrentContext();
-      if (card!==storyCardScope(current) || chat!==current.chatId) throw new Error('当前会话已切换，请重新打开形象设计。');
-      if (revision!==service.config.api?.revision || profile.id!==chosenProfile(current,panel.getSettings())?.id) {
-        throw new Error('接口设置已变化，请重新生成提示词。');
+  find('.bam-tool-preview').onclick=()=>panel._openImagePreview(draft.url,name);
+  function edit(reference,refine) {
+    if (reference) prompt.setReference(reference);
+    if (refine) prompt.goal.value='';
+    amount.value='1';
+    refresh();
+    find('.bam-source-methods').scrollIntoView?.({block:'start'});
+    prompt.goal.focus({preventScroll:true});
+  }
+  find('.bam-retry-original').onclick=()=>{
+    if (draft?.origin) origin=draft.origin;
+    if (draft?.original && !draft.origin) prompt.changeMethod(draft.original.method==='lore'?'lore':'text');
+    edit(draft?draft.origin:origin,false);
+    if (draft?.original) {prompt.goal.value=draft.original.goal;refresh();}
+  };
+  find('.bam-refine-pick').onclick=()=>{
+    origin=draft.origin || asReference(draft);
+    edit(asReference(draft),true);
+  };
+  find('.bam-crop-current').onclick=()=>crop(null);
+  find('.bam-crop-pick').onclick=()=>crop(draft);
+  function crop(item) {
+    return perform(async()=>{
+      let blob=item?.blob;
+      if (!blob) {
+        const response=await fetch(avatarUrl,{signal,credentials:'same-origin',redirect:'error'});
+        if (!response.ok) throw new Error('无法读取当前头像');
+        blob=await response.blob();
       }
-    };
-    const rules=settings.portraitRules;
-    const aliasesFor=id=>rules?.[id]?.aliases?.find(row=>nameKey(row.name)===nameKey(name))?.aliases;
-    const shared=scope!==GLOBAL_CHAR_ID && doc.getElementById('bam-chk-global-avatar-fallback').checked;
-    const aliases=aliasesFor(scope) ?? (shared ? aliasesFor(GLOBAL_CHAR_ID) : null) ?? [];
-    const before=goal.value;
-    const extra=before===suggestion?.prompt ? suggestion.extra : before.trim();
-    message('正在查找「'+name+'」的外貌设定…');
-    const {passages,sources}=await portraitLore(ctx,name,aliases,signal);
-    verify();
-    message('正在为 '+portraitFamily(target)+' 整理头像提示词…');
-    const {prompt,appearance}=await lorePortraitPrompt(ctx,{profileId:profile.id,name,aliases,passages,target,goal:extra},
-      AbortSignal.any([signal,AbortSignal.timeout(120000)]));
-    verify();
-    if (goal.value!==before) throw new Error('输入内容已变化，已保留你的修改。');
-    suggestion={before,extra,prompt,appearance,family:portraitFamily(target),count:passages.length,sources};
-    goal.value=prompt;
-    goal.scrollTop=0;
-    goal.scrollIntoView?.({block:'nearest'});
-    message('提示词已填入，可编辑后再生成头像。');
-  });
-  generate.onclick=()=>perform(async()=>{
-    let prompt=goal.value.trim();
-    if (!prompt || !available() || models.needsSelection) return;
-    const revision=service.config.api?.revision;
-    const route=models.route();
-    const refUrl=service.config.references && toggle.checked ? currentSource() : null;
-    const target=models.target();
-    const nai=target.format==='novelai';
-    let appearance;
-    if (nai && /\p{Script=Han}/u.test(prompt)) {
-      const ctx=getCurrentContext();
-      message('正在整理头像要求…');
-      ({prompt,appearance}=await portraitPrompt(ctx,{
-        profileId:chosenProfile(ctx,panel.getSettings())?.id,name,tags:tagProfile.current.tags,goal:prompt,target,
-      },AbortSignal.any([signal,AbortSignal.timeout(120000)])));
       check();
-    } else if (nai) {
-      appearance=prompt===suggestion?.prompt && suggestion.family===portraitFamily(target)
-        ? suggestion.appearance : explicitAvatarAppearance(prompt);
-    }
-    if (service.config.api?.revision!==revision) throw new Error('生图设置已变化，请重新确认。');
-    message('正在生成头像…');
-    const card=scope===GLOBAL_CHAR_ID ? 'global' : storyCardScope();
-    const {blob,id,version}=await service.generateAvatar(name,prompt,refUrl,signal,card,route,message,appearance);
+      openPortraitCrop(panel,blob,result=>perform(()=>preview(result,'裁剪预览',{cut:true,cutSource:item,appearance:item?.appearance})));
+    });
+  }
+  find('.bam-scan-pick').onclick=()=>perform(async()=>{
+    const item=draft;
+    if (!usable(item)) return;
+    const {tags,summary,diagnosis}=await prompt.recognize(item.blob);
     check();
-    await preview(blob,'生成预览',{generated:{id,version,checkAlpha:nai},appearance:nai ? appearance ?? null : undefined});
-    message(!id?'未确认图库保存结果，请刷新图库。':nai && !appearance
-      ? '已入库。没有可复用的固定标签，可在标签页根据预览图生成。':'已保存到图库，点「用作头像」后生效。');
+    item.appearance={tags,summary};
+    item.recognized=true;
+    message(diagnosis);
+    refresh();
+    find('.bam-portrait-tags').scrollIntoView?.({block:'nearest'});
+  });
+  stop.onclick=()=>{stopped=true;stop.disabled=true;message('完成当前请求后停止。');};
+  generate.onclick=()=>perform(async()=>{
+    if (!available() || models.needsSelection) return;
+    const total=Number(amount.value);
+    if (![1,2,4].includes(total)) throw new Error('请选择生成数量。');
+    const card=scope===GLOBAL_CHAR_ID ? 'global' : storyCardScope();
+    let done=0;
+    stopped=false;
+    stop.disabled=false;
+    stop.hidden=total===1;
+    try {
+      // Snapshot the input once. A successful candidate never becomes the next request's reference by accident.
+      const {prompt:text,appearance,route,url,verify,nai,method,goal}=await prompt.prepare();
+      for (let i=0;i<total && !stopped;i++) {
+        verify();
+        const progress=value=>message((total>1?(i+1)+' / '+total+' · ':'')+value);
+        progress('正在生成头像…');
+        const {blob,id,version}=await service.generateAvatar(name,text,url,signal,card,route,progress,appearance);
+        verify();
+        await preview(blob,'生成预览',{generated:{id,version,checkAlpha:nai},appearance:appearance ?? (nai?null:undefined),request:text});
+        draft.original={method,goal};
+        done++;
+        if (!id) {message('未确认图库保存结果，请刷新图库。');return;}
+      }
+      message((stopped?'已停止。':'')+(done?'已保存到图库 '+done+' 张，选中后点「用作头像」生效。':''));
+    } catch (error) {
+      if (done) throw new Error('已保留 '+done+' 张，后续生成已停止。'+error.message);
+      throw error;
+    } finally {stop.hidden=true; amount.value='1';}
   });
   async function guardAvatar() {
     const latest=await db.get(scope,name);
@@ -373,15 +407,13 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
       if (!shared) throw new Error('这张池内头像已删除，请重新选择。');
       Object.assign(data,{sourceId:shared.sourceId,syncedUrl:shared.syncedUrl,requirePoolKey:pool.uploadKey});
     } else if (pool) data.builtinFile=pool.file;
-    else bytes=generated ? blob : await compressImage(blob,await getCompressOptions(db));
+    else bytes=generated || draft.cut ? blob : await compressImage(blob,await getCompressOptions(db));
     await guardAvatar();
     const newTags=review.selected();
     if (newTags) tagProfile.check();
     if (avatar) await db.update(scope,name,bytes,data);
     else await db.add(scope,name,bytes,data);
-    discard();
-    goal.value='';
-    suggestion=null;
+    clear();
     panel._requestAvatarAssetPreviewRefresh();
     let tagError;
     if (newTags) {
@@ -391,7 +423,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     await panel._refreshList();
     await load();
     if (tagError) throw new Error('头像已更新，标签保存未确认。'+tagError.message);
-    message(newTags?'已更新头像和 NAI 外貌标签。':'已更新头像。可切到「NAI 英文标签」从头像提取外貌。');
+    message(newTags?'已更新头像和 NAI 外貌标签。':'已更新头像，外貌档案保持不变。');
   },true);
   find('.bam-ref-show').onclick=()=>panel._openImagePreview(source.url,'专属参考图');
   saveRef.onclick=()=>perform(async()=>{
@@ -411,5 +443,5 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     message('已恢复使用头像。');
   },true);
   return {load,refresh,get url(){return avatarUrl;},get shared(){return shared;},get draftUrl(){return draft?.url;},
-    get unsaved(){return !!draft && !draft.generated && !draft.savedReference;}};
+    get unsaved(){return candidates.some(item=>!item.generated && !item.savedReference);}};
 }

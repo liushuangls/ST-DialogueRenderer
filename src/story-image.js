@@ -1,8 +1,8 @@
-import { storyConfig } from "./story-generation.js?v=2.41.9";
-import { button, icon, node } from "./story-cards.js?v=2.41.9";
-import { imageErrorMessage } from "./image-service.js?v=2.41.9";
-import { editImage } from "./image-editor.js?v=2.41.9";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.41.9";
+import { storyConfig } from "./story-generation.js?v=2.42.0";
+import { button, icon, node } from "./story-cards.js?v=2.42.0";
+import { imageErrorMessage } from "./image-service.js?v=2.42.0";
+import { editImage } from "./image-editor.js?v=2.42.0";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.42.0";
 
 export function storyImage(doc,entry,content,options,isAlive) {
   const card = node(doc,'div','bd-story-image');

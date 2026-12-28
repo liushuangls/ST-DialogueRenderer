@@ -1,5 +1,5 @@
-import { icon } from "./panel-view.js?v=2.41.9";
-import { naiStyleGroup, styleChoiceState } from "../server/nai-metadata.mjs?v=2.41.9";
+import { icon } from "./panel-view.js?v=2.42.0";
+import { naiStyleGroup, styleChoiceState } from "../server/nai-metadata.mjs?v=2.42.0";
 
 export const label=model=>model.replace('nai-diffusion-','V').replace('4-5','4.5').replace('-curated',' Curated').replace('-full',' Full');
 export const cover=row=>'/api/plugins/huijing-images/nai-preview/'+encodeURIComponent(row.id)+'?v='+encodeURIComponent(row.revision);
