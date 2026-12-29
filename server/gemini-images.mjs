@@ -61,7 +61,7 @@ export const geminiImages = {
     const parts = references.map(({bytes,mime})=>({inlineData:{mimeType:mime,data:bytes.toString('base64')}}));
     parts.push({text:this.prompt(input)});
     const generationConfig = {responseModalities:['IMAGE']};
-    if (input.sheetLayout==='six') generationConfig.imageConfig={aspectRatio:'16:9'};
+    if (input.sheetLayout==='seven') generationConfig.imageConfig={aspectRatio:'16:9'};
     else if (input.frame) generationConfig.imageConfig={aspectRatio:{portrait:'2:3',square:'1:1',landscape:'3:2'}[input.frame]};
     if (transparent) {
       const imageConfig = {aspectRatio:'1:1'};

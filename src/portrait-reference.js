@@ -1,10 +1,17 @@
-import { buildAvatarKey } from "./context.js?v=2.45.0";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.45.0";
+import { buildAvatarKey } from "./context.js?v=2.46.0";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.46.0";
 
 // A reserved portrait variant travels with the base avatar during sync, rename,
 // export and deletion. Keep the existing storage ID for synced portraits.
 export const IMAGE_REFERENCE = 'image-reference';
 export const CHARACTER_SHEET = 'character-sheet';
+
+export function sheetName(layout) {
+  if (layout==='seven') return '七格设定图';
+  if (layout==='four') return '四格设定图';
+  if (layout==='six') return '六格设定图';
+  return '角色设定图';
+}
 
 export function usableAvatar(avatar) {
   return !!avatar && avatar.mimeType !== 'image/gif' &&

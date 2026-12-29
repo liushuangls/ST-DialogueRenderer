@@ -1,27 +1,27 @@
-import { CHARACTER_SHEET, IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.45.0";
-import { mergeAppearance } from "../src/appearance.js?v=2.45.0";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.45.0";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.45.0";
-import { portraitDownload } from "../server/webp.mjs?v=2.45.0";
+import { CHARACTER_SHEET, IMAGE_REFERENCE, sheetName } from "../src/portrait-reference.js?v=2.46.0";
+import { mergeAppearance } from "../src/appearance.js?v=2.46.0";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.46.0";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.46.0";
+import { portraitDownload } from "../server/webp.mjs?v=2.46.0";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.45.0";
-import { contentId } from "../src/portrait-sources.js?v=2.45.0";
+import { imageHost } from "./image-host.js?v=2.46.0";
+import { contentId } from "../src/portrait-sources.js?v=2.46.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.45.0";
-import { importExplore } from "../src/nai-import.js?v=2.45.0";
-import { AvatarDB } from "../src/storage.js?v=2.45.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.45.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.45.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.45.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.45.0";
-import { createExtension } from "../src/extension.js?v=2.45.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.45.0";
+import { ImageService } from "../src/image-service.js?v=2.46.0";
+import { importExplore } from "../src/nai-import.js?v=2.46.0";
+import { AvatarDB } from "../src/storage.js?v=2.46.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.46.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.46.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.46.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.46.0";
+import { createExtension } from "../src/extension.js?v=2.46.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.46.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.45.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.45.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.46.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.46.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -1171,7 +1171,7 @@ test('clicking an avatar targets its character, aliases share the base image, an
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.45.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.46.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1599,9 +1599,9 @@ test('NAI sheets use opt-in visual analysis and do not pass a hidden request int
     assert.equal(calls[0][1][1].content[1].image_url.url,'data:image/jpeg;base64,ZmFrZQ==');
     assert.match(host.requests[0].body.description,/purple flower/);
     assert.equal(host.requests[0].body.sheetRoute.styleId,'1');
-    assert.equal(host.requests[0].body.sheetLayout,'six');
+    assert.equal(host.requests[0].body.sheetLayout,'seven');
     find('.bam-sheet-layout button[value=four]').click();
-    assert.match(find('.bam-sheet-preview strong').textContent,/六格/);
+    assert.match(find('.bam-sheet-preview strong').textContent,/七格/);
     pick('OpenAI');
     assert.equal(opt.checked,false);
     find('.bam-sheet-make').click();await tick();
@@ -1611,6 +1611,20 @@ test('NAI sheets use opt-in visual analysis and do not pass a hidden request int
     assert.equal(host.requests[1].body.sheetLayout,'four');
     assert.match(find('.bam-sheet-preview strong').textContent,/四格/);
     assert.equal(await f.db.getMoodAvatar(scope,name,CHARACTER_SHEET),null);
+  } finally {host.restore();await f.close();}
+});
+
+test('old sheet labels are preserved and a six-view server cannot start a new sheet',async()=>{
+  assert.equal(sheetName('six'),'六格设定图');
+  assert.equal(sheetName(undefined),'角色设定图');
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const service=f.app.controller.imageService;
+    host.settings.api.sheetLayouts=true;
+    await service.refresh({mode:'manual'});
+    assert.equal(service.supportsSheetLayouts,false);
+    await assert.rejects(service.generateSheet({name:'林雪'}),/更新绘境服务端/);
+    assert.equal(host.requests.length,0);
   } finally {host.restore();await f.close();}
 });
 
@@ -1630,6 +1644,8 @@ test('character sheet previews, gallery filtering, selection and removal are ind
     const current=()=>f.db.getMoodAvatar(scope,name,CHARACTER_SHEET);
     await click('.bam-design-sheet-tab');
     assert.equal(find('.bam-sheet-make').disabled,false);
+    assert.deepEqual([...find('.bam-sheet-layout').querySelectorAll('button')].map(b=>b.value),['seven','four']);
+    assert.equal(find('.bam-sheet-layout [aria-pressed=true]').value,'seven');
     assert.equal(find('.bam-tool-start').hidden,true);
     const outfit=find('.bam-sheet-outfit');
     outfit.value='custom';
@@ -1643,7 +1659,7 @@ test('character sheet previews, gallery filtering, selection and removal are ind
     assert.equal(host.pictures.size,1);
     const {url,body}=host.requests[0];
     assert.match(url,/character-sheet$/);
-    assert.equal(body.sheetLayout,'six');
+    assert.equal(body.sheetLayout,'seven');
     assert.equal(find('.bam-sheet-zoom').closest('[hidden]'),null);
     assert.equal(atob(body.references[0].data),'face');
     assert.match(body.description,/long hair/);
@@ -1685,7 +1701,7 @@ test('character sheet previews, gallery filtering, selection and removal are ind
     assert.equal(await filter('avatar'),0);
     assert.equal(await filter('story'),0);
     assert.equal(await filter('sheet'),1);
-    assert.match(gallery.querySelector('.bam-gallery-tile').textContent,/六格设定图/);
+    assert.match(gallery.querySelector('.bam-gallery-tile').textContent,/七格设定图/);
     gallery.querySelector('.bam-gallery-tile').click();await tick();
     assert.ok(top('[data-action=edit]').hidden);
     assert.ok(top('[data-action=redraw]').hidden);

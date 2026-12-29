@@ -9,7 +9,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { portraitDownload, portraitReference, toWebP } from './webp.mjs';
 import { imageConnections } from './connection.mjs';
 import { publicError, RequestError } from './errors.mjs';
-import { sheetDescription } from './image-request.mjs';
+import { sheetDescription, sheetLayouts } from './image-request.mjs';
 import { createImageQueue, registerImageTasks, registerImageResults } from './image-queue.mjs';
 
 const WEBP_QUALITY = {story:95,avatar:98,sheet:98};
@@ -181,19 +181,19 @@ export function registerImages(router,readSecret,options={}) {
   }
 
   route('post','/character-sheet',async(scope,req,res)=>{
-    const {name,card:rawCard,revision,sheetRoute,sheetLayout='six',references,description}=req.body || {};
+    const {name,card:rawCard,revision,sheetRoute,sheetLayout='seven',references,description}=req.body || {};
     const card=rawCard==='global' ? 'global' : cardScope(rawCard);
     if (!card || typeof name!=='string' || !name.trim() || name.length>128 || /[|<>\r\n]/.test(name)
       || !sheetRoute || !Array.isArray(references) || references.length!==1 || references[0]?.source!=='avatar') {
       throw new RequestError(400,'角色设定图需要一个角色和对应的头像');
     }
-    if (!['four','six'].includes(sheetLayout)) throw new RequestError(400,'设定图版式无效，请选择四格或六格');
+    if (!sheetLayouts.includes(sheetLayout)) throw new RequestError(400,'设定图版式不可用，请刷新酒馆后选择七格或四格');
     const {provider,connection,format,public:state}=await connections.avatar(scope,{revision,avatarRoute:sheetRoute});
     const input=parseInput({description,participants:[name.trim()],references},state.references);
     input.frame='landscape';
     input.sheetLayout=sheetLayout;
-    // GPT Image 1 only supports a fixed 3:2 landscape canvas, even for six views.
-    const wide=sheetLayout==='six' && !/^gpt-image-1(?:[.-]|$)/i.test(connection.model);
+    // GPT Image 1 only supports a fixed 3:2 landscape canvas, even for seven views.
+    const wide=sheetLayout==='seven' && !/^gpt-image-1(?:[.-]|$)/i.test(connection.model);
     input.size=wide?'1536x864':'1536x1024';
     input.description=sheetDescription(req.body,format,sheetLayout);
     if (format==='novelai') connection.naiSameOutfit=req.body.outfit==='original';

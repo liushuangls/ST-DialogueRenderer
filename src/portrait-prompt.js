@@ -1,9 +1,9 @@
-import { getCurrentContext, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.45.0";
-import { chosenProfile } from "./ai-connection.js?v=2.45.0";
-import { designAppearance, designPhoto, lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.45.0";
-import { explicitAvatarAppearance } from "../server/nai-guidance.mjs?v=2.45.0";
-import { hasPortraitBook, portraitLore } from "./portrait-lore.js?v=2.45.0";
-import { nameKey } from "./role-rules.js?v=2.45.0";
+import { getCurrentContext, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.46.0";
+import { chosenProfile } from "./ai-connection.js?v=2.46.0";
+import { designAppearance, designPhoto, lorePortraitPrompt, portraitFamily, portraitPrompt } from "./appearance-ai.js?v=2.46.0";
+import { explicitAvatarAppearance } from "../server/nai-guidance.mjs?v=2.46.0";
+import { hasPortraitBook, portraitLore } from "./portrait-lore.js?v=2.46.0";
+import { nameKey } from "./role-rules.js?v=2.46.0";
 
 export function bindPortraitPrompt(panel,pane,{name,scope,tagProfile,models,signal,perform,message,refresh,check}) {
   const find=s=>pane.querySelector(s);

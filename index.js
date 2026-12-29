@@ -1,5 +1,5 @@
 import { getContext } from '../../../extensions.js';
-import { createExtension } from "./src/extension.js?v=2.45.0";
+import { createExtension } from "./src/extension.js?v=2.46.0";
 
 const extension = createExtension({ getContext });
 extension.start();

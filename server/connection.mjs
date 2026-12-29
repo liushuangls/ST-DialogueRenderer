@@ -7,6 +7,7 @@ import { naiStyleGroup } from './nai-metadata.mjs';
 import { geminiImages } from './gemini-images.mjs';
 import { openaiImages } from './openai-images.mjs';
 import { RequestError } from './errors.mjs';
+import { sheetLayouts } from './image-request.mjs';
 
 const providers = new Map([['openai',openaiImages],['gemini',geminiImages],['novelai',novelaiImages]]);
 const secretKey = 'api_key_huijing_images';
@@ -157,7 +158,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     });
     const cards=cardRules(saved?.cardRoutes);
     const api = {format,formats,base,cardRoutes:cards,imageTasks:true,thumbnails:true,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,
-      revision,followNaiStyle:true,randomNaiStyle:true,avatarModel:true,imageFavorites:true,trialGallery:true,trialPortrait:true,characterSheets:true,sheetLayouts:true};
+      revision,followNaiStyle:true,randomNaiStyle:true,avatarModel:true,imageFavorites:true,trialGallery:true,trialPortrait:true,characterSheets:true,sheetLayouts};
     const routes=storyRoutes(saved?.routes);
     // Expose the effective template for redraw, previews and deletion checks. Only the choice is stored.
     const currentStyleId=format==='novelai' ? prefs.styleId : saved?.profiles?.novelai?.styleId;

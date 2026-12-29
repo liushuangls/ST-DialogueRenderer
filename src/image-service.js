@@ -1,8 +1,8 @@
-import { storyCardScope } from "./context.js?v=2.45.0";
-import { contentId } from "./portrait-sources.js?v=2.45.0";
-import { speakerName } from "./role-rules.js?v=2.45.0";
-import { frameFor } from "./appearance.js?v=2.45.0";
-import { storyConfig, storyDraft } from "./story-generation.js?v=2.45.0";
+import { storyCardScope } from "./context.js?v=2.46.0";
+import { contentId } from "./portrait-sources.js?v=2.46.0";
+import { speakerName } from "./role-rules.js?v=2.46.0";
+import { frameFor } from "./appearance.js?v=2.46.0";
+import { storyConfig, storyDraft } from "./story-generation.js?v=2.46.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -128,6 +128,12 @@ export class ImageService {
     return changed;
   }
 
+  get supportsSheetLayouts() {
+    const api=this.config.api;
+    return api?.characterSheets && Array.isArray(api.sheetLayouts)
+      && api.sheetLayouts.includes('seven') && api.sheetLayouts.includes('four');
+  }
+
   get avatarEnabled() {
     return !this.error && this.config.mode !== 'off' && this.config.api?.hasKey !== false;
   }
@@ -164,9 +170,9 @@ export class ImageService {
     return result;
   }
 
-  async generateSheet({name,description,url,card,sheetRoute,sheetLayout='six',outfit,keepAccessories},signal,progress) {
+  async generateSheet({name,description,url,card,sheetRoute,sheetLayout='seven',outfit,keepAccessories},signal,progress) {
     const {api,references}=this.config;
-    if (!api?.characterSheets || !api.sheetLayouts) throw new Error('请更新绘境服务端后再生成设定图');
+    if (!this.supportsSheetLayouts) throw new Error('请更新绘境服务端后再生成设定图');
     if (!this.avatarEnabled || !references) throw new Error('请在图库开启 AI 生图和人物参考图');
     const ref=await imageReference(url,name,requestSignal(signal),'avatar');
     if (!ref || !sheetRoute || api.revision!==this.config.api?.revision) throw new Error('请重新确认头像和生图设置');

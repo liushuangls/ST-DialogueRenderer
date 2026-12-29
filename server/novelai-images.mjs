@@ -104,7 +104,7 @@ export const novelaiImages={
     if (style.sampling!=null && !sampling) throw new RequestError(422,'画风模板的采样参数与当前模型不匹配，请重新编辑模板');
     const cast=castFor(input,model);
     // Keep the wider sheet on NAI's 64 px grid within the same pixel budget.
-    const [width,height]=input.sheetLayout==='six' ? [1344,768]
+    const [width,height]=input.sheetLayout==='seven' ? [1344,768]
       : input.transparent || input.frame==='square' ? [1024,1024]
       : input.frame==='portrait' ? [832,1216] : [1216,832];
     const params={

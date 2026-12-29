@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { PNG } from 'pngjs';
-import { appearancePlan } from "../src/appearance-review.js?v=2.45.0";
-import { bindPortraitTags } from "../src/portrait-tags.js?v=2.45.0";
-import { frameReference, portraitTop } from "../server/portrait-frame.mjs?v=2.45.0";
-import { portraitReference, toWebP } from "../server/webp.mjs?v=2.45.0";
+import { appearancePlan } from "../src/appearance-review.js?v=2.46.0";
+import { bindPortraitTags } from "../src/portrait-tags.js?v=2.46.0";
+import { frameReference, portraitTop } from "../server/portrait-frame.mjs?v=2.46.0";
+import { portraitReference, toWebP } from "../server/webp.mjs?v=2.46.0";
 
 const original='dark brown hair, long hair, straight hair, wispy bangs, long bangs, brown eyes, tall, slender';
 const observed='black hair, long hair, blunt bangs, brown eyes, mole, mole on neck, purple flower hair ornament, earrings, white dress, faint smile';

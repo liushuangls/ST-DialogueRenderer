@@ -1,22 +1,21 @@
-import { openImageTasks } from "./image-tasks.js?v=2.45.0";
-import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.45.0";
-import { portraitCopy } from "./image-utils.js?v=2.45.0";
-import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.45.0";
-import { editImage } from "./image-editor.js?v=2.45.0";
-import { naiModelLabel } from "./nai-templates.js?v=2.45.0";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.45.0";
-import { canonicalName } from "./role-rules.js?v=2.45.0";
-import { CHARACTER_SHEET, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.45.0";
-import { bindPortraitTags, editableProfile, galleryAppearance } from "./portrait-tags.js?v=2.45.0";
-import { icon } from "./panel-view.js?v=2.45.0";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.45.0";
-import { icon as storyIcon } from "./story-cards.js?v=2.45.0";
+import { openImageTasks } from "./image-tasks.js?v=2.46.0";
+import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.46.0";
+import { portraitCopy } from "./image-utils.js?v=2.46.0";
+import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.46.0";
+import { editImage } from "./image-editor.js?v=2.46.0";
+import { naiModelLabel } from "./nai-templates.js?v=2.46.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.46.0";
+import { canonicalName } from "./role-rules.js?v=2.46.0";
+import { CHARACTER_SHEET, IMAGE_REFERENCE, sheetName } from "./portrait-reference.js?v=2.46.0";
+import { bindPortraitTags, editableProfile, galleryAppearance } from "./portrait-tags.js?v=2.46.0";
+import { icon } from "./panel-view.js?v=2.46.0";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.46.0";
+import { icon as storyIcon } from "./story-cards.js?v=2.46.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
 const trialName = item=>item.trial==='original' ? '原档案' : item.trial==='proposal' ? '新方案' : '';
-const sheetName = item=>item.sheetLayout==='six'?'六格设定图':item.sheetLayout==='four'?'四格设定图':'角色设定图';
-const typeName = item=>trialName(item) ? '生成头像 · 试画'+trialName(item) : item.type==='sheet' ? sheetName(item) : item.type==='avatar' ? '生成头像' : '剧情配图';
+const typeName = item=>trialName(item) ? '生成头像 · 试画'+trialName(item) : item.type==='sheet' ? sheetName(item.sheetLayout) : item.type==='avatar' ? '生成头像' : '剧情配图';
 function modelName(id) {
   if (id==='-') return '未记录模型';
   if (id.startsWith('nai-diffusion-')) return 'NAI '+naiModelLabel(id);
@@ -289,7 +288,7 @@ export function bindGallery(panel) {
         label.textContent = people(item) || cardName(item.card);
         if (type==='all' && item.type==='avatar') label.className = 'bam-gallery-avatar';
         const date = doc.createElement('small');
-        date.textContent = (item.type==='sheet' ? sheetName(item)+' · ' : trialName(item) ? trialName(item)+' · ' : '')+formatTime(item.time);
+        date.textContent = (item.type==='sheet' ? sheetName(item.sheetLayout)+' · ' : trialName(item) ? trialName(item)+' · ' : '')+formatTime(item.time);
         tile.append(image,label,date);
         mark(tile,item);
         tile.onclick = ()=>{
