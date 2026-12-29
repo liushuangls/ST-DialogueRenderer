@@ -103,10 +103,12 @@ export const novelaiImages={
     const sampling=samplingOf(style.sampling,model);
     if (style.sampling!=null && !sampling) throw new RequestError(422,'画风模板的采样参数与当前模型不匹配，请重新编辑模板');
     const cast=castFor(input,model);
+    // Keep the wider sheet on NAI's 64 px grid within the same pixel budget.
+    const [width,height]=input.sheetLayout==='six' ? [1344,768]
+      : input.transparent || input.frame==='square' ? [1024,1024]
+      : input.frame==='portrait' ? [832,1216] : [1216,832];
     const params={
-      params_version:3,
-      width:input.transparent || input.frame==='square'?1024:input.frame==='portrait'?832:1216,
-      height:input.transparent || input.frame==='square'?1024:input.frame==='portrait'?1216:832,
+      params_version:3,width,height,
       seed:input.seed ?? randomInt(0x100000000),n_samples:1,...defaultSampling,...sampling,
       qualityToggle:false,ucPreset:0,negative_prompt:negative,uncond_scale:1,prefer_brownian:true,
       legacy:false,legacy_v3_extend:false,deliberate_euler_ancestral_bug:false,use_coords:cast.useCoords,

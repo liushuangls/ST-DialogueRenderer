@@ -1,5 +1,5 @@
-import { storyCardScope } from "./context.js?v=2.44.2";
-import { naiStyleGroups } from "../server/nai-metadata.mjs?v=2.44.2";
+import { storyCardScope } from "./context.js?v=2.45.0";
+import { naiStyleGroups } from "../server/nai-metadata.mjs?v=2.45.0";
 
 // Each choice points to a saved API profile. URLs and credentials stay in the API editor.
 export function imageProfiles(config) {

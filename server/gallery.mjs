@@ -111,7 +111,7 @@ async function readItem(path,id,{version,fileSize}) {
   return {id,version,fileSize,width:data.width,height:data.height,favorite:data.favorite===true,type:data.type || 'story',time:Number(BigInt(version)/1000000n),card:data.card || '',
     participants:data.participants || [],description:data.description || '',prompt:data.prompt || '',model:data.model || '',styleName:data.styleName,naiTags:data.naiTags,sourceTags:data.sourceTags,
     format:data.format,references:data.references,naiSettings:data.naiSettings,styleRevision:data.styleRevision,avatarAppearance:data.avatarAppearance,trial:data.trial,
-    frame:data.frame,styleId:data.styleId,negative:data.negative,seed:data.seed,edited:data.edited,rating:data.rating};
+    frame:data.frame,sheetLayout:data.sheetLayout,styleId:data.styleId,negative:data.negative,seed:data.seed,edited:data.edited,rating:data.rating};
 }
 
 const pageSize = 24;

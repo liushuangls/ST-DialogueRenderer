@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.44.2";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.44.2";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.45.0";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.45.0";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.44.2";
-import { registerImages } from "../server/index.mjs?v=2.44.2";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.44.2";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.44.2";
-import { openaiImages } from "../server/openai-images.mjs?v=2.44.2";
-import { publicError } from "../server/errors.mjs?v=2.44.2";
+import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.45.0";
+import { registerImages } from "../server/index.mjs?v=2.45.0";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.45.0";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.45.0";
+import { openaiImages } from "../server/openai-images.mjs?v=2.45.0";
+import { publicError } from "../server/errors.mjs?v=2.45.0";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -296,14 +296,44 @@ test('avatar model overrides use saved profiles and templates without changing d
   assert.deepEqual((await send('settings')).body,primary);
 });
 
+test('character sheets default to six views and use the selected layout for GPT and Banana',async t=>{
+  const {send,upstream,dir}=await fixture(t,(res,req)=>{
+    res.end(JSON.stringify(req.url.startsWith('/v1beta/') ? geminiResult : {data:[{b64_json:b64}]}));
+  });
+  const file=join(dir,'one','huijing-images','connection.json');
+  const host=JSON.parse(await readFile(file));
+  host.alternate={provider:'gemini',base:host.base.replace(/v1$/,'v1beta'),models:[banana]};
+  await writeFile(file,JSON.stringify(host));
+  const cfg=(await send('settings',{save:prefs})).body;
+  assert.equal(cfg.api.sheetLayouts,true);
+  const name='阿遥';
+  const request={name,card:'global',description:'头发及腰',references:[{name,source:'avatar',data:b64}],revision:cfg.api.revision};
+  for (const sheetRoute of [{format:'openai',model:prefs.model},{format:'gemini',model:banana}]) {
+    for (const sheetLayout of [undefined,'four']) {
+      const made=await send('character-sheet',{...request,sheetRoute,sheetLayout});
+      assert.equal(made.code,200);
+      const six=!sheetLayout;
+      const data=upstream.at(-1).data;
+      if (sheetRoute.format==='gemini') {
+        assert.equal(JSON.parse(data).generationConfig.imageConfig.aspectRatio,six?'16:9':'3:2');
+      } else assert.match(data.toString(),six?/1536x864/:/1536x1024/);
+      const item=(await send('gallery',{type:'sheet'})).body.items.find(i=>i.id===made.headers['X-Huijing-Image-Id']);
+      assert.equal(item.sheetLayout,sheetLayout ?? 'six');
+      assert.match(item.prompt,six?/六个视图.*全身图.*三张头肩特写/:/左侧约三分之一.*正面头肩特写/);
+      assert.doesNotMatch(item.prompt,six?/左侧约三分之一/:/六个视图/);
+      assert.ok(data.toString().includes(item.prompt.split('\n')[0]));
+    }
+  }
+});
+
 test('character sheets have a separate gallery filter, use a single portrait, and cannot be overwritten by story redraw',async t=>{
   const {send,upstream,api,result}=await fixture(t);
   const cfg=(await send('settings',{save:prefs})).body;
   assert.equal(cfg.api.characterSheets,true);
   const name='阿遥',card='card:test.png';
   const ref={name,source:'avatar',data:b64};
-  const request={sheetRoute:{format:'openai',model:prefs.model},name,card,description:'头发及腰',outfit:'dress',keepAccessories:true,references:[ref],revision:cfg.api.revision};
-  for (const patch of [{outfit:'unknown'},{keepAccessories:1},{references:[]},{references:[ref,ref]},{references:[{...ref,name:'其他人'}]},
+  const request={sheetRoute:{format:'openai',model:prefs.model},name,card,description:'头发及腰',sheetLayout:'four',outfit:'dress',keepAccessories:true,references:[ref],revision:cfg.api.revision};
+  for (const patch of [{sheetLayout:'eight'},{sheetLayout:null},{outfit:'unknown'},{keepAccessories:1},{references:[]},{references:[ref,ref]},{references:[{...ref,name:'其他人'}]},
     {references:[{...ref,source:'sheet'}]},{card:'unknown'},{name:''},{sheetRoute:null}]) {
     assert.equal((await send('character-sheet',{...request,...patch})).code,400);
   }
@@ -375,13 +405,18 @@ test('NAI sheet generation is independent of story routes and disables copying a
   assert.equal((await send('character-sheet',request)).code,200);
   const r=JSON.parse(network.at(-1).options.body);
   assert.match(r.input,/reference sheet.*multiple views.*long hair/);
-  assert.deepEqual([r.parameters.width,r.parameters.height],[1216,832]);
+  assert.deepEqual([r.parameters.width,r.parameters.height],[1344,768]);
+  assert.match(r.input,/six views.*three full body.*three head and shoulders/);
+  assert.doesNotMatch(r.input,/face close-up on the left/);
   assert.equal(r.parameters.director_reference_descriptions[0].caption.base_caption,'character');
   assert.equal((await send('gallery',{type:'sheet',styleId:style.id})).body.total,1);
   assert.match(r.input,/t-shirt/);
-  assert.equal((await send('character-sheet',{...request,outfit:'original',keepAccessories:true})).code,200);
+  assert.equal((await send('character-sheet',{...request,sheetLayout:'four',outfit:'original',keepAccessories:true})).code,200);
   const retained=JSON.parse(network.at(-1).options.body);
   assert.equal(retained.parameters.director_reference_descriptions[0].caption.base_caption,'character_mainoutfit');
+  assert.deepEqual([retained.parameters.width,retained.parameters.height],[1216,832]);
+  assert.match(retained.input,/face close-up on the left/);
+  assert.doesNotMatch(retained.input,/six views/);
   assert.match(retained.input,/same hair ornaments/);
   assert.doesNotMatch(retained.input,/trousers/);
   assert.deepEqual((await send('settings')).body,saved);

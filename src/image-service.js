@@ -1,8 +1,8 @@
-import { storyCardScope } from "./context.js?v=2.44.2";
-import { contentId } from "./portrait-sources.js?v=2.44.2";
-import { speakerName } from "./role-rules.js?v=2.44.2";
-import { frameFor } from "./appearance.js?v=2.44.2";
-import { storyConfig, storyDraft } from "./story-generation.js?v=2.44.2";
+import { storyCardScope } from "./context.js?v=2.45.0";
+import { contentId } from "./portrait-sources.js?v=2.45.0";
+import { speakerName } from "./role-rules.js?v=2.45.0";
+import { frameFor } from "./appearance.js?v=2.45.0";
+import { storyConfig, storyDraft } from "./story-generation.js?v=2.45.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -164,13 +164,13 @@ export class ImageService {
     return result;
   }
 
-  async generateSheet({name,description,url,card,sheetRoute,outfit,keepAccessories},signal,progress) {
+  async generateSheet({name,description,url,card,sheetRoute,sheetLayout='six',outfit,keepAccessories},signal,progress) {
     const {api,references}=this.config;
-    if (!api?.characterSheets) throw new Error('请更新绘境服务端后再生成设定图');
+    if (!api?.characterSheets || !api.sheetLayouts) throw new Error('请更新绘境服务端后再生成设定图');
     if (!this.avatarEnabled || !references) throw new Error('请在图库开启 AI 生图和人物参考图');
     const ref=await imageReference(url,name,requestSignal(signal),'avatar');
     if (!ref || !sheetRoute || api.revision!==this.config.api?.revision) throw new Error('请重新确认头像和生图设置');
-    const result=await this.previewImage('character-sheet',{card,name,description,sheetRoute,outfit,keepAccessories,references:[ref],
+    const result=await this.previewImage('character-sheet',{card,name,description,sheetRoute,sheetLayout,outfit,keepAccessories,references:[ref],
       revision:api.revision},signal,progress,'正在生成角色设定图…');
     if (!result.id || !result.version) throw new Error('未确认设定图已保存，请刷新图库检查');
     return result.blob;

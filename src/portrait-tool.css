@@ -3,9 +3,12 @@
   background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden;
 }
 #bam-panel .bam-sheet-preview .bam-line { padding:9px 13px; min-height:44px; border-top:1px solid var(--line) }
-#bam-panel .bam-sheet-empty { display:grid; justify-items:center; gap:10px; padding:16px 8px 12px; color:var(--accent); background:var(--tint) }
-#bam-panel .bam-sheet-empty svg { width:76%; max-width:255px; height:auto; opacity:.72 }
-#bam-panel .bam-sheet-empty small { color:var(--accent) }
+#bam-panel .bam-sheet-layout { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:5px }
+#bam-panel .bam-sheet-layout button { flex-direction:column; gap:4px; padding:12px 4px 10px; font-size:14px; border-radius:12px }
+#bam-panel .bam-sheet-layout svg { width:88%; max-width:150px; height:auto; color:var(--muted) }
+#bam-panel .bam-sheet-layout small { font-size:12px; font-weight:400; white-space:normal; text-wrap:balance }
+#bam-panel .bam-sheet-layout [aria-pressed=true] { color:var(--accent); background:var(--tint); border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent) }
+#bam-panel .bam-sheet-layout [aria-pressed=true] :is(svg,small) { color:inherit }
 #bam-panel button.bam-sheet-zoom { display:block; width:100%; cursor:zoom-in; border:none; padding:0; background:var(--soft) }
 #bam-panel .bam-sheet-zoom img { display:block; width:100%; height:auto; max-height:min(37dvh,320px); object-fit:contain }
 #bam-panel .bam-sheet-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }

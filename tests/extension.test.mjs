@@ -1,27 +1,27 @@
-import { CHARACTER_SHEET, IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.44.2";
-import { mergeAppearance } from "../src/appearance.js?v=2.44.2";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.44.2";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.44.2";
-import { portraitDownload } from "../server/webp.mjs?v=2.44.2";
+import { CHARACTER_SHEET, IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.45.0";
+import { mergeAppearance } from "../src/appearance.js?v=2.45.0";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.45.0";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.45.0";
+import { portraitDownload } from "../server/webp.mjs?v=2.45.0";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.44.2";
-import { contentId } from "../src/portrait-sources.js?v=2.44.2";
+import { imageHost } from "./image-host.js?v=2.45.0";
+import { contentId } from "../src/portrait-sources.js?v=2.45.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.44.2";
-import { importExplore } from "../src/nai-import.js?v=2.44.2";
-import { AvatarDB } from "../src/storage.js?v=2.44.2";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.44.2";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.44.2";
-import { parseDialogueLine } from "../src/protocol.js?v=2.44.2";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.44.2";
-import { createExtension } from "../src/extension.js?v=2.44.2";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.44.2";
+import { ImageService } from "../src/image-service.js?v=2.45.0";
+import { importExplore } from "../src/nai-import.js?v=2.45.0";
+import { AvatarDB } from "../src/storage.js?v=2.45.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.45.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.45.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.45.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.45.0";
+import { createExtension } from "../src/extension.js?v=2.45.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.45.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.44.2";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.44.2";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.45.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.45.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -1171,7 +1171,7 @@ test('clicking an avatar targets its character, aliases share the base image, an
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.44.2");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.45.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1599,12 +1599,17 @@ test('NAI sheets use opt-in visual analysis and do not pass a hidden request int
     assert.equal(calls[0][1][1].content[1].image_url.url,'data:image/jpeg;base64,ZmFrZQ==');
     assert.match(host.requests[0].body.description,/purple flower/);
     assert.equal(host.requests[0].body.sheetRoute.styleId,'1');
+    assert.equal(host.requests[0].body.sheetLayout,'six');
+    find('.bam-sheet-layout button[value=four]').click();
+    assert.match(find('.bam-sheet-preview strong').textContent,/六格/);
     pick('OpenAI');
     assert.equal(opt.checked,false);
     find('.bam-sheet-make').click();await tick();
     assert.equal(calls.length,1);
     assert.match(host.requests[1].body.description,/淡紫色连衣裙/);
     assert.equal(host.requests[1].body.sheetRoute.format,'openai');
+    assert.equal(host.requests[1].body.sheetLayout,'four');
+    assert.match(find('.bam-sheet-preview strong').textContent,/四格/);
     assert.equal(await f.db.getMoodAvatar(scope,name,CHARACTER_SHEET),null);
   } finally {host.restore();await f.close();}
 });
@@ -1638,6 +1643,8 @@ test('character sheet previews, gallery filtering, selection and removal are ind
     assert.equal(host.pictures.size,1);
     const {url,body}=host.requests[0];
     assert.match(url,/character-sheet$/);
+    assert.equal(body.sheetLayout,'six');
+    assert.equal(find('.bam-sheet-zoom').closest('[hidden]'),null);
     assert.equal(atob(body.references[0].data),'face');
     assert.match(body.description,/long hair/);
     assert.match(body.description,/头发及腰/);
@@ -1678,6 +1685,7 @@ test('character sheet previews, gallery filtering, selection and removal are ind
     assert.equal(await filter('avatar'),0);
     assert.equal(await filter('story'),0);
     assert.equal(await filter('sheet'),1);
+    assert.match(gallery.querySelector('.bam-gallery-tile').textContent,/六格设定图/);
     gallery.querySelector('.bam-gallery-tile').click();await tick();
     assert.ok(top('[data-action=edit]').hidden);
     assert.ok(top('[data-action=redraw]').hidden);

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.44.2";
-import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.44.2";
-import { MODULES, moduleFor } from "../src/modules.js?v=2.44.2";
-import { findProfile, profileKey } from "../src/social-profile.js?v=2.44.2";
+import { parseDialogueLine, buildDefaultPrompt, buildInjectionPrompt, ONLINE_CHAT_PROMPT } from "../src/protocol.js?v=2.45.0";
+import { conversationNames, updateAliases } from "../src/role-rules.js?v=2.45.0";
+import { MODULES, moduleFor } from "../src/modules.js?v=2.45.0";
+import { findProfile, profileKey } from "../src/social-profile.js?v=2.45.0";
 
 test('all module previews use valid records from their own module, voice and scene inputs are checked', () => {
   for (const module of MODULES) {

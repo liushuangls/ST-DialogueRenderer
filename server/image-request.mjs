@@ -57,25 +57,32 @@ const sheetOutfits={
   custom:['依照补充设定中的服装要求搭配整套衣服和鞋履',''],
 };
 
-export function sheetDescription({outfit='basic',keepAccessories=false,description},format) {
+export function sheetDescription({outfit='basic',keepAccessories=false,description},format,sheetLayout) {
   if (typeof outfit!=='string' || !Object.hasOwn(sheetOutfits,outfit) || typeof keepAccessories!=='boolean') {
     throw new RequestError(400,'设定图服装或配饰选项无效');
   }
   const [clothes,tags]=sheetOutfits[outfit];
+  const six=sheetLayout==='six';
   if (format==='novelai') {
-    return ['reference sheet, character turnaround, multiple views, solo, face close-up on the left, front view, side view, back view, full body, standing, simple background, white background, no text',
+    const views=six
+      ? 'six views of the same character in one horizontal row. Left: three full body standing views, front, left profile, back. Right: three head and shoulders close-ups, front, three-quarter facing left, back of head'
+      : 'face close-up on the left, front view, side view, back view, full body, standing';
+    return ['reference sheet, character turnaround, multiple views, solo',views,'simple background, white background, no text',
       tags,keepAccessories?'same hair ornaments and jewelry as in the portrait, consistent accessory details':'unadorned hair, simple styling',description].filter(Boolean).join(', ');
   }
   const accessories=keepAccessories
     ? '逐一保留头像里可见的发饰、头饰、耳饰和其他首饰。各视图和面部特写保持相同的佩戴位置、左右方向、颜色、材质和数量，没有的不要添加。'
     : '省去临时头饰和首饰。';
-  return '按参考头像绘制一张横向 3:2 角色设定图。左侧约三分之一为清晰正面头肩特写，右侧依次为同一人等比例的正面、侧面、背面全身图。三视图自然站立、脚底对齐，发顶到鞋底完整可见。'+
+  const views=six
+    ? '同一人共六个视图，横向排成一行，不分上下排。左侧依次为正面、朝左的侧面、背面全身图。右侧依次为正面、向左转约45度、背面三张头肩特写，最后一张只展示后脑和发型。特写略宽，完整保留头顶和肩颈。'
+    : '左侧约三分之一为清晰正面头肩特写，右侧依次为同一人等比例的正面、侧面、背面全身图。';
+  return '按参考头像绘制一张横向'+(six?'宽幅':' 3:2 ')+'角色设定图。'+views+'全身三视图等比例自然站立、脚底对齐，发顶到鞋底完整可见。'+
     '严格保留头像的画风、五官、年龄感、发色、瞳色和辨识特征，各视角身材和发长一致。白底、均匀光线，无文字、水印、分格线、道具或额外人物。'+
     '服装要求：'+clothes+'。各视图穿同一套衣服，面部特写的衣领与全身图一致。'+accessories+'如有冲突，以明确的补充设定为准。\n'+description;
 }
 
-export function imagePrompt({participants,description,references,sheet}) {
-  if (sheet) return description;
+export function imagePrompt({participants,description,references,sheetLayout}) {
+  if (sheetLayout) return description;
   return [
     ...references.map(({name,source},i)=>'参考图 '+(i+1)+' 对应「'+name+'」，'+(source==='sheet'
       ? '图中各视角都是同一人，只画一次。参考其五官、脸型、发长、体型与身材比例，不复制多视图、排版、文字和底色。'

@@ -1,5 +1,5 @@
-import { buildAvatarKey } from "./context.js?v=2.44.2";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.44.2";
+import { buildAvatarKey } from "./context.js?v=2.45.0";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.45.0";
 
 // A reserved portrait variant travels with the base avatar during sync, rename,
 // export and deletion. Keep the existing storage ID for synced portraits.

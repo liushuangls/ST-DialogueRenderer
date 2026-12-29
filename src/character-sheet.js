@@ -1,13 +1,13 @@
-import { designPhoto } from "./appearance-ai.js?v=2.44.2";
-import { ask, chosenProfile, readAnswer } from "./ai-connection.js?v=2.44.2";
-import { GLOBAL_CHAR_ID, getCurrentContext } from "./context.js?v=2.44.2";
-import { imageProfiles, modelLabel } from "./image-routes.js?v=2.44.2";
-import { portraitCopy } from "./image-utils.js?v=2.44.2";
-import { hasPortraitBook, portraitLore } from "./portrait-lore.js?v=2.44.2";
-import { CHARACTER_SHEET } from "./portrait-reference.js?v=2.44.2";
-import { nameKey } from "./role-rules.js?v=2.44.2";
-import { icon } from "./panel-view.js?v=2.44.2";
-import { naiModelLabel } from "./nai-templates.js?v=2.44.2";
+import { designPhoto } from "./appearance-ai.js?v=2.45.0";
+import { ask, chosenProfile, readAnswer } from "./ai-connection.js?v=2.45.0";
+import { GLOBAL_CHAR_ID, getCurrentContext } from "./context.js?v=2.45.0";
+import { imageProfiles, modelLabel } from "./image-routes.js?v=2.45.0";
+import { portraitCopy } from "./image-utils.js?v=2.45.0";
+import { hasPortraitBook, portraitLore } from "./portrait-lore.js?v=2.45.0";
+import { CHARACTER_SHEET } from "./portrait-reference.js?v=2.45.0";
+import { nameKey } from "./role-rules.js?v=2.45.0";
+import { icon } from "./panel-view.js?v=2.45.0";
+import { naiModelLabel } from "./nai-templates.js?v=2.45.0";
 
 async function sheetDetails(ctx,profile,{tags,goal,nai,image,keepAccessories,outfit},signal) {
   if (!nai) return [tags && '已保存的外貌档案：'+tags,goal && '补充设定：'+goal].filter(Boolean).join('\n') || '沿用原头像中的人物形象。';
@@ -23,26 +23,26 @@ async function sheetDetails(ctx,profile,{tags,goal,nai,image,keepAccessories,out
   return result.trim();
 }
 
+function sheetDiagram(six) {
+  const body='<circle cy="9" r="7"/><path d="M-7 18Q0 15 7 18L14 39H10L6 27L5 62H1L0 41L-2 62H-6L-6 27L-10 39H-14Z"/>';
+  const views='<g transform="translate(15)">'+body+'</g>'+
+    '<path d="M46 2a7 7 0 0 0-7 7l-3 4h3v3h4v2q-7 7-3 18l2 22-6 4h13l3-25-2-13-3-7A8 8 0 0 0 46 2Z"/>'+
+    '<g transform="translate(75)" opacity=".7">'+body+'</g>';
+  const head='<circle cy="21" r="11"/><path d="M-16 50a16 16 0 0 1 32 0Z"/>';
+  const faces=six
+    ? '<g transform="translate(114)">'+head+'</g><g transform="translate(150)"><path d="M0 10a11 11 0 0 0-11 11l-3 4h4v5l6 2v5h10v-7A11 11 0 0 0 0 10Z"/><path d="M-15 50a15 15 0 0 1 30 0Z"/></g><g transform="translate(186)" opacity=".7">'+head+'</g>'
+    : '<g transform="translate(52 -13) scale(1.46)">'+head+'</g>';
+  return '<svg viewBox="0 0 206 64" fill="currentColor" aria-hidden="true"><g transform="translate('+(six?0:100)+')">'+views+'</g>'+faces+'</svg>';
+}
+
 export function bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfile,check,perform,message,update}) {
   const {root,signal}=view;
   const {db,imageService:service,document:doc}=panel;
   const pane=root.querySelector('#bam-design-sheet');
   pane.innerHTML=`
     <div class="bam-portrait-form">
-      <div class="bam-sheet-preview">
-        <button class="bam-sheet-zoom" type="button" aria-label="查看设定图大图" hidden><img alt="角色设定图"></button>
-        <div class="bam-sheet-empty">
-          <svg viewBox="0 0 320 112" aria-hidden="true" fill="currentColor">
-            <rect x="0" y="0" width="111" height="112" rx="10" opacity=".09"/>
-            <circle cx="55" cy="40" r="22"/><path d="M16 99q5-32 39-32t40 32z"/>
-            <path d="M153 28q-12 0-15 9l-7 27 6 2 8-23-2 22 2 39h7l3-35 3 35h7l2-39-2-22 8 23 6-2-7-27q-3-9-15-9z"/>
-            <circle cx="155" cy="16" r="10"/>
-            <path d="M219 6q-11 0-10 10l-4 5h4q0 6 6 5l-1 5q-7 8-5 14l3 11q-7 7-2 21l4 22-7 5h16l4-39-3-19q5-17-3-18v-4q13-15-2-18z"/>
-            <path d="M279 28q-12 0-15 9l-7 27 6 2 8-23-2 22 2 39h7l3-35 3 35h7l2-39-2-22 8 23 6-2-7-27q-3-9-15-9z"/>
-            <circle cx="281" cy="16" r="10"/>
-          </svg>
-          <small>面部特写　·　正面　·　侧面　·　背面</small>
-        </div>
+      <div class="bam-sheet-preview" hidden>
+        <button class="bam-sheet-zoom" type="button" aria-label="查看设定图大图"><img alt="角色设定图"></button>
         <div class="bam-line"><strong class="bam-grow"></strong><button class="bam-sheet-remove bam-danger" type="button" hidden>移除</button></div>
       </div>
       <div class="bam-sheet-actions">
@@ -52,6 +52,11 @@ export function bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfi
       </div>
       <small class="bam-sheet-usage"></small>
       <div class="bam-sheet-form">
+        <strong id="bam-sheet-layout-label">生成版式</strong>
+        <div class="bam-sheet-layout" role="group" aria-labelledby="bam-sheet-layout-label">
+          <button type="button" value="six" aria-pressed="true">${sheetDiagram(true)}六格<small>全身三视图＋头肩三视图</small></button>
+          <button type="button" value="four" aria-pressed="false">${sheetDiagram(false)}四格<small>面部大特写＋全身三视图</small></button>
+        </div>
         <label>设定图模型<select class="bam-sheet-model"></select></label>
         <small class="bam-sheet-alert" role="status" hidden></small>
         <label>设定图服装<select class="bam-sheet-outfit">
@@ -71,6 +76,10 @@ export function bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfi
       <small class="bam-sheet-hint"></small>
     </div>`;
   const find=s=>pane.querySelector(s);
+  const layouts=pane.querySelectorAll('.bam-sheet-layout button');
+  for (const button of layouts) button.onclick=()=>{
+    for (const option of layouts) option.setAttribute('aria-pressed',String(option===button));
+  };
   const outfit=find('.bam-sheet-outfit'),accessories=find('.bam-sheet-accessories input');
   const vision=find('.bam-sheet-vision'),scan=vision.querySelector('input');
   const model=find('.bam-sheet-model'),goal=find('textarea'),tags=find('.bam-sheet-tags input');
@@ -127,7 +136,7 @@ export function bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfi
     current=await readSheet();
     check();
     const config=service.config;
-    if (config.api?.characterSheets && service.avatarEnabled && portrait.sourceAvatar && !portrait.shared && config.references) await loadModels(config);
+    if (config.api?.characterSheets && config.api.sheetLayouts && service.avatarEnabled && portrait.sourceAvatar && !portrait.shared && config.references) await loadModels(config);
     check();
     loaded=true;
   }
@@ -137,11 +146,11 @@ export function bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfi
     if (!visible) return;
     const cfg=service.config;
     const url=draft?.url || current;
-    zoom.hidden=!url;
+    find('.bam-sheet-preview').hidden=!url;
+    for (const button of layouts) button.disabled=busy;
     if (url && img.getAttribute('src')!==url) img.src=url;
     if (!url) img.removeAttribute('src');
-    find('.bam-sheet-empty').hidden=!!url;
-    find('.bam-sheet-preview strong').textContent=draft?.label || (current?(portrait.shared?'全局设定图':'当前设定图'):'未设置角色设定图');
+    find('.bam-sheet-preview strong').textContent=draft?.label || (portrait.shared?'全局设定图':'当前设定图');
     remove.hidden=!draft && (!current || portrait.shared);
     remove.textContent=draft?'放弃预览':'移除';
     const writable=!!portrait.url && !portrait.shared;
@@ -152,7 +161,7 @@ export function bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfi
     find('.bam-sheet-upload').disabled=find('.bam-sheet-pick').disabled=!loaded || !writable;
     const blocked=sourceIssue || (!portrait.sourceAvatar?'简单头像和 GIF 不能用于生成，请上传或从图库选择设定图。':
       !panel.getSettings().masterEnabled || !panel.getSettings().imagesEnabled?'开启绘境和剧情图片模块后可生成设定图。':
-      !cfg.api?.characterSheets?'请更新绘境服务端后再生成设定图。':
+      (!cfg.api?.characterSheets || !cfg.api.sheetLayouts)?'请更新绘境服务端后再生成设定图。':
       !service.avatarEnabled || !cfg.references?'在图库开启 AI 生图和人物参考图后，可根据头像生成。':
       revision!==cfg.api.revision?'生图设置已变化，请切换页面重新加载。':
       !model.value?'请先在图库配置可用的生图模型。':'');
@@ -208,6 +217,7 @@ export function bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfi
   });
   make.onclick=()=>perform(async()=>{
     const choice=route(),url=portrait.sourceAvatar;
+    const sheetLayout=find('.bam-sheet-layout [aria-pressed=true]').value;
     if (!choice || !url || portrait.shared || (outfit.value==='custom' && !goal.value.trim())) {
       throw new Error('请确认头像、模型和服装要求。');
     }
@@ -231,10 +241,10 @@ export function bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfi
     const description=await sheetDetails(ctx,chosenProfile(ctx,panel.getSettings()),details,deadline);
     await verify();
     message('正在生成设定图…');
-    const blob=await service.generateSheet({name,description,url,card,sheetRoute:choice,
+    const blob=await service.generateSheet({name,description,url,card,sheetRoute:choice,sheetLayout,
       outfit:details.outfit,keepAccessories:details.keepAccessories},signal,message);
     check();
-    await preview(blob,'已存入图库');
+    await preview(blob,(sheetLayout==='six'?'六格':'四格')+'设定图 · 已存入图库');
   });
   async function write(next) {
     await portrait.guardAvatar();

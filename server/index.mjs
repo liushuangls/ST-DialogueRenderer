@@ -181,20 +181,23 @@ export function registerImages(router,readSecret,options={}) {
   }
 
   route('post','/character-sheet',async(scope,req,res)=>{
-    const {name,card:rawCard,revision,sheetRoute,references,description}=req.body || {};
+    const {name,card:rawCard,revision,sheetRoute,sheetLayout='six',references,description}=req.body || {};
     const card=rawCard==='global' ? 'global' : cardScope(rawCard);
     if (!card || typeof name!=='string' || !name.trim() || name.length>128 || /[|<>\r\n]/.test(name)
       || !sheetRoute || !Array.isArray(references) || references.length!==1 || references[0]?.source!=='avatar') {
       throw new RequestError(400,'角色设定图需要一个角色和对应的头像');
     }
+    if (!['four','six'].includes(sheetLayout)) throw new RequestError(400,'设定图版式无效，请选择四格或六格');
     const {provider,connection,format,public:state}=await connections.avatar(scope,{revision,avatarRoute:sheetRoute});
     const input=parseInput({description,participants:[name.trim()],references},state.references);
     input.frame='landscape';
-    input.size='1536x1024';
-    input.sheet=true;
-    input.description=sheetDescription(req.body,format);
+    input.sheetLayout=sheetLayout;
+    // GPT Image 1 only supports a fixed 3:2 landscape canvas, even for six views.
+    const wide=sheetLayout==='six' && !/^gpt-image-1(?:[.-]|$)/i.test(connection.model);
+    input.size=wide?'1536x864':'1536x1024';
+    input.description=sheetDescription(req.body,format,sheetLayout);
     if (format==='novelai') connection.naiSameOutfit=req.body.outfit==='original';
-    return queuePortrait(scope,req,res,provider,connection,input,{type:'sheet',card,format,description});
+    return queuePortrait(scope,req,res,provider,connection,input,{type:'sheet',card,format,description,sheetLayout});
   });
 
   route('post','/appearance-preview',async(scope,req,res)=>{
