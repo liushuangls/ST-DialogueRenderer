@@ -49,9 +49,37 @@ function failureMessage(status,data,withReference) {
   }
 }
 
-export function imagePrompt({participants,description,references}) {
+const sheetOutfits={
+  basic:['简洁不透的浅色圆领短袖、深色直筒长裤和平底鞋','simple casual outfit, light crew neck t-shirt, dark straight trousers, flat shoes'],
+  original:['沿用头像中的原有衣装，保留领口、配色、面料和图案，合理补全头像看不到的下装与鞋子','same outfit as the portrait, matching neckline, fabric, pattern and colors'],
+  dress:['按角色气质设计一套精致的连衣裙与配套鞋履，突出合适的剪裁和自然裙摆，颜色和材质与人物协调','elegant dress, flowing skirt, refined tailoring, delicate fabric, matching shoes'],
+  styled:['根据人物气质、发色和瞳色设计一套有辨识度的精致穿搭和鞋履，兼顾协调配色、面料层次、剪裁和细节','fashionable coordinated outfit, refined tailoring, layered fabrics, harmonious colors, matching shoes'],
+  custom:['依照补充设定中的服装要求搭配整套衣服和鞋履',''],
+};
+
+export function sheetDescription({outfit='basic',keepAccessories=false,description},format) {
+  if (typeof outfit!=='string' || !Object.hasOwn(sheetOutfits,outfit) || typeof keepAccessories!=='boolean') {
+    throw new RequestError(400,'设定图服装或配饰选项无效');
+  }
+  const [clothes,tags]=sheetOutfits[outfit];
+  if (format==='novelai') {
+    return ['reference sheet, character turnaround, multiple views, solo, face close-up on the left, front view, side view, back view, full body, standing, simple background, white background, no text',
+      tags,keepAccessories?'same hair ornaments and jewelry as in the portrait, consistent accessory details':'unadorned hair, simple styling',description].filter(Boolean).join(', ');
+  }
+  const accessories=keepAccessories
+    ? '逐一保留头像里可见的发饰、头饰、耳饰和其他首饰。各视图和面部特写保持相同的佩戴位置、左右方向、颜色、材质和数量，没有的不要添加。'
+    : '省去临时头饰和首饰。';
+  return '按参考头像绘制一张横向 3:2 角色设定图。左侧约三分之一为清晰正面头肩特写，右侧依次为同一人等比例的正面、侧面、背面全身图。三视图自然站立、脚底对齐，发顶到鞋底完整可见。'+
+    '严格保留头像的画风、五官、年龄感、发色、瞳色和辨识特征，各视角身材和发长一致。白底、均匀光线，无文字、水印、分格线、道具或额外人物。'+
+    '服装要求：'+clothes+'。各视图穿同一套衣服，面部特写的衣领与全身图一致。'+accessories+'如有冲突，以明确的补充设定为准。\n'+description;
+}
+
+export function imagePrompt({participants,description,references,sheet}) {
+  if (sheet) return description;
   return [
-    ...references.map(({name},i)=>'参考图 '+(i+1)+' 对应「'+name+'」，保持其五官、脸型和核心外貌特征一致。'),
+    ...references.map(({name,source},i)=>'参考图 '+(i+1)+' 对应「'+name+'」，'+(source==='sheet'
+      ? '图中各视角都是同一人，只画一次。参考其五官、脸型、发长、体型与身材比例，不复制多视图、排版、文字和底色。'
+      : '保持其五官、脸型和核心外貌特征一致。')),
     references.length ? '服装、发型、表情、姿态及场景以本次画面描述为准，避免照搬参考图的构图和背景。多人出镜时严格区分各自的外貌特征。' : '',
     participants.length ? '出镜人物为'+participants.join('、')+'。' : '',
     description,

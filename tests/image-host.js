@@ -21,8 +21,8 @@ export function imageHost(context,generate) {
     {id:'gemini',label:'Google Gemini（Nano Banana）',base:'http://cli-proxy-api:8317/v1beta',models:['gemini-nano-banana-3'],host:true},
     {id:'novelai',label:'NovelAI（NAI）',base:'https://image.novelai.net',models:['nai-diffusion-5-full','nai-diffusion-5-curated','nai-diffusion-4-5-full','nai-diffusion-4-5-curated'],host:false},
   ];
-  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false,imageFavorites:true,randomNaiStyle:true,trialGallery:true,trialPortrait:true};
-  const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true,naiStrength:'balanced',naiSameOutfit:false};
+  const preset={format:'openai',formats,base:formats[0].base,source:'host',hasKey:true,revision:'abc',canRestore:false,imageFavorites:true,randomNaiStyle:true,trialGallery:true,trialPortrait:true,characterSheets:true};
+  const settings={api:{...preset},mode:'off',provider:'OpenAI 兼容',model:'gpt-image-2.6-sunburst',models:['gpt-image-2.6-sunburst'],references:true,naiStrength:'balanced',naiSameOutfit:false,naiUseSheet:false};
   context.getRequestHeaders=()=>({'Content-Type':'application/json','X-CSRF-Token':'test-csrf'});
   const previous=globalThis.fetch;
   globalThis.fetch=async (url,options)=>{
@@ -78,7 +78,7 @@ export function imageHost(context,generate) {
       if (api) {
         settings.models=api.models;
         settings.provider=formats.find(f=>f.id===api.format).label;
-        settings.api={formats,format:api.format,base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true,randomNaiStyle:true};
+        settings.api={...preset,formats,format:api.format,base:api.base,source:api.key?'custom':'host',hasKey:true,revision:'def',canRestore:true};
       }
       if (restore) settings.api={...preset};
       if (cardRouting) {
@@ -103,7 +103,8 @@ export function imageHost(context,generate) {
         seed:body.seed,styleId:body.styleId,model:styles.find(t=>t.id===body.styleId)?.model});
       return new Response(blob,{headers:{'X-Huijing-Image-Id':imageId,'X-Huijing-Image-Version':version}});
     }
-    if (url.endsWith('/avatar')) {
+    if (url.endsWith('/avatar') || url.endsWith('/character-sheet')) {
+      const sheet=url.endsWith('/character-sheet');
       requests.push({url,options,body});
       const version=String(requests.length);
       const response=await generate?.(requests.length) ?? await previous('/assets/portraits/anime03.webp');
@@ -111,9 +112,9 @@ export function imageHost(context,generate) {
       const blob=await response.blob();
       const imageId=version.padStart(64,'0');
       portraits.set(imageId,blob);
-      pictures.set(imageId,{id:imageId,type:'avatar',version,fileSize:blob.size,card:body.card,time:Date.now(),model:settings.model,
-        description:body.description,participants:body.participants,prompt:body.description,
-        format:body.avatarRoute?.format ?? settings.api.format,avatarAppearance:body.avatarAppearance});
+      pictures.set(imageId,{id:imageId,type:sheet?'sheet':'avatar',version,fileSize:blob.size,card:body.card,time:Date.now(),model:body.sheetRoute?.model || settings.model,
+        description:body.description,participants:sheet?[body.name]:body.participants,prompt:body.description,
+        format:body.sheetRoute?.format ?? body.avatarRoute?.format ?? settings.api.format,avatarAppearance:body.avatarAppearance});
       return new Response(blob,{headers:{'X-Huijing-Image-Id':imageId,'X-Huijing-Image-Version':version}});
     }
     if (url.endsWith('/favorite')) {

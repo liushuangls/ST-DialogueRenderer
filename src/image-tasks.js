@@ -1,7 +1,7 @@
-import { imageErrorMessage } from "./image-service.js?v=2.43.1";
+import { imageErrorMessage } from "./image-service.js?v=2.44.0";
 
 const labels={queued:'排队中',running:'生成中',failed:'失败',done:'已完成',cancelled:'已取消'};
-const types={avatar:'头像',story:'剧情配图',trial:'外貌试画'};
+const types={sheet:'角色设定图',avatar:'头像',story:'剧情配图',trial:'外貌试画'};
 
 export function openImageTasks(panel,cardName,modelName) {
   const view=panel.gallery.overlay('生成任务');

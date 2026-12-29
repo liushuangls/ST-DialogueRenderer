@@ -9,9 +9,10 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { portraitDownload, portraitReference, toWebP } from './webp.mjs';
 import { imageConnections } from './connection.mjs';
 import { publicError, RequestError } from './errors.mjs';
+import { sheetDescription } from './image-request.mjs';
 import { createImageQueue, registerImageTasks, registerImageResults } from './image-queue.mjs';
 
-const WEBP_QUALITY = {story:95,avatar:98};
+const WEBP_QUALITY = {story:95,avatar:98,sheet:98};
 
 export const info = {id:'huijing-images',name:'绘境 · 剧情图片',description:'按酒馆账号转发生图请求、保存图片和共享生图设置'};
 async function readJSON(path) {
@@ -52,7 +53,7 @@ function parseInput(body,allowReferences) {
     }
     const bytes = Buffer.from(ref.data,'base64');
     if (bytes.length > 2097152) throw new RequestError(413,'参考图请控制在 2 MB 以内');
-    const source=['avatar','portrait','gallery','custom'].includes(ref.source)?ref.source:'image';
+    const source=['avatar','portrait','gallery','custom','sheet'].includes(ref.source)?ref.source:'image';
     const galleryId=source==='gallery' && typeof ref.galleryId==='string' && /^[a-f0-9]{64}$/.test(ref.galleryId) ? ref.galleryId : undefined;
     return {name:ref.name,bytes,mime:mime(bytes),source,galleryId};
   });
@@ -167,7 +168,7 @@ export function registerImages(router,readSecret,options={}) {
     }
   }
 
-  // Both preview paths publish a new, independent gallery item before returning
+  // All preview paths publish a new, independent gallery item before returning
   // the image. Closing the browser only ends polling, not the gallery write.
   function queuePortrait(scope,req,res,provider,connection,input,details) {
     const id=randomBytes(32).toString('hex');
@@ -175,9 +176,26 @@ export function registerImages(router,readSecret,options={}) {
     const job=enqueue(scope.dir,connection,async()=>{
       const bytes=await renderAndSave(path,provider,connection,input,{type:'avatar',...details});
       return {bytes,id,version:(await result(path)).version};
-    },{type:details.trial?'trial':'avatar',card:details.card,participants:input.participants});
+    },{type:details.trial?'trial':details.type ?? 'avatar',card:details.card,participants:input.participants});
     return deliver(scope.dir,job,req.body.poll,res);
   }
+
+  route('post','/character-sheet',async(scope,req,res)=>{
+    const {name,card:rawCard,revision,sheetRoute,references,description}=req.body || {};
+    const card=rawCard==='global' ? 'global' : cardScope(rawCard);
+    if (!card || typeof name!=='string' || !name.trim() || name.length>128 || /[|<>\r\n]/.test(name)
+      || !sheetRoute || !Array.isArray(references) || references.length!==1 || references[0]?.source!=='avatar') {
+      throw new RequestError(400,'角色设定图需要一个角色和对应的头像');
+    }
+    const {provider,connection,format,public:state}=await connections.avatar(scope,{revision,avatarRoute:sheetRoute});
+    const input=parseInput({description,participants:[name.trim()],references},state.references);
+    input.frame='landscape';
+    input.size='1536x1024';
+    input.sheet=true;
+    input.description=sheetDescription(req.body,format);
+    if (format==='novelai') connection.naiSameOutfit=req.body.outfit==='original';
+    return queuePortrait(scope,req,res,provider,connection,input,{type:'sheet',card,format,description});
+  });
 
   route('post','/appearance-preview',async(scope,req,res)=>{
     const {subject,tags,seed,name,trial}=req.body || {};
@@ -274,8 +292,8 @@ export function registerImages(router,readSecret,options={}) {
     const input = parseInput(body,state.references);
     if ((state.routes || state.api.cardRoutes[card] || body.format) && body.format!==format) throw new RequestError(409,'生图接口已切换，请刷新后再试');
     storyOptions(body,input,connection);
-    if (body.replace && (await galleryItem(scope.dir,body.id))?.type === 'avatar') {
-      throw new RequestError(409,'无法用剧情配图覆盖头像，请更新绘境后重新生成');
+    if (body.replace && ['avatar','sheet'].includes((await galleryItem(scope.dir,body.id))?.type)) {
+      throw new RequestError(409,'无法用剧情配图覆盖头像或设定图，请更新绘境后重新生成');
     }
     const current = await result(path);
     if (running.has(path)) return pending();

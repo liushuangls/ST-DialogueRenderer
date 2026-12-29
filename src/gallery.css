@@ -7,6 +7,10 @@
 #bam-panel .bam-gallery-switches { display:flex; gap:7px; margin-bottom:8px }
 #bam-panel .bam-gallery-switches .bam-gallery-types { margin:0; flex:1; min-width:0 }
 #bam-panel .bam-gallery-switches .bam-gallery-types button { white-space:nowrap }
+@media(max-width:420px) {
+  #bam-panel .bam-gallery-switches .bam-gallery-types button { padding:0 2px; font-size:12px; flex:auto }
+  #bam-panel .bam-gallery-switches .bam-gallery-favorites { font-size:0; gap:0; min-width:40px }
+}
 #bam-panel .bam-gallery-switches .bam-gallery-favorites { gap:4px; padding:0 10px; white-space:nowrap }
 #bam-panel .bam-gallery-favorites .bd-symbol { width:16px; height:16px }
 #bam-panel .bam-tool-head .bd-image-favorite { width:var(--hit); padding:0; border:0; color:var(--muted) }

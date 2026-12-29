@@ -1,21 +1,21 @@
-import { openImageTasks } from "./image-tasks.js?v=2.43.1";
-import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.43.1";
-import { portraitCopy } from "./image-utils.js?v=2.43.1";
-import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.43.1";
-import { editImage } from "./image-editor.js?v=2.43.1";
-import { naiModelLabel } from "./nai-templates.js?v=2.43.1";
-import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.43.1";
-import { canonicalName } from "./role-rules.js?v=2.43.1";
-import { IMAGE_REFERENCE } from "./portrait-reference.js?v=2.43.1";
-import { bindPortraitTags, editableProfile, galleryAppearance } from "./portrait-tags.js?v=2.43.1";
-import { icon } from "./panel-view.js?v=2.43.1";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.43.1";
-import { icon as storyIcon } from "./story-cards.js?v=2.43.1";
+import { openImageTasks } from "./image-tasks.js?v=2.44.0";
+import { bindAvatarRedraw, showParameters } from "./image-details.js?v=2.44.0";
+import { portraitCopy } from "./image-utils.js?v=2.44.0";
+import { imageErrorMessage, pictureUrl, thumbnailUrl } from "./image-service.js?v=2.44.0";
+import { editImage } from "./image-editor.js?v=2.44.0";
+import { naiModelLabel } from "./nai-templates.js?v=2.44.0";
+import { getCurrentContext, getCurrentCharId, GLOBAL_CHAR_ID, storyCardScope } from "./context.js?v=2.44.0";
+import { canonicalName } from "./role-rules.js?v=2.44.0";
+import { CHARACTER_SHEET, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.44.0";
+import { bindPortraitTags, editableProfile, galleryAppearance } from "./portrait-tags.js?v=2.44.0";
+import { icon } from "./panel-view.js?v=2.44.0";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.44.0";
+import { icon as storyIcon } from "./story-cards.js?v=2.44.0";
 
 const formatTime = time=>new Date(time).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const people = item=>item.participants.join('、');
 const trialName = item=>item.trial==='original' ? '原档案' : item.trial==='proposal' ? '新方案' : '';
-const typeName = item=>trialName(item) ? '生成头像 · 试画'+trialName(item) : item.type==='avatar' ? '生成头像' : '剧情配图';
+const typeName = item=>trialName(item) ? '生成头像 · 试画'+trialName(item) : item.type==='sheet' ? '角色设定图' : item.type==='avatar' ? '生成头像' : '剧情配图';
 function modelName(id) {
   if (id==='-') return '未记录模型';
   if (id.startsWith('nai-diffusion-')) return 'NAI '+naiModelLabel(id);
@@ -47,12 +47,12 @@ function selectOptions(select,items,selected) {
   if (items.some(([key])=>key===selected)) select.value = selected;
 }
 
-async function readPicture(item) {
+async function readPicture(item,sheet=false) {
   const response = await fetch(pictureUrl(item),{cache:'no-store',credentials:'same-origin',redirect:'error'});
   if (!response.ok) throw new Error('无法读取图片，请刷新图库');
   const blob = await response.blob();
   if (blob.type !== 'image/webp' || !blob.size) throw new Error('图片格式无效');
-  return portraitCopy(blob);
+  return portraitCopy(blob,sheet?1536:1024);
 }
 
 export function bindGallery(panel) {
@@ -113,6 +113,7 @@ export function bindGallery(panel) {
           <button type="button" value="all" aria-pressed="true">全部</button>
           <button type="button" value="story" aria-pressed="false">剧情配图</button>
           <button type="button" value="avatar" aria-pressed="false">生成头像</button>
+          <button type="button" value="sheet" aria-pressed="false">设定图</button>
         </div>
         <button type="button" class="bam-gallery-favorites" aria-label="只看收藏" aria-pressed="false" hidden>收藏</button>
       </div>
@@ -157,7 +158,8 @@ export function bindGallery(panel) {
     const favorites=root.querySelector('.bam-gallery-favorites');
     favorites.prepend(storyIcon(doc,'star'));
     const favoritesOnly=()=>favorites.getAttribute('aria-pressed')==='true';
-    let type = 'all';
+    let type = picker?.sheet && service.config.api?.characterSheets ? 'sheet' : 'all';
+    for (const button of types) button.setAttribute('aria-pressed',String(button.value===type));
     let revision = 0;
     const choose=root.querySelector('.bam-gallery-select');
     const toolbar=root.querySelector('.bam-gallery-batch');
@@ -199,7 +201,7 @@ export function bindGallery(panel) {
       removeSelected.onclick=async()=>{
         if (!selected.size || deleting || grid.inert) return;
         const items=Array.from(selected.values(),({id,version})=>({id,version}));
-        if (!doc.defaultView.confirm('从所有设备的图库删除选中的 '+items.length+' 张图片？此操作无法撤销。剧情图片将只显示描述，已设置的头像和参考图会保留。')) return;
+        if (!doc.defaultView.confirm('从所有设备的图库删除选中的 '+items.length+' 张图片？此操作无法撤销。剧情图片将只显示描述，已设置的头像、设定图和专属参考图会保留。')) return;
         deleting=true;
         root.inert=true;
         const counts={deleted:0,busy:0,changed:0,failed:0};
@@ -241,12 +243,13 @@ export function bindGallery(panel) {
       caption.textContent=album.total+' 张';
       if (choose) choose.disabled=!album.items.length;
       status.textContent=album.items.length ? '' : favoritesOnly() ? '当前筛选下没有收藏的图片。'
-        : cards.options.length>1 ? '没有符合条件的图片' : '生成的剧情配图和头像会自动保存在这里。';
+        : type==='sheet' ? '没有符合条件的设定图。可在「角色设置 → 形象设计」中生成。'
+        : cards.options.length>1 ? '没有符合条件的图片' : '生成的剧情配图、头像和设定图会自动保存在这里。';
     }
     async function toggleFavorite(item) {
       const current=revision;
       await service.toggleFavorite(item);
-      if (item.type!=='avatar') panel.onImagesChanged(false);
+      if (item.type==='story') panel.onImagesChanged(false);
       if (!root.isConnected || current!==revision) return;
       const index=album.items.indexOf(item);
       const cell=grid.children[index];
@@ -285,7 +288,7 @@ export function bindGallery(panel) {
         label.textContent = people(item) || cardName(item.card);
         if (type==='all' && item.type==='avatar') label.className = 'bam-gallery-avatar';
         const date = doc.createElement('small');
-        date.textContent = (trialName(item) ? trialName(item)+' · ' : '')+formatTime(item.time);
+        date.textContent = (item.type==='sheet' ? '设定图 · ' : trialName(item) ? trialName(item)+' · ' : '')+formatTime(item.time);
         tile.append(image,label,date);
         mark(tile,item);
         tile.onclick = ()=>{
@@ -318,6 +321,7 @@ export function bindGallery(panel) {
     async function load(append=false,revealId,background=false) {
       if (deleting || !root.isConnected || (append && (!album.nextCursor || more.disabled))) return false;
       if (background && (selecting || reload.disabled)) return false;
+      root.querySelector('.bam-gallery-types [value=sheet]').hidden=!service.config.api?.characterSheets;
       if (selecting && !append) setSelecting(false);
       const current = background ? revision : ++revision;
       const query = {type,card:cards.value,actor:actors.value,limit:24,cursor:append ? album.nextCursor : null};
@@ -434,7 +438,7 @@ export function bindGallery(panel) {
         <label class="bam-redraw-model" hidden>再次生成头像<select></select></label>
         <div class="bam-gallery-actions">
           ${picker ? '<button class="bam-primary" data-action="pick">选用此图</button>' : `
-          <button data-action="avatar">设为头像</button><button data-action="reference">设为参考图</button>
+          <button data-action="avatar">设为头像</button><button data-action="reference">设为参考图</button><button data-action="sheet" hidden>设为角色设定图</button>
           <button data-action="download">下载</button><button data-action="parameters" title="下载包含提示词和生成参数的 WebP" hidden>带参数下载</button><button data-action="edit">编辑重绘</button><button data-action="redraw">重新生成</button>
           <button class="bam-danger" data-action="delete">删除</button>`}
         </div>
@@ -499,12 +503,17 @@ export function bindGallery(panel) {
       if (redraw) {
         find('[data-action=parameters]').hidden=item.type!=='avatar' || !service.config.api?.trialGallery;
         avatarOptions(item);
-        redraw.hidden=!!album.onlyStyle;
+        const sheet=item.type==='sheet';
+        find('[data-action=sheet]').hidden=!sheet;
+        find('[data-action=avatar]').hidden=sheet;
+        find('[data-action=reference]').hidden=sheet;
+        redraw.hidden=!!album.onlyStyle || sheet;
         redraw.textContent = item.type==='avatar' ? '再生成一张' : '重新生成';
         redraw.disabled = !service.avatarEnabled || !item.description;
-        find('[data-action=edit]').hidden=!!album.onlyStyle || item.type==='avatar';
+        find('[data-action=edit]').hidden=!!album.onlyStyle || sheet || item.type==='avatar';
         find('[data-action=edit]').disabled=redraw.disabled;
-        if (!item.description) note.textContent = '缺少画面描述，无法重新生成。';
+        if (sheet) note.textContent='设定图用于剧情配图，不改变聊天头像。';
+        else if (!item.description) note.textContent = '缺少画面描述，无法重新生成。';
         else if (!service.avatarEnabled) note.textContent = '开启 AI 生图后可重新生成。';
       }
       find('.bam-scroll').scrollTop = 0;
@@ -585,7 +594,7 @@ export function bindGallery(panel) {
       input.value = picker?.name || item.participants[0] || '';
       input.readOnly = !!picker?.name;
       target.hidden = false;
-      accept.textContent = kind==='avatar' ? '确认设为头像' : '确认设为参考图';
+      accept.textContent = kind==='avatar' ? '确认设为头像' : kind==='sheet' ? '确认设为角色设定图' : '确认设为参考图';
       input.placeholder = kind==='avatar' ? '输入或选择角色名' : '请选择已指定头像的角色';
       compareTags();
       void names().catch(error=>{note.textContent=error.message;});
@@ -607,11 +616,13 @@ export function bindGallery(panel) {
       }
       const profile=tagTarget.profile;
       const existing = await panel.db.get(area,name);
-      if (!existing && intent==='reference') throw new Error('请先为该角色指定头像');
+      if (!existing && intent!=='avatar') throw new Error('请先为该角色指定头像');
       if (existing && intent==='avatar' && !doc.defaultView.confirm('替换「'+name+'」的头像？')) return;
-      if (intent==='reference' && await panel.db.getMoodAvatar(area,name,IMAGE_REFERENCE)
-          && !doc.defaultView.confirm('替换「'+name+'」的专属参考图？')) return;
-      const blob = await readPicture(item);
+      const variant=intent==='sheet'?CHARACTER_SHEET:intent==='reference'?IMAGE_REFERENCE:null;
+      const targetLabel=intent==='sheet'?'角色设定图':intent==='avatar'?'头像':'专属参考图';
+      if (variant && await panel.db.getMoodAvatar(area,name,variant)
+          && !doc.defaultView.confirm('替换「'+name+'」的'+targetLabel+'？')) return;
+      const blob = await readPicture(item,intent==='sheet');
       const meta = await panel._getImageMeta(blob);
       if (!meta.width) throw new Error('图片无法解码');
       if (!root.isConnected) return;
@@ -620,7 +631,7 @@ export function bindGallery(panel) {
       }
       meta.fileName=name+'.webp';
       if (tags) profile.check();
-      if (intent==='reference') await panel.db.addMoodAvatar(area,name,IMAGE_REFERENCE,blob,meta);
+      if (variant) await panel.db.addMoodAvatar(area,name,variant,blob,meta);
       else if (existing) await panel.db.update(area,name,blob,meta);
       else await panel.db.add(area,name,blob,meta);
       panel._requestAvatarAssetPreviewRefresh();
@@ -629,7 +640,7 @@ export function bindGallery(panel) {
         try { await profile.save(tags,false); }
         catch (error) { throw new Error('头像已更新，标签保存未确认。'+error.message); }
       }
-      note.textContent='已为「'+name+'」设置'+(tags?'头像和 NAI 外貌标签':intent==='avatar'?'头像':'生图参考图');
+      note.textContent='已为「'+name+'」设置'+(tags?'头像和 NAI 外貌标签':targetLabel);
       if (picker) {
         view.close(); picker.view.close();
         panel.roles.close();
@@ -641,10 +652,10 @@ export function bindGallery(panel) {
       const action = event.target.closest('button')?.dataset.action;
       if (!action || busy) return;
       if (action==='pick' && picker.assign) return assign('avatar',items[index]);
-      if (action==='avatar' || action==='reference') return assign(action,items[index]);
+      if (action==='avatar' || action==='reference' || action==='sheet') return assign(action,items[index]);
       void perform(async item=>{
         if (action==='pick') {
-          const blob = await readPicture(item);
+          const blob = await readPicture(item,picker.sheet);
           if (!root.isConnected) return;
           view.close(); picker.view.close();
           await picker.selected(blob,item);
@@ -658,8 +669,8 @@ export function bindGallery(panel) {
           const progress=text=>{note.textContent=text;};
           let nextId;
           if (action==='delete') {
-            const warning = avatar ? '从所有设备的图库删除这张头像？' : '从所有设备删除这张图？原消息将只显示描述。';
-            if (!doc.defaultView.confirm(warning+'已设置的头像和参考图会保留。')) return;
+            const warning = item.type==='sheet' ? '从所有设备的图库删除这张设定图？' : avatar ? '从所有设备的图库删除这张头像？' : '从所有设备删除这张图？原消息将只显示描述。';
+            if (!doc.defaultView.confirm(warning+'已设置的头像、设定图和专属参考图会保留。')) return;
             await api('delete',{id:item.id,version:item.version});
           } else if (action==='edit' || (!avatar && service.storyConfig(item.card).routes && !item.rating)) {
             const edits=await editImage(doc,service,item,view.signal);
@@ -676,7 +687,7 @@ export function bindGallery(panel) {
             note.textContent='生成中…';
             nextId = await service.redraw(item,view.signal,choice,progress);
           }
-          if (!avatar) panel.onImagesChanged(false);
+          if (item.type==='story') panel.onImagesChanged(false);
           if (action==='delete') view.close();
           // A redraw starts unstarred. Reveal the result while keeping the other filters.
           else if (root.isConnected) album.revealNewImage();

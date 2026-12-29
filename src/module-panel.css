@@ -93,9 +93,9 @@
 #bam-panel #bam-role-editor :is(form,small[role=status]:not(:empty)) { margin-top:8px }
 #bam-panel .bam-design-heading { padding:10px var(--pad); background:var(--surface); border-bottom:1px solid var(--line) }
 #bam-panel .bam-design-heading .bam-line { max-width:480px; margin:auto }
-#bam-panel .bam-design-heading :is(.bam-design-portrait-tab,.bam-design-open) {
-  border:0; font-size:13px; font-weight:550; color:var(--accent); background:var(--tint); padding-inline:11px;
-}
+#bam-panel .bam-design-tabs { display:flex; max-width:480px; margin:10px auto 0; padding:3px; gap:3px; border-radius:12px; background:var(--soft) }
+#bam-panel .bam-design-tabs button { flex:1; border:0; font-size:13px; font-weight:550; color:var(--muted); background:none; padding-inline:2px; min-width:0; min-height:38px }
+#bam-panel .bam-design-tabs button[aria-pressed=true] { background:var(--surface); color:var(--accent); box-shadow:0 1px 4px #0001 }
 #bam-panel .bam-design-heading .bam-design-name { font-size:17px; overflow-wrap:anywhere }
 #bam-panel .bam-design-heading .bam-design-state { display:block; margin-top:3px }
 #bam-panel .bam-design-heading .bam-design-photo { height:54px; width:54px }

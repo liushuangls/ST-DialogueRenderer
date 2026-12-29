@@ -1,10 +1,11 @@
-import { chosenProfile } from "./ai-connection.js?v=2.43.1";
-import { getCurrentContext } from "./context.js?v=2.43.1";
-import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.43.1";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.43.1";
-import { appearancePlan, reviewTraits } from "./appearance-review.js?v=2.43.1";
-import { bindPortraitTool } from "./portrait-tool.js?v=2.43.1";
-import { icon } from "./panel-view.js?v=2.43.1";
+import { chosenProfile } from "./ai-connection.js?v=2.44.0";
+import { getCurrentContext } from "./context.js?v=2.44.0";
+import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.44.0";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.44.0";
+import { appearancePlan, reviewTraits } from "./appearance-review.js?v=2.44.0";
+import { bindCharacterSheet } from "./character-sheet.js?v=2.44.0";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.44.0";
+import { icon } from "./panel-view.js?v=2.44.0";
 
 export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tagProfile,check:checkRole}) {
   let {tags:existing,locked,local}=tagProfile.current;
@@ -13,7 +14,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
   const view=panel.gallery.overlay('形象设计',()=>{
     if (saving) return false;
     if (busy) return doc.defaultView.confirm('请求还在处理，离开后可能仍会消耗额度。确定离开？');
-    return !(tagsChanged() || portrait.unsaved) || doc.defaultView.confirm('有未保存的形象调整，确定放弃？');
+    return !(tagsChanged() || portrait.unsaved || sheet.unsaved) || doc.defaultView.confirm('有未保存的形象调整，确定放弃？');
   });
   const {root,signal}=view;
   root.classList.add('bam-design');
@@ -24,7 +25,10 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
       <div class="bam-line">
         <button type="button" class="bam-design-photo bam-role-photo" aria-label="查看当前头像">${icon('user')}<img hidden alt="当前头像"></button>
         <div class="bam-grow"><strong class="bam-design-name"></strong><small class="bam-design-state"></small></div>
-        <button type="button" class="bam-design-portrait-tab" aria-controls="bam-design-portrait">返回头像</button>
+      </div>
+      <div class="bam-design-tabs" role="group" aria-label="形象设计内容">
+        <button type="button" class="bam-design-portrait-tab" aria-controls="bam-design-portrait">头像</button>
+        <button type="button" class="bam-design-sheet-tab" aria-controls="bam-design-sheet">角色设定图</button>
         <button type="button" class="bam-design-open" aria-controls="bam-design-labels">外貌档案</button>
       </div>
     </div>
@@ -58,8 +62,11 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
         </div>
       </div>
     </div>
+    <div id="bam-design-sheet" class="bam-scroll" hidden></div>
     <div class="bam-line bam-tool-footer">
       <small role="status" aria-live="polite" class="bam-tool-status"></small>
+      <button type="button" class="bam-sheet-make bam-primary" hidden>生成设定图</button>
+      <button type="button" class="bam-sheet-apply bam-primary" hidden>用作设定图</button>
       <button type="button" class="bam-stop-portraits" hidden>停止后续生成</button>
       <button type="button" class="bam-tool-start bam-primary">生成预览</button>
       <button type="button" class="bam-tool-save bam-primary" hidden>用作头像</button>
@@ -67,7 +74,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
       <button type="button" class="bam-design-apply bam-primary">保存标签</button>
     </div>`);
   const find=s=>root.querySelector(s);
-  const tabs=[find('.bam-design-portrait-tab'),find('.bam-design-open')];
+  const tabs=[find('.bam-design-portrait-tab'),find('.bam-design-open'),find('.bam-design-sheet-tab')];
   const panes=tabs.map(t=>doc.getElementById(t.getAttribute('aria-controls')));
   const status=find('.bam-tool-status'),heading=find('.bam-design-heading');
   const goal=find('.bam-tag-goal'),box=find('.bam-tag-content'),run=find('.bam-design-run');
@@ -92,13 +99,14 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
     else current.removeAttribute('src');
     photo.onclick=()=>url && panel._openImagePreview(url,name);
   }});
+  const sheet=bindCharacterSheet(panel,view,{name,scope,card,portrait,tagProfile,check,perform,message,update});
   function message(text,error=false) {
     status.dataset.state=error?'error':'ok';
     status.textContent=text;
   }
   function update(){
     for (const [i,tab] of tabs.entries()) {
-      tab.hidden=i===page;
+      tab.setAttribute('aria-pressed',String(i===page));
       tab.disabled=busy;
       panes[i].hidden=i!==page;
       panes[i].inert=busy;
@@ -113,19 +121,26 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
     find('.bam-delete-tags').hidden=!local;
     find('.bam-design-reset').disabled=!tagsChanged() && !proposal;
     accept.textContent=proposal?'采用并保存':'保存标签';
-    accept.hidden=page===0;
+    accept.hidden=page!==1;
     accept.disabled=busy || !tagsChanged() || !box.value.trim() || box.value.length>600;
-    refine.hidden=page===0 || !proposal;
+    refine.hidden=page!==1 || !proposal;
     refine.disabled=busy;
     portrait.refresh();
     trial?.update();
+    sheet.refresh(page===2,busy);
     for (const button of root.querySelectorAll('.bam-tool-start,.bam-tool-save')) {
       if (page!==0) button.hidden=true;
       button.disabled ||= busy;
     }
     status.parentElement.hidden=!status.textContent && !status.parentElement.querySelector('button:not([hidden])');
   }
-  for (const [i,tab] of tabs.entries()) tab.onclick=()=>{page=i;message('');update();};
+  for (const [i,tab] of tabs.entries()) tab.onclick=()=>{
+    if (page===i) return;
+    page=i;
+    if (page===2) return perform(sheet.load);
+    message('');
+    update();
+  };
   function check(){
     signal.throwIfAborted();
     checkRole();

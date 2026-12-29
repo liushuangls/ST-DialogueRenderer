@@ -46,11 +46,12 @@ function preferences(input,models,style,previous={}) {
   if (!['off','manual','auto'].includes(input?.mode) || typeof input.references !== 'boolean' || !models.includes(input.model)) {
     throw new RequestError(400,'生图设置或模型无效，请重新加载');
   }
-  const {naiStrength=previous.naiStrength ?? 'balanced',naiSameOutfit=previous.naiSameOutfit ?? false}=input;
-  if (!['free','balanced','strict'].includes(naiStrength) || typeof naiSameOutfit!=='boolean') {
+  const {naiStrength=previous.naiStrength ?? 'balanced',naiSameOutfit=previous.naiSameOutfit ?? false,
+    naiUseSheet=previous.naiUseSheet ?? false}=input;
+  if (!['free','balanced','strict'].includes(naiStrength) || typeof naiSameOutfit!=='boolean' || typeof naiUseSheet!=='boolean') {
     throw new RequestError(400,'NAI 人物参考设置无效，请刷新后重试');
   }
-  return {mode:input.mode,references:input.references,naiStrength,naiSameOutfit,model:input.model,...(style && {styleId:style.id,styleName:style.name})};
+  return {mode:input.mode,references:input.references,naiStrength,naiSameOutfit,naiUseSheet,model:input.model,...(style && {styleId:style.id,styleName:style.name})};
 }
 
 // A route references a saved connection. Never accept a URL or secret from an image request.
@@ -156,7 +157,7 @@ export function imageConnections({readJSON,atomicWrite,readSecret,vault,publicRe
     });
     const cards=cardRules(saved?.cardRoutes);
     const api = {format,formats,base,cardRoutes:cards,imageTasks:true,thumbnails:true,hasKey:!!key,source:own?'custom':original?'host':'none',canRestore:!!original && !!saved?.api,
-      revision,followNaiStyle:true,randomNaiStyle:true,avatarModel:true,imageFavorites:true,trialGallery:true,trialPortrait:true};
+      revision,followNaiStyle:true,randomNaiStyle:true,avatarModel:true,imageFavorites:true,trialGallery:true,trialPortrait:true,characterSheets:true};
     const routes=storyRoutes(saved?.routes);
     // Expose the effective template for redraw, previews and deletion checks. Only the choice is stored.
     const currentStyleId=format==='novelai' ? prefs.styleId : saved?.profiles?.novelai?.styleId;

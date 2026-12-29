@@ -1,4 +1,21 @@
 #bam-panel .bam-design-portrait .bam-portrait-form { gap:11px }
+#bam-panel .bam-sheet-preview {
+  background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden;
+}
+#bam-panel .bam-sheet-preview .bam-line { padding:9px 13px; min-height:44px; border-top:1px solid var(--line) }
+#bam-panel .bam-sheet-empty { display:grid; justify-items:center; gap:10px; padding:16px 8px 12px; color:var(--accent); background:var(--tint) }
+#bam-panel .bam-sheet-empty svg { width:76%; max-width:255px; height:auto; opacity:.72 }
+#bam-panel .bam-sheet-empty small { color:var(--accent) }
+#bam-panel button.bam-sheet-zoom { display:block; width:100%; cursor:zoom-in; border:none; padding:0; background:var(--soft) }
+#bam-panel .bam-sheet-zoom img { display:block; width:100%; height:auto; max-height:min(37dvh,320px); object-fit:contain }
+#bam-panel .bam-sheet-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+#bam-panel .bam-sheet-actions button { min-height:44px; padding:0 4px; font-size:14px; color:var(--accent) }
+#bam-panel .bam-sheet-form { display:grid; gap:8px; grid-template-columns:minmax(0,1fr) }
+#bam-panel .bam-sheet-form select { font-weight:400; text-overflow:ellipsis }
+#bam-panel .bam-sheet-form .bam-line button, #bam-panel .bam-sheet-preview .bam-line button { font-size:13px; border:none; min-height:36px; padding:0 8px }
+#bam-panel .bam-sheet-lore { color:var(--accent); background:var(--tint) }
+#bam-panel .bam-design .bam-portrait-form .bam-sheet-form .bam-toggle { display:flex; padding:10px 12px }
+#bam-panel .bam-tool-footer .bam-sheet-make:not(.bam-primary) { background:var(--tint); color:var(--accent) }
 #bam-panel .bam-source-methods, #bam-panel .bam-pick-actions, #bam-panel .bam-pose {
   display:flex; align-items:center; gap:6px; min-width:0;
 }

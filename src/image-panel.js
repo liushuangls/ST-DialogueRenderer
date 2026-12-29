@@ -1,6 +1,6 @@
-import { storyCardScope } from "./context.js?v=2.43.1";
-import { bindTemplates } from "./nai-templates.js?v=2.43.1";
-import { bindImageRoutes } from "./image-routes.js?v=2.43.1";
+import { storyCardScope } from "./context.js?v=2.44.0";
+import { bindTemplates } from "./nai-templates.js?v=2.44.0";
+import { bindImageRoutes } from "./image-routes.js?v=2.44.0";
 
 export function bindImagePanel(root,panel,onDirty) {
   const service = panel.imageService;
@@ -33,9 +33,11 @@ export function bindImagePanel(root,panel,onDirty) {
     <div class="bam-nai" hidden></div>
     <div class="bam-image-connection">
       <label>模型<select id="bam-image-model"></select></label>
-      <label class="bam-toggle"><span class="bam-grow">使用人物参考图<small>优先用角色的生图参考图，其次用指定头像。都没有时按描述绘制。</small></span>
+      <label class="bam-toggle"><span class="bam-grow">使用人物参考图<small></small></span>
         <input id="bam-image-references" type="checkbox" role="switch" aria-label="用指定头像作参考"></label>
       <div class="bam-nai-reference" hidden>
+        <label class="bam-toggle"><span class="bam-grow">NAI 单人配图优先用设定图<small>关闭时优先用专属参考图，其次用头像。多人仍使用外貌标签。</small></span>
+          <input id="bam-image-sheet" type="checkbox" role="switch"></label>
         <label>NAI 人物参考强度<select id="bam-image-strength">
           <option value="free">自由 · 更灵活的动作和表情</option>
           <option value="balanced">均衡 · 兼顾外貌与动作</option>
@@ -43,7 +45,7 @@ export function bindImagePanel(root,panel,onDirty) {
         </select></label>
         <label class="bam-toggle"><span class="bam-grow">优先沿用参考图服装<small>仅 V5 生效。想给人物换装时建议关闭。</small></span>
           <input id="bam-image-outfit" type="checkbox" role="switch"></label>
-        <small>适用于 NAI 单人配图、头像和标签试画。每张人物参考图额外消耗 5 Anlas。</small>
+        <small>参考强度适用于 NAI 单人配图、设定图、头像和标签试画。每张人物参考图额外消耗 5 Anlas。</small>
       </div>
       <small>同一接口和模型按顺序出图，不同接口或模型可同时生成。由酒馆服务器转发，可能消耗额度。图片以原尺寸高清 WebP 保存。</small>
     </div>
@@ -59,7 +61,7 @@ export function bindImagePanel(root,panel,onDirty) {
   const base = field('base');
   const key = field('key');
   const references = field('references');
-  const strength=field('strength'),outfit=field('outfit');
+  const strength=field('strength'),outfit=field('outfit'),sheet=field('sheet');
   const api = root.querySelector('.bam-image-api');
   const test = root.querySelector('.bam-test-images');
   const reset = root.querySelector('.bam-restore-images');
@@ -104,8 +106,8 @@ export function bindImagePanel(root,panel,onDirty) {
     root.querySelector('.bam-test-hint').textContent=nai ? '测试只验证订阅，不出图。人物参考图按张额外消耗 Anlas。' :
       '测试只读取模型列表，不会出图。也可手动编辑，每行一个模型。点下方「保存设置」后生效。';
     root.querySelector('.bam-image-connection > .bam-toggle small').textContent=nai
-      ? '单人优先用生图参考图，其次用指定头像。多人用各自的文字标签，避免混脸。'
-      : '优先用角色的生图参考图，其次用指定头像。都没有时按描述绘制。';
+      ? '单人按下方设置选择参考图，多人使用外貌标签。'
+      : 'GPT 和 Banana 优先用角色设定图，其次用专属参考图或指定头像。';
     const known=preset && address()===preset.base;
     const host = known && preset.host && (config.api.source==='host' || format.value!==config.api.format);
     const needsKey = !(known && (host || preset.hasKey)) && (!config.api?.hasKey || baseChanged());
@@ -121,7 +123,7 @@ export function bindImagePanel(root,panel,onDirty) {
     routes.update(nai?templates.items:null,templates.active()?.id);
     root.querySelector('.bam-api-title').textContent=field('split').checked?'默认生图 API 与头像':'生图 API 配置';
     const changed = routes.dirty || apiChanged() || mode() !== config.mode || model.value !== config.model || references.checked !== config.references
-      || (strength.value!==(config.naiStrength ?? 'balanced') || outfit.checked!==!!config.naiSameOutfit)
+      || (strength.value!==(config.naiStrength ?? 'balanced') || outfit.checked!==!!config.naiSameOutfit || sheet.checked!==!!config.naiUseSheet)
       || (nai && (templates.editing || templates.active()?.id!==config.styleId));
     root.classList.toggle('bam-dirty',changed);
     for (const input of root.querySelectorAll('input,textarea,select,button')) input.disabled = busy || templates.pending || !!service.error;
@@ -151,6 +153,8 @@ export function bindImagePanel(root,panel,onDirty) {
     references.checked = config.references;
     strength.value=config.naiStrength ?? 'balanced';
     outfit.checked=!!config.naiSameOutfit;
+    sheet.closest('label').hidden=!config.api?.characterSheets;
+    sheet.checked=!!config.naiUseSheet;
     api.hidden = !config.api;
     base.value = config.api?.base || '';
     key.value = '';
@@ -241,6 +245,7 @@ export function bindImagePanel(root,panel,onDirty) {
       if (cardRouting.card!==storyCardScope(service.getContext())) {status.textContent='角色卡已切换，请刷新后再修改。';return;}
       prefs.cardRouting=cardRouting;
     }
+    if (config.api?.characterSheets) prefs.naiUseSheet=sheet.checked;
     if (config.naiStrength!==undefined) Object.assign(prefs,{naiStrength:strength.value,naiSameOutfit:outfit.checked});
     if (isNAI()) prefs.styleId=templates.active()?.id;
     if (apiChanged()) prefs.api = {...draft(),models:list()};

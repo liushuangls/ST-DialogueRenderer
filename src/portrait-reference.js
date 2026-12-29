@@ -1,16 +1,24 @@
-import { buildAvatarKey } from "./context.js?v=2.43.1";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.43.1";
+import { buildAvatarKey } from "./context.js?v=2.44.0";
+import { builtinPortraitByFile } from "./avatar-pool.js?v=2.44.0";
 
 // A reserved portrait variant travels with the base avatar during sync, rename,
 // export and deletion. Keep the existing storage ID for synced portraits.
 export const IMAGE_REFERENCE = 'image-reference';
+export const CHARACTER_SHEET = 'character-sheet';
 
-export async function assignedReference(db,scope,name) {
+export function usableAvatar(avatar) {
+  return !!avatar && avatar.mimeType !== 'image/gif' &&
+    !(avatar.builtinFile && builtinPortraitByFile(avatar.builtinFile).group === 'simple');
+}
+
+export async function assignedReference(db,scope,name,preferSheet=false) {
   const avatar = await db.get(scope,name);
   if (!avatar) return null;
+  if (preferSheet) {
+    const sheet=await db.getMoodAvatarBlobUrl(scope,name,CHARACTER_SHEET);
+    if (sheet) return {url:sheet,sheet:true};
+  }
   const custom = await db.getMoodAvatarBlobUrl(scope,name,IMAGE_REFERENCE);
   if (custom) return {url:custom,custom:true};
-  const simple = avatar.builtinFile && builtinPortraitByFile(avatar.builtinFile).group === 'simple';
-  const usable = !simple && avatar.mimeType !== 'image/gif';
-  return {url:usable ? db._recordUrl(buildAvatarKey(scope,name),avatar) : null,custom:false};
+  return {url:usableAvatar(avatar) ? db._recordUrl(buildAvatarKey(scope,name),avatar) : null,custom:false};
 }

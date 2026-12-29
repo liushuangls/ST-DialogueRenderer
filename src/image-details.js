@@ -1,5 +1,5 @@
-import { imageProfiles } from "./image-routes.js?v=2.43.1";
-import { galleryAppearance } from "./portrait-tags.js?v=2.43.1";
+import { imageProfiles } from "./image-routes.js?v=2.44.0";
+import { galleryAppearance } from "./portrait-tags.js?v=2.44.0";
 
 export function showParameters(list,item,preview) {
   list.replaceChildren();
@@ -11,7 +11,7 @@ export function showParameters(list,item,preview) {
     list.append(key,data);
     return data;
   };
-  const labels={avatar:'角色头像',custom:'专属参考图',gallery:'图库原图',portrait:'头像设计选图',image:'参考图'};
+  const labels={sheet:'角色设定图',avatar:'角色头像',custom:'专属参考图',gallery:'图库原图',portrait:'头像设计选图',image:'参考图'};
   field('接口',{novelai:'NovelAI',openai:'OpenAI 兼容',gemini:'Gemini'}[item.format]);
   field('模型',item.model || '未记录');
   field('分类',item.rating?.toUpperCase());

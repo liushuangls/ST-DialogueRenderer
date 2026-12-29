@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { portraitLore } from "../src/portrait-lore.js?v=2.43.1";
+import { portraitLore } from "../src/portrait-lore.js?v=2.44.0";
 
 test('portrait lore reads the linked profile and aliases without copying chat, disabled entries or unrelated people',async()=>{
   const books={

@@ -1,11 +1,11 @@
-import { assignedReference } from "./portrait-reference.js?v=2.43.1";
-import { STYLE_DEFAULTS, readingSettings } from "./config.js?v=2.43.1";
-import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.43.1";
-import { FontCatalog } from "./fonts.js?v=2.43.1";
+import { assignedReference } from "./portrait-reference.js?v=2.44.0";
+import { STYLE_DEFAULTS, readingSettings } from "./config.js?v=2.44.0";
+import { GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext } from "./context.js?v=2.44.0";
+import { FontCatalog } from "./fonts.js?v=2.44.0";
 
-import { canonicalName } from "./role-rules.js?v=2.43.1";
-import { SETTINGS_KEY } from "./settings.js?v=2.43.1";
-import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.43.1";
+import { canonicalName } from "./role-rules.js?v=2.44.0";
+import { SETTINGS_KEY } from "./settings.js?v=2.44.0";
+import { groupedAvatarPool, pickPoolAvatar, poolPortraitUrl } from "./avatar-pool.js?v=2.44.0";
 
 export class RenderAssets {
   constructor(db, { onError = console.error, fonts = new FontCatalog() } = {}) {
@@ -50,11 +50,11 @@ export class RenderAssets {
     return {charId,primary,shared,scope,groupKey,globalFallback};
   }
 
-  async resolveReference(name) {
+  async resolveReference(name,preferSheet=false) {
     const {charId,primary,shared,globalFallback} = this.portraitIdentity(name);
-    const local = charId ? await assignedReference(this.db,charId,primary) : null;
+    const local = charId ? await assignedReference(this.db,charId,primary,preferSheet) : null;
     if (local || !globalFallback) return local;
-    return assignedReference(this.db,GLOBAL_CHAR_ID,shared);
+    return assignedReference(this.db,GLOBAL_CHAR_ID,shared,preferSheet);
   }
 
   resolve(name) {

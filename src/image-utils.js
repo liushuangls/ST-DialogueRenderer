@@ -1,4 +1,4 @@
-import { STYLE_DEFAULTS } from "./config.js?v=2.43.1";
+import { STYLE_DEFAULTS } from "./config.js?v=2.44.0";
 
 async function compressImage(blob, options = {}) {
   const {
@@ -26,13 +26,13 @@ async function compressImage(blob, options = {}) {
 }
 
 // Keep the full-size source in its original location, and resize only the portrait copy.
-export async function portraitCopy(blob) {
+export async function portraitCopy(blob,maxSide=1024) {
   if (blob.size <= 2097152) return blob;
   if (blob.type==='image/gif') throw new Error('GIF 头像不能超过 2 MB');
   const bitmap = await createImageBitmap(blob);
   try {
     if (!bitmap.width || !bitmap.height || bitmap.width*bitmap.height>32000000) throw new Error('图片尺寸无效或过大');
-    const scale = Math.min(1,1024 / Math.max(bitmap.width,bitmap.height));
+    const scale = Math.min(1,maxSide / Math.max(bitmap.width,bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1,Math.round(bitmap.width*scale));
     canvas.height = Math.max(1,Math.round(bitmap.height*scale));

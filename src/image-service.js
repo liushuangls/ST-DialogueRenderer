@@ -1,8 +1,8 @@
-import { storyCardScope } from "./context.js?v=2.43.1";
-import { contentId } from "./portrait-sources.js?v=2.43.1";
-import { speakerName } from "./role-rules.js?v=2.43.1";
-import { frameFor } from "./appearance.js?v=2.43.1";
-import { storyConfig, storyDraft } from "./story-generation.js?v=2.43.1";
+import { storyCardScope } from "./context.js?v=2.44.0";
+import { contentId } from "./portrait-sources.js?v=2.44.0";
+import { speakerName } from "./role-rules.js?v=2.44.0";
+import { frameFor } from "./appearance.js?v=2.44.0";
+import { storyConfig, storyDraft } from "./story-generation.js?v=2.44.0";
 
 const prefix = '/api/plugins/huijing-images';
 export const pictureUrl = item=>prefix+'/file/'+encodeURIComponent(item.id)+'?v='+encodeURIComponent(item.version);
@@ -80,7 +80,7 @@ export class ImageService {
       credentials:'same-origin',redirect:'error',cache:'no-store',signal,
     });
     if (response.status === 404) throw new Error(route==='appearance-preview'?'请更新绘境服务端，或重新选择试画模板':offline);
-    if ((route==='avatar' || route==='appearance-preview' || route==='image-result') && response.ok && response.status!==202) {
+    if ((route==='avatar' || route==='character-sheet' || route==='appearance-preview' || route==='image-result') && response.ok && response.status!==202) {
       const blob = await response.blob();
       if (blob.type !== 'image/webp' || !blob.size) throw new Error('未收到 WebP 图片，请更新绘境服务端');
       return {blob,id:response.headers.get('X-Huijing-Image-Id'),version:response.headers.get('X-Huijing-Image-Version')};
@@ -138,7 +138,7 @@ export class ImageService {
     if (!/^[a-f0-9]{64}$/.test(ref.digest)) throw new Error('未记录参考图来源');
     let url;
     if (ref.galleryId) url=pictureUrl({id:ref.galleryId,version:ref.digest});
-    else url=await this.db.portraitSourceUrl(ref.digest) || (await this.assets.resolveReference(ref.name))?.url;
+    else url=await this.db.portraitSourceUrl(ref.digest) || (await this.assets.resolveReference(ref.name,ref.source==='sheet'))?.url;
     const missing='找不到生成时使用的原始参考图，图片可能已替换或移除。';
     if (!url) throw new Error(missing);
     const res=await fetch(url,{signal:requestSignal(signal,15000)});
@@ -162,6 +162,18 @@ export class ImageService {
     const result=await pollImage(state,signal,s=>this.post('image-result',{ticket:state.ticket},s),progress,active);
     if (!result.blob) throw new Error('未收到生图结果，请刷新后检查图库');
     return result;
+  }
+
+  async generateSheet({name,description,url,card,sheetRoute,outfit,keepAccessories},signal,progress) {
+    const {api,references}=this.config;
+    if (!api?.characterSheets) throw new Error('请更新绘境服务端后再生成设定图');
+    if (!this.avatarEnabled || !references) throw new Error('请在图库开启 AI 生图和人物参考图');
+    const ref=await imageReference(url,name,requestSignal(signal),'avatar');
+    if (!ref || !sheetRoute || api.revision!==this.config.api?.revision) throw new Error('请重新确认头像和生图设置');
+    const result=await this.previewImage('character-sheet',{card,name,description,sheetRoute,outfit,keepAccessories,references:[ref],
+      revision:api.revision},signal,progress,'正在生成角色设定图…');
+    if (!result.id || !result.version) throw new Error('未确认设定图已保存，请刷新图库检查');
+    return result.blob;
   }
 
   async generateAvatar(name,prompt,url,signal,card,avatarRoute,progress,avatarAppearance) {
@@ -191,8 +203,8 @@ export class ImageService {
     const multiNAI = format==='novelai' && input.participants.length!==1;
     const references = !multiNAI && useReferences && this.config.references
       ? (await Promise.all(input.participants.map(async name=>{
-          const source = await this.assets.resolveReference(name);
-          return imageReference(source?.url,name,signal,source?.custom?'custom':'avatar');
+          const source = await this.assets.resolveReference(name,format!=='novelai' || !!this.config.naiUseSheet);
+          return imageReference(source?.url,name,signal,source?.sheet?'sheet':source?.custom?'custom':'avatar');
         }))).filter(Boolean) : [];
     if (!isCurrent() || this.config.mode === 'off') throw new Error('生图已停止');
     if (this.config.api?.revision!==api?.revision) throw new Error('生图设置已变化，请刷新后重试');
@@ -206,6 +218,7 @@ export class ImageService {
 
   async redraw(item,signal,edits,progress) {
     const {id,version,card,description,participants} = item;
+    if (item.type === 'sheet') throw new Error('请在形象设计中重新生成设定图');
     if (item.type === 'avatar') {
       const created = await this.generateAvatar(participants[0],description,pictureUrl(item),signal,card,edits?.avatarRoute,progress,item.avatarAppearance);
       if (!created.id) throw new Error('未确认新头像已入库，请刷新图库并检查绘境服务端版本');

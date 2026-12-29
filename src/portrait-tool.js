@@ -1,18 +1,17 @@
-import { chosenProfile } from "./ai-connection.js?v=2.43.1";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.43.1";
-import { assignedReference, IMAGE_REFERENCE } from "./portrait-reference.js?v=2.43.1";
-import { builtinPortraitByFile } from "./avatar-pool.js?v=2.43.1";
-import { icon } from "./panel-view.js?v=2.43.1";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.43.1";
-import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.43.1";
-import { portraitParameters } from "../server/nai-metadata.mjs?v=2.43.1";
-import { pickPortrait } from "./pool-picker.js?v=2.43.1";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.43.1";
+import { chosenProfile } from "./ai-connection.js?v=2.44.0";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.44.0";
+import { assignedReference, IMAGE_REFERENCE, usableAvatar } from "./portrait-reference.js?v=2.44.0";
+import { icon } from "./panel-view.js?v=2.44.0";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.44.0";
+import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.44.0";
+import { portraitParameters } from "../server/nai-metadata.mjs?v=2.44.0";
+import { pickPortrait } from "./pool-picker.js?v=2.44.0";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.44.0";
 
-import { bindPortraitModels } from "./portrait-models.js?v=2.43.1";
-import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.43.1";
-import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.43.1";
-import { portraitTop } from "../server/portrait-frame.mjs?v=2.43.1";
+import { bindPortraitModels } from "./portrait-models.js?v=2.44.0";
+import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.44.0";
+import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.44.0";
+import { portraitTop } from "../server/portrait-frame.mjs?v=2.44.0";
 
 // Check the actual WebP, not its file type. Near-opaque alpha values can carry metadata.
 export function transparentEdges(pixels,size) {
@@ -122,7 +121,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
       <small class="bam-portrait-off">开启「图库 → 剧情图片设置 → AI 生图」后，可用中文生成或调整头像。</small>
       <details class="bam-options bam-reference">
         <summary>专属生图参考图 <small></small></summary>
-        <small>用于剧情配图，换头像时保留。先从上方选图或生成预览，再单独设置。</small>
+        <small>换头像时保留。剧情配图若优先采用角色设定图，未设置时才使用此图。先从上方选图或生成预览，再单独设置。</small>
         <div class="bam-line">
           <button type="button" class="bam-ref-show">查看</button>
           <button type="button" class="bam-ref-save">将预览设为参考图</button>
@@ -171,8 +170,7 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     save.hidden=!draft || pane.hidden;
     generate.classList.toggle('bam-primary',!draft);
     const swap=find('.bam-switch-reference');
-    const staticAvatar=avatarUrl && effectiveAvatar?.mimeType!=='image/gif' &&
-      !(effectiveAvatar?.builtinFile && builtinPortraitByFile(effectiveAvatar.builtinFile).group==='simple');
+    const staticAvatar=avatarUrl && usableAvatar(effectiveAvatar);
     const original=draft ? draft.origin : origin;
     swap.hidden=!staticAvatar || !source?.url || (!source.custom && prompt.reference?.url===avatarUrl);
     find('.bam-crop-current').hidden=!staticAvatar || !swap.hidden || prompt.reference?.url!==avatarUrl;
@@ -463,7 +461,8 @@ export function bindPortraitTool(panel,{root,signal},{name,scope,check,perform,m
     await load();
     message('已恢复使用头像。');
   },true);
-  return {load,refresh,adoptTrial,get savedReference(){return source;},
+  return {load,refresh,adoptTrial,guardAvatar,get savedReference(){return source;},
+    get sourceAvatar(){return usableAvatar(effectiveAvatar) ? avatarUrl : null;},
     get url(){return avatarUrl;},get shared(){return shared;},get draftUrl(){return draft?.url;},
     get unsaved(){return candidates.some(item=>!item.generated && !item.savedReference);}};
 }

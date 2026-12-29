@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.43.1";
-import { createExtension } from "../src/extension.js?v=2.43.1";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.43.1";
-import { AvatarDB } from "../src/storage.js?v=2.43.1";
-import { buildColorConfigKey } from "../src/context.js?v=2.43.1";
+import { imageHost } from "./image-host.js?v=2.44.0";
+import { createExtension } from "../src/extension.js?v=2.44.0";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.44.0";
+import { AvatarDB } from "../src/storage.js?v=2.44.0";
+import { buildColorConfigKey } from "../src/context.js?v=2.44.0";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -1066,6 +1066,10 @@ try {
     passes.push('PASS SFW 和 NSFW 各自选择 NAI 随机画风，保留默认模板');
     const refPrefs=document.querySelector('.bam-nai-reference');
     const outfit=refPrefs.querySelector('#bam-image-outfit');
+    const sheets=refPrefs.querySelector('#bam-image-sheet');
+    check(!sheets.checked && sheets.offsetWidth>0,'NAI should default to portrait reference');
+    sheets.click();
+    check(sheets.checked,'NAI sheet switch is unavailable');
     check(fits(refPrefs) && refPrefs.offsetWidth>0 && outfit.getBoundingClientRect().right>refPrefs.getBoundingClientRect().right-10,'NAI reference control layout');
     check(refPrefs.querySelector('select').value==='balanced' && !outfit.checked,'unexpected NAI reference defaults');
     passes.push('PASS NAI 人物参考强度和服装开关窄屏布局');

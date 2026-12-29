@@ -119,7 +119,7 @@ const pageSize = 24;
 function galleryQuery(body) {
   if (body != null && (typeof body !== 'object' || Array.isArray(body))) throw new RequestError(400,'图库查询格式无效');
   const {type='all',card='',actor='',model='',styleId='',favorite=false,cursor=null,limit=pageSize} = body || {};
-  if (!['all','story','avatar'].includes(type) || typeof card !== 'string' || typeof favorite!=='boolean'
+  if (!['all','story','avatar','sheet'].includes(type) || typeof card !== 'string' || typeof favorite!=='boolean'
       || [actor,model,styleId].some(value=>typeof value!=='string' || value.length>128 || /[\r\n]/.test(value))
       || !Number.isInteger(limit) || limit < 1 || limit > pageSize
       || (cursor !== null && (typeof cursor !== 'string' || !/^\d{20}:[a-f0-9]{64}$/.test(cursor)))) {

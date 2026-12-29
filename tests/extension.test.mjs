@@ -1,27 +1,27 @@
-import { IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.43.1";
-import { mergeAppearance } from "../src/appearance.js?v=2.43.1";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.43.1";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.43.1";
-import { portraitDownload } from "../server/webp.mjs?v=2.43.1";
+import { CHARACTER_SHEET, IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.44.0";
+import { mergeAppearance } from "../src/appearance.js?v=2.44.0";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.44.0";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.44.0";
+import { portraitDownload } from "../server/webp.mjs?v=2.44.0";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.43.1";
-import { contentId } from "../src/portrait-sources.js?v=2.43.1";
+import { imageHost } from "./image-host.js?v=2.44.0";
+import { contentId } from "../src/portrait-sources.js?v=2.44.0";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.43.1";
-import { importExplore } from "../src/nai-import.js?v=2.43.1";
-import { AvatarDB } from "../src/storage.js?v=2.43.1";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.43.1";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.43.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.43.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.43.1";
-import { createExtension } from "../src/extension.js?v=2.43.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.43.1";
+import { ImageService } from "../src/image-service.js?v=2.44.0";
+import { importExplore } from "../src/nai-import.js?v=2.44.0";
+import { AvatarDB } from "../src/storage.js?v=2.44.0";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.44.0";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.44.0";
+import { parseDialogueLine } from "../src/protocol.js?v=2.44.0";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.44.0";
+import { createExtension } from "../src/extension.js?v=2.44.0";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.44.0";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.43.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.43.1";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.44.0";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.44.0";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -1084,7 +1084,7 @@ test('clicking an avatar targets its character, aliases share the base image, an
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.43.1");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.44.0");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1437,6 +1437,165 @@ test('image API form keeps edits out of prompts and local settings, tests withou
     assert.match(prompt.value,/@image:/);
     assert.equal(panel.classList.contains('bam-dirty'),false);
   } finally { host.restore(); await f.close(); }
+});
+
+test('sheet priority follows the actual picture route and never replaces the avatar or dedicated reference',async()=>{
+  const f=await fixture(),host=imageHost(f.context);
+  try {
+    const name='林雪',scope=getCurrentCharId(),service=f.app.controller.imageService;
+    const photo=text=>new Blob([text],{type:'image/webp'});
+    await f.db.add(scope,name,photo('avatar'));
+    await f.db.addMoodAvatar(scope,name,IMAGE_REFERENCE,photo('custom'));
+    await f.db.addMoodAvatar(scope,name,CHARACTER_SHEET,photo('sheet'));
+    await f.app.setSettings({portraitRules:{[scope]:{aliases:[{name,aliases:['小雪']}]}}});
+    const routes={sfw:{format:'openai',model:'gpt-image-2.6-sunburst'},nsfw:{format:'novelai',styleId:'1'}};
+    await service.refresh({mode:'manual',routes});
+    const refs=async (rating,participants=['小雪'])=>{
+      await service.submit({card:'card:card.png',id:'a'.repeat(64),rating,participants,description:'看书'},()=>true);
+      return host.requests.at(-1).body.references.map(r=>[r.name,r.source,atob(r.data)]);
+    };
+    assert.deepEqual(await refs('sfw'),[['小雪','sheet','sheet']]);
+    assert.deepEqual(await refs('nsfw'),[['小雪','custom','custom']]);
+    await service.refresh({mode:'manual',naiUseSheet:true});
+    assert.deepEqual(await refs('nsfw'),[['小雪','sheet','sheet']]);
+    assert.deepEqual(await refs('nsfw',['小雪','阿明']),[]);
+    await service.refresh({mode:'manual',routes:{...routes,sfw:{format:'gemini',model:'gemini-nano-banana-3'}}});
+    assert.deepEqual(await refs('sfw'),[['小雪','sheet','sheet']]);
+    assert.equal((await f.app.assets.resolve('小雪')).avatar,await f.db.getBlobUrl(scope,name));
+    assert.equal((await f.app.assets.resolveReference('小雪')).url,await f.db.getMoodAvatarBlobUrl(scope,name,IMAGE_REFERENCE));
+    await f.db.deleteMoodAvatar(scope,name,CHARACTER_SHEET);
+    assert.deepEqual(await refs('sfw'),[['小雪','custom','custom']]);
+    await f.db.deleteMoodAvatar(scope,name,IMAGE_REFERENCE);
+    assert.deepEqual(await refs('sfw'),[['小雪','avatar','avatar']]);
+    await service.refresh({mode:'manual',references:false});
+    assert.deepEqual(await refs('sfw'),[]);
+  } finally {host.restore();await f.close();}
+});
+
+test('NAI sheets use opt-in visual analysis and do not pass a hidden request into another model',async()=>{
+  const f=await fixture(),host=imageHost(f.context,()=>new Response(new Blob(['art'],{type:'image/webp'})));
+  try {
+    const win=f.dom.window,scope=getCurrentCharId(),name='林雪',calls=[];
+    f.context.extensionSettings.connectionManager={selectedProfile:'main',profiles:[{mode:'cc',name:'看图',id:'main'}]};
+    f.context.ConnectionManagerRequestService={sendRequest:async(...args)=>{
+      calls.push(args);return {content:JSON.stringify({tags:'purple flower hair ornament, lavender dress'})};
+    }};
+    win.createImageBitmap=async()=>({width:240,height:240,close(){}});
+    win.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},fillRect(){}});
+    win.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/jpeg;base64,ZmFrZQ==';
+    await f.db.add(scope,name,new Blob(['face'],{type:'image/webp'}));
+    host.settings.api.format='novelai';
+    await f.app.controller.imageService.refresh({mode:'manual',model:'nai-diffusion-5-full',models:['nai-diffusion-5-full'],styleId:'1'});
+    const panel=await f.app.openManager({speaker:name});await tick();
+    panel._getImageMeta=async()=>({width:1200,height:820});
+    const find=sel=>win.document.querySelector('.bam-design '+sel);
+    find('.bam-design-sheet-tab').click();await tick();
+    const model=find('.bam-sheet-model');
+    const pick=prefix=>{
+      model.value=[...model.options].find(o=>o.textContent.startsWith(prefix)).value;
+      model.dispatchEvent(new win.Event('change'));
+    };
+    pick('NAI');
+    find('.bam-sheet-accessories input').click();
+    assert.equal(find('.bam-sheet-vision').hidden,false);
+    const opt=find('.bam-sheet-vision input');
+    assert.equal(opt.checked,false);
+    opt.click();
+    find('#bam-sheet-goal').value='淡紫色连衣裙';
+    assert.equal(calls.length,0);
+    find('.bam-sheet-make').click();await tick();
+    assert.equal(calls.length,1);
+    assert.equal(calls[0][1][1].content[1].image_url.url,'data:image/jpeg;base64,ZmFrZQ==');
+    assert.match(host.requests[0].body.description,/purple flower/);
+    assert.equal(host.requests[0].body.sheetRoute.styleId,'1');
+    pick('OpenAI');
+    assert.equal(opt.checked,false);
+    find('.bam-sheet-make').click();await tick();
+    assert.equal(calls.length,1);
+    assert.match(host.requests[1].body.description,/淡紫色连衣裙/);
+    assert.equal(host.requests[1].body.sheetRoute.format,'openai');
+    assert.equal(await f.db.getMoodAvatar(scope,name,CHARACTER_SHEET),null);
+  } finally {host.restore();await f.close();}
+});
+
+test('character sheet previews, gallery filtering, selection and removal are independent of avatar settings',async()=>{
+  const f=await fixture(),host=imageHost(f.context,()=>new Response(new Blob(['new-sheet'],{type:'image/webp'})));
+  try {
+    const scope=getCurrentCharId(),name='林雪',doc=f.dom.window.document;
+    const service=f.app.controller.imageService;
+    await service.refresh({mode:'manual'});
+    await f.db.add(scope,name,new Blob(['face'],{type:'image/webp'}));
+    await f.db.addMoodAvatar(scope,name,IMAGE_REFERENCE,new Blob(['custom'],{type:'image/webp'}));
+    await f.app.setSettings({portraitRules:{[scope]:{appearances:[{name,tags:'long hair',locked:true}]}}});
+    const panel=await f.app.openManager({speaker:name});await tick();
+    panel._getImageMeta=async()=>({width:1536,height:1024});
+    const find=sel=>doc.querySelector('.bam-design '+sel);
+    const click=async sel=>{find(sel).click();await tick();};
+    const current=()=>f.db.getMoodAvatar(scope,name,CHARACTER_SHEET);
+    await click('.bam-design-sheet-tab');
+    assert.equal(find('.bam-sheet-make').disabled,false);
+    assert.equal(find('.bam-tool-start').hidden,true);
+    const outfit=find('.bam-sheet-outfit');
+    outfit.value='custom';
+    outfit.dispatchEvent(new f.dom.window.Event('change'));
+    assert.equal(find('.bam-sheet-make').disabled,true);
+    outfit.value='dress';
+    outfit.dispatchEvent(new f.dom.window.Event('change'));
+    await click('.bam-sheet-accessories input');
+    find('#bam-sheet-goal').value='头发及腰';
+    await click('.bam-sheet-make');
+    assert.equal(host.pictures.size,1);
+    const {url,body}=host.requests[0];
+    assert.match(url,/character-sheet$/);
+    assert.equal(atob(body.references[0].data),'face');
+    assert.match(body.description,/long hair/);
+    assert.match(body.description,/头发及腰/);
+    assert.equal(body.outfit,'dress');
+    assert.equal(body.keepAccessories,true);
+    assert.equal(body.card,'card:card.png');
+    assert.equal(await current(),null);
+    assert.equal(find('.bam-sheet-apply').disabled,false);
+    await click('.bam-sheet-remove');
+    await click('.bam-sheet-pick');
+    assert.equal(host.galleryRequests.at(-1).type,'sheet');
+    const top=sel=>[...doc.querySelectorAll('.bam-gallery-overlay')].at(-1).querySelector(sel);
+    top('.bam-gallery-tile').click();await tick();
+    top('[data-action=pick]').click();await tick();
+    assert.match(find('.bam-sheet-preview strong').textContent,/图库预览/);
+    await click('.bam-sheet-apply');
+    assert.equal(await (await current()).imageBlob.text(),'new-sheet');
+    assert.equal(await (await f.db.get(scope,name)).imageBlob.text(),'face');
+    assert.equal(await (await f.db.getMoodAvatar(scope,name,IMAGE_REFERENCE)).imageBlob.text(),'custom');
+    await click('.bam-design-portrait-tab');
+    assert.equal(find('.bam-current-image strong').textContent,'参考专属图');
+    await click('.bam-design-sheet-tab');
+    doc.defaultView.confirm=()=>true;
+    await click('.bam-sheet-remove');
+    assert.equal(await current(),null);
+    assert.equal(host.pictures.size,1);
+    const input=find('#bam-design-sheet input[type=file]');
+    Object.defineProperty(input,'files',{value:[new Blob(['upload'],{type:'image/png'})]});
+    input.dispatchEvent(new f.dom.window.Event('change'));await tick();
+    await click('.bam-sheet-apply');
+    assert.equal(await (await current()).imageBlob.text(),'upload');
+    assert.equal(host.requests.length,1);
+    assert.equal(f.context.extensionSettings.dialogue_renderer.portraitRules[scope].appearances[0].tags,'long hair');
+    await click('.bam-back');
+    await panel._switchTab('gallery');
+    const gallery=doc.querySelector('#bam-tab-gallery');
+    const filter=async type=>{gallery.querySelector('.bam-gallery-types [value='+type+']').click();await tick();return gallery.querySelectorAll('.bam-gallery-tile').length;};
+    assert.equal(await filter('avatar'),0);
+    assert.equal(await filter('story'),0);
+    assert.equal(await filter('sheet'),1);
+    gallery.querySelector('.bam-gallery-tile').click();await tick();
+    assert.ok(top('[data-action=edit]').hidden);
+    assert.ok(top('[data-action=redraw]').hidden);
+    assert.ok(!top('[data-action=sheet]').hidden);
+    top('[data-action=sheet]').click();await tick();
+    top('.bam-gallery-target button').click();await tick();
+    assert.equal(await (await current()).imageBlob.text(),'new-sheet');
+    assert.equal(host.requests.length,1);
+  } finally {host.restore();await f.close();}
 });
 
 test('an assigned reference resolves per actor, alias and scope and never changes the displayed portrait',async()=>{

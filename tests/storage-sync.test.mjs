@@ -828,7 +828,7 @@ test('uploaded stickers synchronize in their own scope and leave portraits untou
   } finally { a.stop(); b.stop(); }
 });
 
-test('a dedicated generation reference syncs and renames with its role, then falls back to the same avatar',async()=>{
+test('a character sheet and dedicated reference sync and rename independently, falling back to the avatar',async()=>{
   const a=await device('reference-A');
   const b=await device('reference-B',a.files);
   try {
@@ -836,14 +836,22 @@ test('a dedicated generation reference syncs and renames with its role, then fal
     const reference=a.api.IMAGE_REFERENCE;
     await a.db.add(scope,'林雪',new Blob(['avatar'],{type:'image/webp'}));
     await a.db.addMoodAvatar(scope,'林雪',reference,new Blob(['ref'],{type:'image/png'}));
+    await a.db.addMoodAvatar(scope,'林雪',a.api.CHARACTER_SHEET,new Blob(['sheet'],{type:'image/webp'}));
     await a.transport.flushNow(); await b.transport.refreshCurrentScope();
     const saved=await b.api.assignedReference(b.db,scope,'林雪');
+    const sheet=await b.api.assignedReference(b.db,scope,'林雪',true);
+    assert.ok(sheet.sheet);
+    assert.notEqual(saved.url,sheet.url);
     assert.ok(saved.custom);
     assert.match(saved.url,/\.png$/);
     await a.db.rename(scope,'林雪','小雪');
     await a.transport.flushNow(); await b.transport.refreshCurrentScope();
     assert.equal(await b.db.getMoodAvatar(scope,'林雪',reference),null);
     assert.equal((await b.api.assignedReference(b.db,scope,'小雪')).url,saved.url);
+    assert.equal((await b.api.assignedReference(b.db,scope,'小雪',true)).url,sheet.url);
+    await a.db.deleteMoodAvatar(scope,'小雪',a.api.CHARACTER_SHEET);
+    await a.transport.flushNow(); await b.transport.refreshCurrentScope();
+    assert.equal((await b.api.assignedReference(b.db,scope,'小雪',true)).url,saved.url);
     await a.db.deleteMoodAvatar(scope,'小雪',reference);
     await a.transport.flushNow(); await b.transport.refreshCurrentScope();
     const restored=await b.api.assignedReference(b.db,scope,'小雪');
