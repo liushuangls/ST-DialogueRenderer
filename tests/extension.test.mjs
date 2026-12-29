@@ -1,27 +1,27 @@
-import { CHARACTER_SHEET, IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.44.1";
-import { mergeAppearance } from "../src/appearance.js?v=2.44.1";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.44.1";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.44.1";
-import { portraitDownload } from "../server/webp.mjs?v=2.44.1";
+import { CHARACTER_SHEET, IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.44.2";
+import { mergeAppearance } from "../src/appearance.js?v=2.44.2";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.44.2";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.44.2";
+import { portraitDownload } from "../server/webp.mjs?v=2.44.2";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.44.1";
-import { contentId } from "../src/portrait-sources.js?v=2.44.1";
+import { imageHost } from "./image-host.js?v=2.44.2";
+import { contentId } from "../src/portrait-sources.js?v=2.44.2";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.44.1";
-import { importExplore } from "../src/nai-import.js?v=2.44.1";
-import { AvatarDB } from "../src/storage.js?v=2.44.1";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.44.1";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.44.1";
-import { parseDialogueLine } from "../src/protocol.js?v=2.44.1";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.44.1";
-import { createExtension } from "../src/extension.js?v=2.44.1";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.44.1";
+import { ImageService } from "../src/image-service.js?v=2.44.2";
+import { importExplore } from "../src/nai-import.js?v=2.44.2";
+import { AvatarDB } from "../src/storage.js?v=2.44.2";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.44.2";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.44.2";
+import { parseDialogueLine } from "../src/protocol.js?v=2.44.2";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.44.2";
+import { createExtension } from "../src/extension.js?v=2.44.2";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.44.2";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.44.1";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.44.1";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.44.2";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.44.2";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -848,6 +848,93 @@ test('opening a group speaker from chat keeps group tags separate from shared ro
   } finally { await f.close(); }
 });
 
+test('rapid speaker opens share one interactive manager, use the final target and leave no inert layers',async()=>{
+  const f=await fixture();
+  try {
+    const doc=f.dom.window.document;
+    const open=name=>f.app.openManager({speaker:name});
+    const [,panel]=await Promise.all([open('阿言'),open('小雨'),open('小雨')]);
+    await tick();
+    assert.equal(doc.querySelectorAll('#bam-container').length,1);
+    assert.equal(doc.querySelectorAll('.bam-design').length,1);
+    assert.equal(doc.querySelector('.bam-design-name').textContent,'小雨');
+    const design=doc.querySelector('.bam-design');
+    const goal=design.querySelector('#bam-avatar-goal');
+    goal.value='保留这次修改';
+    panel.roles.open('小雨');
+    await open('小雨');
+    assert.equal(doc.querySelector('.bam-design'),design);
+    assert.equal(doc.querySelector('#bam-avatar-goal').value,goal.value);
+    assert.equal(doc.querySelectorAll('.bam-design').length,1);
+    design.querySelector('.bam-back').click();
+    assert.equal(doc.querySelector('.bam-gallery-overlay'),null);
+    assert.equal(doc.getElementById('bam-tab-avatar').inert,false);
+    doc.getElementById('bam-btn-close').click();
+    assert.equal(doc.querySelector('#bam-container'),null);
+    assert.equal(panel.isOpen,false);
+  } finally {await f.close();}
+});
+
+test('obsolete initialization cannot mount a second dialog or close the newer speaker on failure',async()=>{
+  const f=await fixture();
+  try {
+    const panel=await f.app.openManager();
+    const doc=f.dom.window.document;
+    panel.close();
+    for (const fail of [false,true]) {
+      const original=f.db.init;
+      let finish;
+      f.db.init=()=>new Promise((resolve,reject)=>{finish=()=>fail?reject(new Error('superseded')):resolve();});
+      const first=panel.open({speaker:'小雨'});
+      f.db.init=original;
+      await panel.open({speaker:'小晴'});
+      const current=doc.getElementById('bam-container');
+      finish();await first;await tick();
+      assert.equal(doc.getElementById('bam-container'),current);
+      assert.equal(doc.querySelectorAll('#bam-container').length,1);
+      assert.equal(doc.querySelector('.bam-design-name').textContent,'小晴');
+      panel.close();
+      assert.equal(doc.querySelector('#bam-container'),null);
+    }
+  } finally {await f.close();}
+});
+
+test('late preferences and a slow gallery open cannot overwrite the current speaker or their prompt draft',async()=>{
+  const f=await fixture();
+  try {
+    const panel=await f.app.openManager();
+    panel.close();
+    const doc=f.dom.window.document;
+    const original=f.db.getAllConfig;
+    let finish,started;
+    const waiting=new Promise(resolve=>{started=resolve;});
+    f.db.getAllConfig=()=>new Promise(resolve=>{finish=()=>resolve({prompt_template:'过期模板'});started();});
+    const first=panel.open({speaker:'小雨'});
+    await waiting;
+    f.db.getAllConfig=original;
+    doc.getElementById('bam-btn-close').click();
+    assert.equal(panel.isOpen,false);
+    await panel.open({speaker:'小晴'});
+    const editor=doc.getElementById('bam-prompt-template');
+    editor.value='新草稿';
+    finish();await first;
+    assert.equal(editor.value,'新草稿');
+    panel.close();
+    const service=f.app.controller.imageService;
+    const refresh=service.refresh;
+    const loading=new Promise(resolve=>{
+      service.refresh=()=>new Promise(done=>{finish=()=>done(false);resolve();});
+    });
+    const gallery=f.app.openManager({tab:'gallery'});
+    await loading;
+    service.refresh=refresh;
+    await f.app.openManager({speaker:'小晴'});
+    finish();await gallery;await tick();
+    assert.equal(doc.querySelector('.bam-design-name')?.textContent,'小晴');
+    assert.equal(doc.querySelectorAll('#bam-container').length,1);
+  } finally {await f.close();}
+});
+
 test('role photo, name and design button have independent actions', async () => {
   const f = await fixture();
   try {
@@ -1084,7 +1171,7 @@ test('clicking an avatar targets its character, aliases share the base image, an
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.44.1");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.44.2");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});

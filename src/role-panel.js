@@ -1,10 +1,10 @@
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext, storyCardScope } from "./context.js?v=2.44.1";
-import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.44.1";
-import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.44.1";
-import { escapeText, icon } from "./panel-view.js?v=2.44.1";
-import { appearanceBook, appearanceFor, appearanceScope } from "./appearance.js?v=2.44.1";
-import { editableProfile } from "./portrait-tags.js?v=2.44.1";
-import { openAppearanceTool } from "./appearance-tool.js?v=2.44.1";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentCharId, getCurrentContext, storyCardScope } from "./context.js?v=2.44.2";
+import { groupedAvatarPool, pickPoolAvatar } from "./avatar-pool.js?v=2.44.2";
+import { conversationNames, canonicalName, namesForScope, nameKey, updateAliases } from "./role-rules.js?v=2.44.2";
+import { escapeText, icon } from "./panel-view.js?v=2.44.2";
+import { appearanceBook, appearanceFor, appearanceScope } from "./appearance.js?v=2.44.2";
+import { editableProfile } from "./portrait-tags.js?v=2.44.2";
+import { openAppearanceTool } from "./appearance-tool.js?v=2.44.2";
 
 export async function assignFromGroup(db, scope, group, names, useGlobal, progress) {
   if (!group?.items.length) throw new Error('这个分组没有可用头像');
@@ -56,6 +56,7 @@ export function bindRoles(panel) {
     root.replaceChildren();
   }
   function open(name,initial='avatar',area=scope) {
+    if (!root.isConnected || panel.design) return;
     const role=canonicalName(getRules()[scope],name.trim());
     if (!role || role.length>128 || /[|<>\r\n]/.test(role)) {
       doc.defaultView.alert('请填写有效的角色姓名，最多 128 字。');

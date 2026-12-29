@@ -1,16 +1,16 @@
-import { ImageService } from "./image-service.js?v=2.44.1";
-import { appearanceBook } from "./appearance.js?v=2.44.1";
-import { AvatarDB } from "./storage.js?v=2.44.1";
-import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.44.1";
-import { configureContext, STICKER_SCOPE, storyCardScope } from "./context.js?v=2.44.1";
-import { PRESET_MODULES, routeModuleChanges, settingsForCard } from "./module-presets.js?v=2.44.1";
-import { buildInjectionPrompt } from "./protocol.js?v=2.44.1";
-import { RenderAssets } from "./assets.js?v=2.44.1";
-import { DialogueController } from "./controller.js?v=2.44.1";
-import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.44.1";
+import { ImageService } from "./image-service.js?v=2.44.2";
+import { appearanceBook } from "./appearance.js?v=2.44.2";
+import { AvatarDB } from "./storage.js?v=2.44.2";
+import { AvatarSync, GlobalStyleSync } from "./sync.js?v=2.44.2";
+import { configureContext, STICKER_SCOPE, storyCardScope } from "./context.js?v=2.44.2";
+import { PRESET_MODULES, routeModuleChanges, settingsForCard } from "./module-presets.js?v=2.44.2";
+import { buildInjectionPrompt } from "./protocol.js?v=2.44.2";
+import { RenderAssets } from "./assets.js?v=2.44.2";
+import { DialogueController } from "./controller.js?v=2.44.2";
+import { readSettings, renderingEnabled, SETTINGS_KEY } from "./settings.js?v=2.44.2";
 
-import { stickerPrompt } from "./puppy-stickers.js?v=2.44.1";
-import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.44.1";
+import { stickerPrompt } from "./puppy-stickers.js?v=2.44.2";
+import { MODULES, PROMPT_IDS, combinedPrompt, imagePrompt, moduleEnabled, routedInstructions, usesNai } from "./modules.js?v=2.44.2";
 
 export function createExtension({ getContext, document = globalThis.document,
   chatSurface = globalThis.__TAURITAVERN__?.api?.chatSurface,
@@ -25,6 +25,7 @@ export function createExtension({ getContext, document = globalThis.document,
   let disposed = false;
   let panel;
   let panelPromise;
+  let openRevision = 0;
   let controls;
   let promptRevision = 0;
   let diagnostics = [];
@@ -142,11 +143,17 @@ export function createExtension({ getContext, document = globalThis.document,
   }
 
   async function openManager(options) {
+    // Several taps can be waiting on the same lazy import. Only the most recent
+    // request may present a panel, even if an earlier settings refresh finishes last.
+    const revision = ++openRevision;
+    const speakerScope = options?.speaker ? storyCardScope(getContext()) : null;
+    const current = () => !disposed && revision === openRevision &&
+      (speakerScope === null || speakerScope === storyCardScope(getContext()));
     await ready;
     if (disposed) throw new Error('绘境已关闭');
     if (scope !== storyCardScope(getContext())) await syncPrompt();
     if (!panelPromise) {
-      panelPromise = import("./manager-panel.js?v=2.44.1").then(({ AvatarManagerPanel }) => {
+      panelPromise = import("./manager-panel.js?v=2.44.2").then(({ AvatarManagerPanel }) => {
         if (disposed) throw new Error('绘境已关闭');
         panel = new AvatarManagerPanel(db, avatarSync, styleSync, { document,
           imageService, onImagesChanged:imagesChanged,
@@ -159,8 +166,9 @@ export function createExtension({ getContext, document = globalThis.document,
       }).catch(error => { panelPromise = null; throw error; });
     }
     const manager = await panelPromise;
+    if (!current()) return manager;
     if (['modules','gallery'].includes(options?.tab)) await refreshImages();
-    await manager.open(options);
+    if (current()) await manager.open(options);
     return manager;
   }
 

@@ -1,16 +1,16 @@
-import { bindGallery } from "./gallery.js?v=2.44.1";
-import { STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.44.1";
-import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.44.1";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.44.1";
-import { STORE_AVATARS } from "./storage.js?v=2.44.1";
-import { imageMeta } from "./image-utils.js?v=2.44.1";
-import { buildDefaultPrompt, buildInjectionPrompt, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.44.1";
-import { bindPoolManager } from "./pool-picker.js?v=2.44.1";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars } from "./panel-view.js?v=2.44.1";
+import { bindGallery } from "./gallery.js?v=2.44.2";
+import { STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.44.2";
+import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, storyCardScope, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.44.2";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.44.2";
+import { STORE_AVATARS } from "./storage.js?v=2.44.2";
+import { imageMeta } from "./image-utils.js?v=2.44.2";
+import { buildDefaultPrompt, buildInjectionPrompt, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.44.2";
+import { bindPoolManager } from "./pool-picker.js?v=2.44.2";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars } from "./panel-view.js?v=2.44.2";
 
-import { bindModules } from "./module-panel.js?v=2.44.1";
-import { bindRoles } from "./role-panel.js?v=2.44.1";
-import { combinedPrompt } from "./modules.js?v=2.44.1";
+import { bindModules } from "./module-panel.js?v=2.44.2";
+import { bindRoles } from "./role-panel.js?v=2.44.2";
+import { combinedPrompt } from "./modules.js?v=2.44.2";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 
@@ -39,7 +39,7 @@ class AvatarManagerPanel {
     this.onError = onError;
     this.avatarSync = avatarSync;
     this.styleSync = styleSync;
-    this.isOpen = false;
+    this._dialog = null;
     this._mainWindow = null;
     this._syncOverlayLayoutBound = null;
     this._livePreviewTimer = null;
@@ -364,20 +364,26 @@ class AvatarManagerPanel {
     checkbox.checked = value === true || value === 'true';
   }
 
+  get isOpen() { return this._dialog !== null; }
+
   async open({tab = 'avatar', speaker} = {}) {
-    if (this.isOpen) { this.close(); }
-    this.isOpen = true;
+    const speakerCard = speaker && (storyCardScope() || 'global');
+    if (speaker && this.design?.name === speaker && this.design.card === speakerCard) return;
+    if (this.isOpen) this.close();
+    // The dialog itself identifies this open. A boolean becomes true again if
+    // the user closes and reopens while IndexedDB is still resolving.
+    const doc = this._getMainDocument();
+    const container = doc.createElement('dialog');
+    this._dialog = container;
     try {
       await this.db.init();
-      if (!this.isOpen) return;
+      if (this._dialog !== container) return;
 
       this._charId = getCurrentCharId() || GLOBAL_CHAR_ID;
       this._charName = this._charId === GLOBAL_CHAR_ID ? '全局头像' : getCurrentCharName();
 
-      const doc = this._getMainDocument();
       this._mainWindow = this._getMainWindow();
 
-      const container = doc.createElement('dialog');
       container.id = 'bam-container';
       container.setAttribute('aria-labelledby', 'bam-heading');
       container.innerHTML = panelHTML();
@@ -402,16 +408,23 @@ class AvatarManagerPanel {
       if (!container.isConnected) return;
       this._bindPromptEditor();
       if (tab !== 'avatar') await this._switchTab(tab);
+      if (!container.isConnected) return;
       this._renderAvatarSyncStatus();
       this._renderStyleSyncStatus();
       await this._loadGlobalFallbackSetting();
+      if (!container.isConnected) return;
       if (tab === 'avatar') await this._refreshList();
-      if (speaker && container.isConnected) this.roles.openSpeaker(speaker);
+      if (!container.isConnected) return;
+      if (speaker && speakerCard === (storyCardScope() || 'global') && this.currentTab === 'avatar'
+          && this._getActiveCharId() === this._charId && !this.gallery.viewing()) {
+        this.roles.openSpeaker(speaker);
+      }
       this.avatarSync?.refreshCurrentScope({ publishLocal: true }).then(async () => {
         if (container.isConnected && this.currentTab === 'avatar' && !container.querySelector('.bam-rename:not([hidden])')) await this._refreshList();
       }).catch(this.onError);
       this.styleSync?.refresh().catch(error => console.warn('[DialogueRenderer] 打开面板时同步样式失败:', error));
     } catch (err) {
+      if (this._dialog !== container) return;
       this.close();
       console.error('[DialogueRenderer] open() 执行出错:', err);
       throw err;
@@ -419,7 +432,8 @@ class AvatarManagerPanel {
   }
 
   close() {
-    const doc = this._getMainDocument();
+    const el = this._dialog;
+    if (!el) return;
     const shouldRefreshAfterClose = this._pendingBubbleRefresh;
     const refreshDelay = this._pendingBubbleRefreshDelay;
     this._unbindViewportSync();
@@ -434,10 +448,9 @@ class AvatarManagerPanel {
     this.modules = null;
     this.roles = null;
     this._renderPoolManager = null;
-    doc.getElementById('bam-image-preview')?.click();
-    const el = doc.getElementById('bam-container');
-    el?.close?.();
-    el?.remove();
+    el.querySelector('#bam-image-preview')?.click();
+    el.close?.();
+    el.remove();
     this._listRevision++;
     this._mainWindow = null;
     this._styleDraftLoaded = false;
@@ -448,7 +461,7 @@ class AvatarManagerPanel {
     this._panelOffset = { x: 0, y: 0 };
     this._charId = '';
     this._charName = '';
-    this.isOpen = false;
+    this._dialog = null;
     this.onClose().catch(this.onError);
     if (shouldRefreshAfterClose) this._scheduleBubblePreviewRefresh(refreshDelay);
   }
@@ -864,7 +877,9 @@ class AvatarManagerPanel {
   }
 
   async _loadStyleSettings() {
+    const dialog = this._dialog;
     const config = await this.db.getAllConfig();
+    if (!dialog || dialog !== this._dialog) return;
     const settings = readingSettings(config);
 
     this._styleDraft = { ...settings };
@@ -906,10 +921,11 @@ class AvatarManagerPanel {
   // -- 对白与心声提示词 --
 
   async _loadPromptEditor() {
+    const dialog = this._dialog;
     const prompt = await buildInjectionPrompt(this.db);
-    if (!this.isOpen) return;
+    if (!dialog || dialog !== this._dialog) return;
     this._promptDraft = prompt;
-    this.document.getElementById('bam-prompt-template').value = prompt;
+    dialog.querySelector('#bam-prompt-template').value = prompt;
     this._updatePromptDraft(false);
     this._updatePromptMode();
   }

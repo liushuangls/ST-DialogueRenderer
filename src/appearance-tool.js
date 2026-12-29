@@ -1,11 +1,11 @@
-import { chosenProfile } from "./ai-connection.js?v=2.44.1";
-import { getCurrentContext } from "./context.js?v=2.44.1";
-import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.44.1";
-import { bindAppearanceTrial } from "./appearance-trial.js?v=2.44.1";
-import { appearancePlan, reviewTraits } from "./appearance-review.js?v=2.44.1";
-import { bindCharacterSheet } from "./character-sheet.js?v=2.44.1";
-import { bindPortraitTool } from "./portrait-tool.js?v=2.44.1";
-import { icon } from "./panel-view.js?v=2.44.1";
+import { chosenProfile } from "./ai-connection.js?v=2.44.2";
+import { getCurrentContext } from "./context.js?v=2.44.2";
+import { designAppearance, designPhoto } from "./appearance-ai.js?v=2.44.2";
+import { bindAppearanceTrial } from "./appearance-trial.js?v=2.44.2";
+import { appearancePlan, reviewTraits } from "./appearance-review.js?v=2.44.2";
+import { bindCharacterSheet } from "./character-sheet.js?v=2.44.2";
+import { bindPortraitTool } from "./portrait-tool.js?v=2.44.2";
+import { icon } from "./panel-view.js?v=2.44.2";
 
 export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tagProfile,check:checkRole}) {
   let {tags:existing,locked,local}=tagProfile.current;
@@ -75,7 +75,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
     </div>`);
   const find=s=>root.querySelector(s);
   const tabs=[find('.bam-design-portrait-tab'),find('.bam-design-open'),find('.bam-design-sheet-tab')];
-  const panes=tabs.map(t=>doc.getElementById(t.getAttribute('aria-controls')));
+  const panes=tabs.map(t=>find('#'+t.getAttribute('aria-controls')));
   const status=find('.bam-tool-status'),heading=find('.bam-design-heading');
   const goal=find('.bam-tag-goal'),box=find('.bam-tag-content'),run=find('.bam-design-run');
   const result=find('.bam-design-result'),accept=find('.bam-design-apply'),refine=find('.bam-design-refine');
@@ -253,7 +253,7 @@ export function openAppearanceTool(panel,{name,scope,scopeLabel,card,initial,tag
   }
   accept.onclick=()=>save(false);
   find('.bam-delete-tags').onclick=()=>save(true);
-  panel.design={refresh:update};
+  panel.design={name,card,refresh:update};
   signal.addEventListener('abort',()=>{panel.design=null;},{once:true});
   void perform(portrait.load);
 }

@@ -1,13 +1,13 @@
-import { designPhoto } from "./appearance-ai.js?v=2.44.1";
-import { ask, chosenProfile, readAnswer } from "./ai-connection.js?v=2.44.1";
-import { GLOBAL_CHAR_ID, getCurrentContext } from "./context.js?v=2.44.1";
-import { imageProfiles, modelLabel } from "./image-routes.js?v=2.44.1";
-import { portraitCopy } from "./image-utils.js?v=2.44.1";
-import { hasPortraitBook, portraitLore } from "./portrait-lore.js?v=2.44.1";
-import { CHARACTER_SHEET } from "./portrait-reference.js?v=2.44.1";
-import { nameKey } from "./role-rules.js?v=2.44.1";
-import { icon } from "./panel-view.js?v=2.44.1";
-import { naiModelLabel } from "./nai-templates.js?v=2.44.1";
+import { designPhoto } from "./appearance-ai.js?v=2.44.2";
+import { ask, chosenProfile, readAnswer } from "./ai-connection.js?v=2.44.2";
+import { GLOBAL_CHAR_ID, getCurrentContext } from "./context.js?v=2.44.2";
+import { imageProfiles, modelLabel } from "./image-routes.js?v=2.44.2";
+import { portraitCopy } from "./image-utils.js?v=2.44.2";
+import { hasPortraitBook, portraitLore } from "./portrait-lore.js?v=2.44.2";
+import { CHARACTER_SHEET } from "./portrait-reference.js?v=2.44.2";
+import { nameKey } from "./role-rules.js?v=2.44.2";
+import { icon } from "./panel-view.js?v=2.44.2";
+import { naiModelLabel } from "./nai-templates.js?v=2.44.2";
 
 async function sheetDetails(ctx,profile,{tags,goal,nai,image,keepAccessories,outfit},signal) {
   if (!nai) return [tags && '已保存的外貌档案：'+tags,goal && '补充设定：'+goal].filter(Boolean).join('\n') || '沿用原头像中的人物形象。';

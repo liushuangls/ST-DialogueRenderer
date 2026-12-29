@@ -1,8 +1,8 @@
-import { imageHost } from "./image-host.js?v=2.44.1";
-import { createExtension } from "../src/extension.js?v=2.44.1";
-import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.44.1";
-import { AvatarDB } from "../src/storage.js?v=2.44.1";
-import { buildColorConfigKey } from "../src/context.js?v=2.44.1";
+import { imageHost } from "./image-host.js?v=2.44.2";
+import { createExtension } from "../src/extension.js?v=2.44.2";
+import { MODULES, PROMPT_IDS } from "../src/modules.js?v=2.44.2";
+import { AvatarDB } from "../src/storage.js?v=2.44.2";
+import { buildColorConfigKey } from "../src/context.js?v=2.44.2";
 
 const output = document.getElementById('result');
 const passes = [];
@@ -154,6 +154,25 @@ try {
   const hostBackground = getComputedStyle(story).backgroundColor;
   await app.setSettings({ enabled: true, recentAiCount: 3 }); await tick();
   check(!app.panel, 'manager loaded before opening');
+  const speakers = story.querySelectorAll('.dc-msg-avatar');
+  speakers[0].click();
+  speakers[0].click();
+  speakers[speakers.length-1].click();
+  for (let n=0;n<60 && !document.querySelector('.bam-design-name');n++) await tick();
+  await tick();
+  check(document.querySelectorAll('#bam-container').length===1 && document.querySelectorAll('.bam-design').length===1,'stacked settings dialogs');
+  check(document.querySelector('.bam-design-name')?.textContent==='茶馆老板娘','stale avatar won the initial load');
+  check(document.querySelector('.bam-design-portrait').offsetHeight>0 && !document.querySelector('.bam-design-labels').offsetHeight,'design pages overlapped');
+  const tapCenter=el=>{
+    const rect=el.getBoundingClientRect();
+    const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+    check(hit && el.contains(hit),'dialog action covered or inert');
+    hit.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+  };
+  tapCenter(document.querySelector('.bam-design .bam-back'));
+  tapCenter(document.getElementById('bam-btn-close'));
+  check(!document.querySelector('#bam-container') && !app.panel.isOpen,'duplicate dialog stranded after back and close');
+  passes.push('PASS 首次加载连点头像只打开最后一人，返回与关闭可点');
   const manager = await app.openManager();
   check(document.getElementById('bam-panel'), 'avatar settings panel did not open');
   const panel = document.getElementById('bam-panel');
