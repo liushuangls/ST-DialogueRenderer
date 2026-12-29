@@ -150,7 +150,7 @@ Gemini 以 `promptFeedback.blockReason` 识别输入拦截，以候选项的安�
 
 `character-sheet.js` 将生成、上传与图库候选留在形象设计页，明确采用后才写入关联图片。通过 `api.characterSheets` 协商能力。`POST /character-sheet` 按头像模型选择机制校验连接、模板修订、角色名和单张头像。后端按模型生成横向设定图提示词，服装选项和配饰开关只用于本次请求。与头像共用排队、轮询和原子写入，任务和图库都使用类型 `sheet`。该类型可以独立查询、收藏和删除，禁止剧情重绘覆盖。
 
-`portrait-reference.js` 用 `image-reference` 和 `character-sheet` 分别保存专属参考图和角色设定图。沿用 `mood_avatars` 存储及对应的同步字段，保留历史图片和备份。参考图与头像共用源文件、改名事务、删除、备份和同步流程。生图时先按别名和全局回退规则确定角色，在该角色所在分区内按用途选择一张素材。普通剧情图先用设定图，再选专属图或有效头像。NAI 仅在单人剧情图且启用 `naiUseSheet` 时优先选设定图。头像设计与标签试画不自动选择设定图。自动头像池与占位图不参与生图。
+`portrait-reference.js` 用 `image-reference` 和 `character-sheet` 分别保存专属参考图和角色设定图。沿用 `mood_avatars` 存储及对应的同步字段，保留历史图片和备份。参考图与头像共用源文件、改名事务、删除、备份和同步流程。生图时先按别名和全局回退规则确定角色，在该角色所在分区内按用途选择一张素材。普通剧情图先用设定图，再选专属图或有效头像。NAI 仅在单人剧情图且启用 `naiUseSheet` 时优先选设定图。该选项由服务端在缺省时设为开启，已保存的显式关闭值保留。头像设计与标签试画不自动选择设定图。自动头像池与占位图不参与生图。
 
 `role-panel.js` 按分区合并已保存的别名、头像与档案。只有当前卡的角色列表和批量分配才补充聊天人物，单卡旁白的消息署名不作为发言人。切换分区时立即清空旧名单和展开状态。点「形象设计」后，`appearance-tool.js` 绑定作用域和角色，在同一页面托管 `portrait-tool.js` 的头像预览与 NAI 标签草稿。切换档案只改变可见性，后台刷新列表不重置草稿。专属参考图、头像和英文标签分别保存。生成头像使用同源 `POST /api/plugins/huijing-images/avatar`，服务端校验模式和单人输入，复用图片服务并请求透明背景。Gemini 头像设置 1:1，支持时请求 1K，Nano Banana 3 额外设置 `imageConfig.background=TRANSPARENT`。OpenAI 适配器为头像的文生图和参考图编辑请求统一请求 1024×1024，设置 `background=transparent` 和 `output_format=png`，服务端转为 WebP 时保留透明通道，普通剧情配图不设置这两个参数。
 

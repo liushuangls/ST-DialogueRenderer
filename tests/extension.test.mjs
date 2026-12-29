@@ -1,27 +1,27 @@
-import { CHARACTER_SHEET, IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.44.0";
-import { mergeAppearance } from "../src/appearance.js?v=2.44.0";
-import { transparentEdges } from "../src/portrait-tool.js?v=2.44.0";
-import { galleryAppearance } from "../src/portrait-tags.js?v=2.44.0";
-import { portraitDownload } from "../server/webp.mjs?v=2.44.0";
+import { CHARACTER_SHEET, IMAGE_REFERENCE } from "../src/portrait-reference.js?v=2.44.1";
+import { mergeAppearance } from "../src/appearance.js?v=2.44.1";
+import { transparentEdges } from "../src/portrait-tool.js?v=2.44.1";
+import { galleryAppearance } from "../src/portrait-tags.js?v=2.44.1";
+import { portraitDownload } from "../server/webp.mjs?v=2.44.1";
 import { readFile } from 'node:fs/promises';
-import { imageHost } from "./image-host.js?v=2.44.0";
-import { contentId } from "../src/portrait-sources.js?v=2.44.0";
+import { imageHost } from "./image-host.js?v=2.44.1";
+import { contentId } from "../src/portrait-sources.js?v=2.44.1";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { ImageService } from "../src/image-service.js?v=2.44.0";
-import { importExplore } from "../src/nai-import.js?v=2.44.0";
-import { AvatarDB } from "../src/storage.js?v=2.44.0";
-import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.44.0";
-import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.44.0";
-import { parseDialogueLine } from "../src/protocol.js?v=2.44.0";
-import { STYLE_DEFAULTS } from "../src/config.js?v=2.44.0";
-import { createExtension } from "../src/extension.js?v=2.44.0";
-import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.44.0";
+import { ImageService } from "../src/image-service.js?v=2.44.1";
+import { importExplore } from "../src/nai-import.js?v=2.44.1";
+import { AvatarDB } from "../src/storage.js?v=2.44.1";
+import { FORMATS, MODULES, PROMPT_IDS, moduleFor } from "../src/modules.js?v=2.44.1";
+import { PUPPY_GROUPS } from "../src/puppy-stickers.js?v=2.44.1";
+import { parseDialogueLine } from "../src/protocol.js?v=2.44.1";
+import { STYLE_DEFAULTS } from "../src/config.js?v=2.44.1";
+import { createExtension } from "../src/extension.js?v=2.44.1";
+import { AvatarSync, GlobalStyleSync } from "../src/sync.js?v=2.44.1";
 
-import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.44.0";
-import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.44.0";
+import { AVATAR_POOL_SCOPE, STICKER_SCOPE, buildColorConfigKey, getCurrentCharId } from "../src/context.js?v=2.44.1";
+import { BUILTIN_PORTRAITS, groupedAvatarPool, pickPoolAvatar } from "../src/avatar-pool.js?v=2.44.1";
 
 const PROMPT_ID = 'dialogue-renderer/protocol';
 const tick = () => new Promise(resolve => setTimeout(resolve, 40));
@@ -1084,7 +1084,7 @@ test('clicking an avatar targets its character, aliases share the base image, an
 test('batch assignment skips manual and shared portraits, reuses uploaded sources and avoids duplicates', async () => {
   const f=await fixture();
   try {
-    const {assignFromGroup}=await import("../src/role-panel.js?v=2.44.0");
+    const {assignFromGroup}=await import("../src/role-panel.js?v=2.44.1");
     const card=getCurrentCharId();
     await f.db.add(card,'甲',null,{builtinFile:'anime01.webp'});
     await f.db.add('_global_','乙',null,{builtinFile:'anime02.webp'});
@@ -1455,6 +1455,8 @@ test('sheet priority follows the actual picture route and never replaces the ava
       return host.requests.at(-1).body.references.map(r=>[r.name,r.source,atob(r.data)]);
     };
     assert.deepEqual(await refs('sfw'),[['小雪','sheet','sheet']]);
+    assert.deepEqual(await refs('nsfw'),[['小雪','sheet','sheet']]);
+    await service.refresh({mode:'manual',naiUseSheet:false});
     assert.deepEqual(await refs('nsfw'),[['小雪','custom','custom']]);
     await service.refresh({mode:'manual',naiUseSheet:true});
     assert.deepEqual(await refs('nsfw'),[['小雪','sheet','sheet']]);
@@ -1465,8 +1467,10 @@ test('sheet priority follows the actual picture route and never replaces the ava
     assert.equal((await f.app.assets.resolveReference('小雪')).url,await f.db.getMoodAvatarBlobUrl(scope,name,IMAGE_REFERENCE));
     await f.db.deleteMoodAvatar(scope,name,CHARACTER_SHEET);
     assert.deepEqual(await refs('sfw'),[['小雪','custom','custom']]);
+    assert.deepEqual(await refs('nsfw'),[['小雪','custom','custom']]);
     await f.db.deleteMoodAvatar(scope,name,IMAGE_REFERENCE);
     assert.deepEqual(await refs('sfw'),[['小雪','avatar','avatar']]);
+    assert.deepEqual(await refs('nsfw'),[['小雪','avatar','avatar']]);
     await service.refresh({mode:'manual',references:false});
     assert.deepEqual(await refs('sfw'),[]);
   } finally {host.restore();await f.close();}

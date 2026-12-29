@@ -47,7 +47,7 @@ function preferences(input,models,style,previous={}) {
     throw new RequestError(400,'生图设置或模型无效，请重新加载');
   }
   const {naiStrength=previous.naiStrength ?? 'balanced',naiSameOutfit=previous.naiSameOutfit ?? false,
-    naiUseSheet=previous.naiUseSheet ?? false}=input;
+    naiUseSheet=previous.naiUseSheet ?? true}=input;
   if (!['free','balanced','strict'].includes(naiStrength) || typeof naiSameOutfit!=='boolean' || typeof naiUseSheet!=='boolean') {
     throw new RequestError(400,'NAI 人物参考设置无效，请刷新后重试');
   }

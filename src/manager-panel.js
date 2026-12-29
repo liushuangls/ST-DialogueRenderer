@@ -1,16 +1,16 @@
-import { bindGallery } from "./gallery.js?v=2.44.0";
-import { STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.44.0";
-import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.44.0";
-import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.44.0";
-import { STORE_AVATARS } from "./storage.js?v=2.44.0";
-import { imageMeta } from "./image-utils.js?v=2.44.0";
-import { buildDefaultPrompt, buildInjectionPrompt, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.44.0";
-import { bindPoolManager } from "./pool-picker.js?v=2.44.0";
-import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars } from "./panel-view.js?v=2.44.0";
+import { bindGallery } from "./gallery.js?v=2.44.1";
+import { STYLE_DEFAULTS, readingSettings, READING_PALETTES, READING_FONTS, readingPaletteId, writeStyleSnapshot } from "./config.js?v=2.44.1";
+import { GLOBAL_CHAR_ID, CHAR_ID_SEPARATOR, getCurrentCharId, getCurrentCharName, buildAvatarKey, buildColorConfigKey, extractDisplayName } from "./context.js?v=2.44.1";
+import { applyStyles, createDialogueRow, setDialogueAvatar } from "./dom-renderer.js?v=2.44.1";
+import { STORE_AVATARS } from "./storage.js?v=2.44.1";
+import { imageMeta } from "./image-utils.js?v=2.44.1";
+import { buildDefaultPrompt, buildInjectionPrompt, PROMPT_TEMPLATE_KEY, validatePromptTemplate } from "./protocol.js?v=2.44.1";
+import { bindPoolManager } from "./pool-picker.js?v=2.44.1";
+import { panelHTML, previewPaper, avatarItemHTML, emptyAvatars } from "./panel-view.js?v=2.44.1";
 
-import { bindModules } from "./module-panel.js?v=2.44.0";
-import { bindRoles } from "./role-panel.js?v=2.44.0";
-import { combinedPrompt } from "./modules.js?v=2.44.0";
+import { bindModules } from "./module-panel.js?v=2.44.1";
+import { bindRoles } from "./role-panel.js?v=2.44.1";
+import { combinedPrompt } from "./modules.js?v=2.44.1";
 
 const FONT_KEYS = ['style_narrationFontFamily', 'style_dialogueFontFamily', 'style_nameFontFamily'];
 

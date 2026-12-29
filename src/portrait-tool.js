@@ -1,17 +1,17 @@
-import { chosenProfile } from "./ai-connection.js?v=2.44.0";
-import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.44.0";
-import { assignedReference, IMAGE_REFERENCE, usableAvatar } from "./portrait-reference.js?v=2.44.0";
-import { icon } from "./panel-view.js?v=2.44.0";
-import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.44.0";
-import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.44.0";
-import { portraitParameters } from "../server/nai-metadata.mjs?v=2.44.0";
-import { pickPortrait } from "./pool-picker.js?v=2.44.0";
-import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.44.0";
+import { chosenProfile } from "./ai-connection.js?v=2.44.1";
+import { AVATAR_POOL_SCOPE, GLOBAL_CHAR_ID, getCurrentContext, storyCardScope } from "./context.js?v=2.44.1";
+import { assignedReference, IMAGE_REFERENCE, usableAvatar } from "./portrait-reference.js?v=2.44.1";
+import { icon } from "./panel-view.js?v=2.44.1";
+import { getCompressOptions, compressImage, portraitCopy } from "./image-utils.js?v=2.44.1";
+import { bindPortraitTags, galleryAppearance } from "./portrait-tags.js?v=2.44.1";
+import { portraitParameters } from "../server/nai-metadata.mjs?v=2.44.1";
+import { pickPortrait } from "./pool-picker.js?v=2.44.1";
+import { favoriteButton, showFavorite } from "./image-favorite.js?v=2.44.1";
 
-import { bindPortraitModels } from "./portrait-models.js?v=2.44.0";
-import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.44.0";
-import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.44.0";
-import { portraitTop } from "../server/portrait-frame.mjs?v=2.44.0";
+import { bindPortraitModels } from "./portrait-models.js?v=2.44.1";
+import { bindPortraitPrompt } from "./portrait-prompt.js?v=2.44.1";
+import { bindChatSample, openPortraitCrop } from "./portrait-preview.js?v=2.44.1";
+import { portraitTop } from "../server/portrait-frame.mjs?v=2.44.1";
 
 // Check the actual WebP, not its file type. Near-opaque alpha values can carry metadata.
 export function transparentEdges(pixels,size) {

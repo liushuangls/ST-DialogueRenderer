@@ -1,8 +1,8 @@
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.44.0";
-import { novelaiImages } from "../server/novelai-images.mjs?v=2.44.0";
+import { artistTags, defaultNegative, inspectStyle, mergeStyleChoices, portraitParameters, separateWeightEnds, styleFromMetadata } from "../server/nai-metadata.mjs?v=2.44.1";
+import { novelaiImages } from "../server/novelai-images.mjs?v=2.44.1";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,12 +12,12 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { default as decodeWebP, init } from '@jsquash/webp/decode.js';
-import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.44.0";
-import { registerImages } from "../server/index.mjs?v=2.44.0";
-import { createImageQueue } from "../server/image-queue.mjs?v=2.44.0";
-import { geminiImages } from "../server/gemini-images.mjs?v=2.44.0";
-import { openaiImages } from "../server/openai-images.mjs?v=2.44.0";
-import { publicError } from "../server/errors.mjs?v=2.44.0";
+import { portraitDownload, toWebP } from "../server/webp.mjs?v=2.44.1";
+import { registerImages } from "../server/index.mjs?v=2.44.1";
+import { createImageQueue } from "../server/image-queue.mjs?v=2.44.1";
+import { geminiImages } from "../server/gemini-images.mjs?v=2.44.1";
+import { openaiImages } from "../server/openai-images.mjs?v=2.44.1";
+import { publicError } from "../server/errors.mjs?v=2.44.1";
 
 const id='a'.repeat(64);
 const payload={id,description:'日出',participants:[],references:[]};
@@ -106,7 +106,7 @@ test('server settings expose only display metadata and ignore unscoped connectio
   assert.equal((await send('generate',payload)).code,409);
   const saved=(await send('settings',{save:{...prefs,base:'https://invalid.example',key:'untrusted'}})).body;
   const {api:metadata,...other}=saved;
-  const expected={...prefs,naiStrength:'balanced',naiSameOutfit:false,naiUseSheet:false};
+  const expected={...prefs,naiStrength:'balanced',naiSameOutfit:false,naiUseSheet:true};
   assert.deepEqual(other,{...expected,provider:'OpenAI 兼容',models:[prefs.model],routes:null});
   assert.equal(metadata.source,'host');
   assert.equal(metadata.hasKey,true);
@@ -347,11 +347,26 @@ test('character sheets have a separate gallery filter, use a single portrait, an
   assert.equal(upstream.length,2);
 });
 
+test('NAI prefers sheets for missing preferences and keeps a saved opt-out across restarts and other changes',async t=>{
+  const {send,dir,mount}=await fixture(t);
+  const read=async()=> (await mount()('one','settings')).body;
+  assert.equal((await read()).naiUseSheet,true);
+  await writeFile(join(dir,'one','huijing-images','settings.json'),JSON.stringify(prefs));
+  const legacy=await read();
+  assert.equal(legacy.naiUseSheet,true);
+  const off=await send('settings',{save:{...prefs,revision:legacy.api.revision,naiUseSheet:false}});
+  assert.equal(off.code,200);
+  assert.equal((await read()).naiUseSheet,false);
+  const other=await send('settings',{save:{...prefs,revision:off.body.api.revision,naiStrength:'strict'}});
+  assert.equal(other.code,200);
+  assert.equal((await read()).naiUseSheet,false);
+});
+
 test('NAI sheet generation is independent of story routes and disables copying an avatar outfit',async t=>{
   const {send,network}=await fixture(t);
   const style=(await send('nai-save',{name:'漫画',artists:'artist:test',model:naiV5,preview:webp.toString('base64')})).body;
   const initial=(await send('settings')).body;
-  assert.equal(initial.naiUseSheet,false);
+  assert.equal(initial.naiUseSheet,true);
   assert.equal((await send('settings',{save:{...prefs,naiUseSheet:'true'}})).code,400);
   const saved=(await send('settings',{save:{...prefs,styleId:style.id,naiUseSheet:true,naiSameOutfit:true,revision:initial.api.revision,
     api:{format:'novelai',base:'https://image.novelai.net',key:'test-nai-key'}}})).body;
